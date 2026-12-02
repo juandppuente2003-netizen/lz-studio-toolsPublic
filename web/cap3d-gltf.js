@@ -6,7 +6,9 @@ import { MeshoptDecoder } from './vendor/three-addons/meshopt_decoder.module.js'
 
 export const GLTF_CAPS = [
   { id: 'trucker-545', name: 'Trucker 545 · azul rey / blanco', url: 'assets/caps/trucker-545.glb?v=2', widthCm: 18 },
-  { id: 'trucker-negra', name: 'Trucker · negra', url: 'assets/caps/trucker-negra.glb?v=1', widthCm: 18 }
+  { id: 'trucker-negra', name: 'Trucker · negra', url: 'assets/caps/trucker-negra.glb?v=1', widthCm: 18 },
+  { id: 'trucker-verde', name: 'Trucker · verde', url: 'assets/caps/trucker-verde.glb?v=1', widthCm: 18 },
+  { id: 'beisbol-negra', name: 'Beisbolera · negra', url: 'assets/caps/beisbol-negra.glb?v=1', widthCm: 18 }
 ];
 
 /**
@@ -34,10 +36,14 @@ function frontSurface(group, renderer) {
   for (let y = low; y <= mid; y++) { let up = 0, n = 0; for (let x = cx - 25; x <= cx + 25; x++) { const i = y * W + x; if (isFinite(Z[i])) { n++; if (NY[i] > 0.55) up++; } } if (n && up / n > 0.5) base = y + 1; }
   base = Math.min(base + Math.round(0.3 / R), mid);
   for (let y = 0; y < base; y++) for (let x = 0; x < W; x++) Z[y * W + x] = -Infinity;
-  for (let y = 0; y < H; y++) { let l = NaN; for (let x = 0; x < W; x++) { const i = y * W + x; if (isFinite(Z[i])) l = Z[i]; else if (!isNaN(l)) Z[i] = l; } l = NaN; for (let x = W - 1; x >= 0; x--) { const i = y * W + x; if (isFinite(Z[i])) l = Z[i]; else if (!isNaN(l)) Z[i] = l; } }
-  for (let x = 0; x < W; x++) { for (let y = 1; y < H; y++) { const i = y * W + x; if (!isFinite(Z[i]) && isFinite(Z[i - W])) Z[i] = Z[i - W]; } for (let y = H - 2; y >= 0; y--) { const i = y * W + x; if (!isFinite(Z[i]) && isFinite(Z[i + W])) Z[i] = Z[i + W]; } }
+  // Fuera de la superficie medida, la curva sigue cayendo hacia atrás (no queda una orilla recta que "vuela").
+  const K = 2.2 * R; // caída por celda
+  for (let y = 0; y < H; y++) { let l = NaN, n = 0; for (let x = cx; x < W; x++) { const i = y * W + x; if (isFinite(Z[i])) { l = Z[i]; n = 0; } else if (!isNaN(l)) Z[i] = l - K * ++n; } l = NaN; n = 0; for (let x = cx; x >= 0; x--) { const i = y * W + x; if (isFinite(Z[i])) { l = Z[i]; n = 0; } else if (!isNaN(l)) Z[i] = l - K * ++n; } }
+  for (let x = 0; x < W; x++) { let n = 0; for (let y = 1; y < H; y++) { const i = y * W + x; if (!isFinite(Z[i]) && isFinite(Z[i - W])) Z[i] = Z[i - W] - (y > top ? K : 0); } for (let y = H - 2; y >= 0; y--) { const i = y * W + x; if (!isFinite(Z[i]) && isFinite(Z[i + W])) Z[i] = Z[i + W]; } }
   for (let i = 0; i < Z.length; i++) if (!isFinite(Z[i])) Z[i] = 0;
-  const S = Z.slice(); for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) { let s = 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) s += Z[(y + dy) * W + x + dx]; S[y * W + x] = s / 25; }
+  // Envolvente: máximo local y luego suavizado, para que la placa se apoye en las crestas sin hundirse en la tela.
+  const M = Z.slice(); for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { let m = -Infinity; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) m = Math.max(m, Z[(y + dy) * W + x + dx]); M[y * W + x] = m; }
+  const S = M.slice(); for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) { let s = 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) s += M[(y + dy) * W + x + dx]; S[y * W + x] = s / 25; }
   const z = (x, y) => { const gx = Math.min(W - 1.001, Math.max(0, (x - x0) / R)), gy = Math.min(H - 1.001, Math.max(0, (y - y0) / R)), ix = Math.floor(gx), iy = Math.floor(gy), fx = gx - ix, fy = gy - iy, p = S[iy * W + ix], q = S[iy * W + ix + 1], r = S[(iy + 1) * W + ix], s = S[(iy + 1) * W + ix + 1]; return (p * (1 - fx) + q * fx) * (1 - fy) + (r * (1 - fx) + s * fx) * fy; };
   const col = new Float32Array(H); for (let y = 1; y < H; y++) col[y] = col[y - 1] + Math.hypot(R, z(0, y0 + y * R) - z(0, y0 + (y - 1) * R));
   const rows = []; for (let y = 0; y < H; y++) { const r = new Float32Array(W); for (let x = cx + 1; x < W; x++) r[x] = r[x - 1] + Math.hypot(R, z(x0 + x * R, y0 + y * R) - z(x0 + (x - 1) * R, y0 + y * R)); for (let x = cx - 1; x >= 0; x--) r[x] = r[x + 1] - Math.hypot(R, z(x0 + x * R, y0 + y * R) - z(x0 + (x + 1) * R, y0 + y * R)); rows.push(r); }

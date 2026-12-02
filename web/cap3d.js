@@ -69,7 +69,7 @@ async function setModel(id) {
 }
 
 // ------------------------------- Estado del diseño -------------------------------
-const state = { finish: 'plate', width: 9, x: 0, y: 6.2, rotation: 0, thickness: 3, border: 1.5, borderColor: '#ffffff', curvature: 0.85, vinylOriginal: false, vinylColor: '#c9a646', flockOriginal: true, flockColor: '#151617' };
+const state = { finish: 'plate', width: 9, x: 0, y: 6.2, rotation: 0, thickness: 3, border: 1.5, borderColor: '#ffffff', curvature: 1, vinylOriginal: false, vinylColor: '#c9a646', flockOriginal: true, flockColor: '#151617' };
 let logo = null, design = null;
 const noise = sharedTextures.noiseBump(256, 90); noise.repeat.set(6, 6);
 
@@ -88,7 +88,7 @@ function buildFlat() {
     if (!outline.loops.length) { status('No se pudo trazar el contorno de la placa. Prueba con un borde mayor.', true); return false; }
     const face = new THREE.MeshPhysicalMaterial({ map: patchTexture(logo, outline, state.borderColor), roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.2, metalness: 0 });
     const edge = new THREE.MeshPhysicalMaterial({ color: state.borderColor === 'none' ? '#f5f7f6' : state.borderColor, roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.1 });
-    flat = { geo: patchGeometry(outline, t), material: [face, edge], gap: 0.06, width: state.width };
+    flat = { geo: patchGeometry(outline, t), material: [face, edge], gap: 0.03, width: state.width };
     const pts = outline.loops.flat(), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     $('detectInfo').textContent = `Placa: ${outline.loops.length === 1 ? '1 pieza' : outline.loops.length + ' piezas'} · ${(Math.max(...xs) - Math.min(...xs)).toFixed(1)} × ${(Math.max(...ys) - Math.min(...ys)).toFixed(1)} cm con borde`;
   } else {
