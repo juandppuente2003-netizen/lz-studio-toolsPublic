@@ -238,7 +238,13 @@ wrap.addEventListener('wheel', ev => {
 // ------------------------------- Render -------------------------------
 function resize() { const r = wrap.getBoundingClientRect(); const w = Math.max(10, r.width), h = Math.max(10, r.height); renderer.setSize(w, h, false); renderer.domElement.style.width = w + 'px'; renderer.domElement.style.height = h + 'px'; camera.aspect = w / h; camera.fov = Math.min(55, 28 * Math.pow(Math.max(1, 1.15 / camera.aspect), 0.9)); camera.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe(wrap); resize();
+let recording = null;
 renderer.setAnimationLoop(() => {
+  if (recording) {
+    const t = Math.min(1, (performance.now() - recording.start) / recording.dur), a = recording.a0 + t * Math.PI * 2;
+    camera.position.set(controls.target.x + Math.sin(a) * recording.r, recording.y, controls.target.z + Math.cos(a) * recording.r); camera.lookAt(controls.target);
+    renderer.render(scene, camera); if (t >= 1) recording.stop(); return;
+  }
   if (tween) { tween.t = Math.min(1, tween.t + 0.045); const e = 1 - Math.pow(1 - tween.t, 3); camera.position.lerpVectors(tween.from, tween.to, e); if (tween.t >= 1) tween = null; }
   controls.update(); renderer.render(scene, camera);
 });
@@ -255,6 +261,29 @@ $('downloadPng').onclick = async () => {
   scene.background?.dispose?.(); scene.background = null; renderer.setPixelRatio(prevRatio); resize();
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `gorra-3d_${state.finish}_${Date.now()}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   status(`Mockup descargado · ${w} × ${h} px.`);
+};
+// ------------------------------- Video girando -------------------------------
+function bgTexture() {
+  const bg = backgrounds[wrap.dataset.bg] || backgrounds.studio; const g = document.createElement('canvas').getContext('2d'); g.canvas.width = 2; g.canvas.height = 256;
+  const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, bg[0]); gr.addColorStop(1, bg[1]); g.fillStyle = gr; g.fillRect(0, 0, 2, 256);
+  const t = new THREE.CanvasTexture(g.canvas); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+$('recordVideo').onclick = () => {
+  if (recording) return;
+  if (!window.MediaRecorder || !renderer.domElement.captureStream) { status('Este navegador no permite grabar video. Prueba con Chrome o Safari actualizado.', true); return; }
+  const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'], type = types.find(t => MediaRecorder.isTypeSupported(t)) || '';
+  const stream = renderer.domElement.captureStream(30), rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8e6 }), chunks = [];
+  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  const offset = camera.position.clone().sub(controls.target), seconds = Number($('videoSeconds').value) || 8;
+  scene.background = bgTexture(); controls.enabled = false; $('recordVideo').disabled = true; $('recordVideo').textContent = 'Grabando…';
+  rec.onstop = () => {
+    scene.background?.dispose?.(); scene.background = null; controls.enabled = true; $('recordVideo').disabled = false; $('recordVideo').textContent = 'Grabar video girando';
+    const ext = (rec.mimeType || type).includes('mp4') ? 'mp4' : 'webm', blob = new Blob(chunks, { type: rec.mimeType || type });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `gorra-3d_giro_${Date.now()}.${ext}`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+    status(`Video descargado (${ext.toUpperCase()}, ${seconds} s).` + (ext === 'webm' ? ' Si tu teléfono no lo abre, conviértelo a MP4 o grábalo desde Safari/Chrome reciente.' : ''));
+  };
+  recording = { start: performance.now() + 150, dur: seconds * 1000, a0: Math.atan2(offset.x, offset.z), r: Math.hypot(offset.x, offset.z), y: camera.position.y, stop() { recording = null; setTimeout(() => rec.stop(), 120); } };
+  rec.start(250); status(`Grabando ${seconds} s… no cambies de pestaña.`);
 };
 const arLink = document.createElement('a');
 if (arLink.relList?.supports?.('ar')) {

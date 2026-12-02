@@ -255,3 +255,4 @@ export function vinylGeometry(widthCm, aspect, thicknessCm) {
   g.translate(0, 0, thicknessCm); return g;
 }
 export const __test={marchingSquares,edt,area,rdp};
+export { edt };
