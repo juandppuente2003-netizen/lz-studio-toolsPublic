@@ -86,8 +86,19 @@ const noise = sharedTextures.noiseBump(256, 90); noise.repeat.set(6, 6);
 
 let flat = null; // geometría plana y materiales del diseño actual (se reutilizan al mover)
 // Materiales de la placa: se crean una sola vez y solo se redibuja su textura (evita que la placa salga negra en algunas tarjetas de video).
-const plateCanvas = document.createElement('canvas'); plateCanvas.width = plateCanvas.height = 2048;
-const plateTex = new THREE.CanvasTexture(plateCanvas); plateTex.colorSpace = THREE.SRGBColorSpace; plateTex.anisotropy = 8;
+// La imagen se sube como píxeles (DataTexture) y no como lienzo: en algunas tarjetas de video con Chrome,
+// volver a subir un lienzo deja la placa negra.
+const PLATE_TEX = 2048, plateCanvas = document.createElement('canvas'); plateCanvas.width = plateCanvas.height = PLATE_TEX;
+const plateCtx = plateCanvas.getContext('2d', { willReadFrequently: true });
+const plateTex = new THREE.DataTexture(new Uint8Array(PLATE_TEX * PLATE_TEX * 4), PLATE_TEX, PLATE_TEX);
+plateTex.colorSpace = THREE.SRGBColorSpace; plateTex.anisotropy = 8; plateTex.generateMipmaps = true;
+plateTex.minFilter = THREE.LinearMipmapLinearFilter; plateTex.magFilter = THREE.LinearFilter;
+/** Copia el lienzo a la textura volteando filas (fila 0 de la textura = parte de abajo). */
+function uploadPlate() {
+  const src = plateCtx.getImageData(0, 0, PLATE_TEX, PLATE_TEX).data, dst = plateTex.image.data, row = PLATE_TEX * 4;
+  for (let y = 0; y < PLATE_TEX; y++) dst.set(src.subarray((PLATE_TEX - 1 - y) * row, (PLATE_TEX - y) * row), y * row);
+  plateTex.needsUpdate = true;
+}
 const plateFace = new THREE.MeshPhysicalMaterial({ map: plateTex, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.2, metalness: 0 });
 const plateEdge = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.1 });
 function disposeFlat() { if (!flat) return; flat.geo.dispose(); for (const m of [].concat(flat.material)) { if (m === plateFace || m === plateEdge) continue; m.map?.dispose(); m.dispose(); } flat = null; }
@@ -102,7 +113,7 @@ function buildFlat() {
   if (state.finish === 'plate') {
     const t = state.thickness / 10, outline = patchOutline(logo, state.width, state.border / 10);
     if (!outline.loops.length) { status('No se pudo trazar el contorno de la placa. Prueba con un borde mayor.', true); return false; }
-    patchTexture(logo, outline, state.borderColor, { canvas: plateCanvas, texture: plateTex });
+    patchTexture(logo, outline, state.borderColor, { canvas: plateCanvas, texture: plateTex }); uploadPlate();
     plateEdge.color.set(state.borderColor === 'none' ? '#f5f7f6' : state.borderColor);
     flat = { geo: patchGeometry(outline, t), material: [plateFace, plateEdge], gap: 0.03, width: state.width };
     const pts = outline.loops.flat(), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
