@@ -16728,7 +16728,11 @@ export const GLTF_CAPS = [
   { id: 'trucker-545', name: 'Trucker 545 \xB7 azul rey / blanco', url: 'assets/caps/trucker-545.glb?v=2', widthCm: 18 },
   { id: 'trucker-negra', name: 'Trucker \xB7 negra', url: 'assets/caps/trucker-negra.glb?v=1', widthCm: 18 },
   { id: 'trucker-verde', name: 'Trucker \xB7 verde', url: 'assets/caps/trucker-verde.glb?v=1', widthCm: 18 },
-  { id: 'beisbol-negra', name: 'Beisbolera \xB7 negra', url: 'assets/caps/beisbol-negra.glb?v=1', widthCm: 18 }
+  { id: 'beisbol-negra', name: 'Beisbolera \xB7 negra', url: 'assets/caps/beisbol-negra.glb?v=1', widthCm: 18 },
+  { id: 'trucker-roja-negra', name: 'Trucker \xB7 roja / malla negra', url: 'assets/caps/trucker-roja-negra.glb?v=1', widthCm: 18 },
+  { id: 'trucker-blanca-vino', name: 'Trucker \xB7 vino / blanco', url: 'assets/caps/trucker-blanca-vino.glb?v=1', widthCm: 18 },
+  { id: 'beisbol-blanca', name: 'Beisbolera \xB7 blanca / visera marino', url: 'assets/caps/beisbol-blanca.glb?v=1', widthCm: 18 },
+  { id: 'beisbol-roja-negra', name: 'Beisbolera \xB7 roja / visera negra', url: 'assets/caps/beisbol-roja-negra.glb?v=1', widthCm: 18 }
 ];
 
 /**
