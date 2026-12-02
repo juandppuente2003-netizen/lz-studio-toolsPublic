@@ -17454,6 +17454,7 @@ import { createCap, wrapOnCrown, CAP_PRESETS, sharedTextures } from './cap3d-mod
 import { GLTF_CAPS, loadGltfCap, wrapOnSurface } from './cap3d-gltf.js';
 import { loadLogo, patchOutline, patchTexture, patchGeometry, vinylTexture, vinylGeometry } from './cap3d-logo.js';
 import { groupStudioNavigation } from './studio-navigation.js';
+import { drawMark, markSettings, bindMarkControls } from './lz-watermark.js';
 import './account/account-nav.js';
 
 const $ = id => document.getElementById(id);
@@ -17467,6 +17468,7 @@ try { groupStudioNavigation(); } catch { /* el men\xFA sigue funcionando sin agr
 
 // ------------------------------- Escena -------------------------------
 const wrap = $('capViewport');
+let recording = null; // grabaci\xF3n de video en curso
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
 renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.0;
@@ -17684,54 +17686,94 @@ wrap.addEventListener('wheel', ev => {
 }, { capture: true, passive: false });
 
 // ------------------------------- Render -------------------------------
-function resize() { const r = wrap.getBoundingClientRect(); const w = Math.max(10, r.width), h = Math.max(10, r.height); renderer.setSize(w, h, false); renderer.domElement.style.width = w + 'px'; renderer.domElement.style.height = h + 'px'; camera.aspect = w / h; camera.fov = Math.min(55, 28 * Math.pow(Math.max(1, 1.15 / camera.aspect), 0.9)); camera.updateProjectionMatrix(); }
+function resize() { if (recording) return; const r = wrap.getBoundingClientRect(); const w = Math.max(10, r.width), h = Math.max(10, r.height); renderer.setSize(w, h, false); renderer.domElement.style.width = w + 'px'; renderer.domElement.style.height = h + 'px'; camera.aspect = w / h; camera.fov = Math.min(55, 28 * Math.pow(Math.max(1, 1.15 / camera.aspect), 0.9)); camera.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe(wrap); resize();
-let recording = null;
 renderer.setAnimationLoop(() => {
   if (recording) {
     const t = Math.min(1, (performance.now() - recording.start) / recording.dur), a = recording.a0 + t * Math.PI * 2;
     camera.position.set(controls.target.x + Math.sin(a) * recording.r, recording.y, controls.target.z + Math.cos(a) * recording.r); camera.lookAt(controls.target);
-    renderer.render(scene, camera); if (t >= 1) recording.stop(); return;
+    renderer.render(scene, camera); recording.frame(); if (t >= 1) recording.stop(); return;
   }
   if (tween) { tween.t = Math.min(1, tween.t + 0.045); const e = 1 - Math.pow(1 - tween.t, 3); camera.position.lerpVectors(tween.from, tween.to, e); if (tween.t >= 1) tween = null; }
   controls.update(); renderer.render(scene, camera);
 });
 
 // ------------------------------- Descargas -------------------------------
-$('downloadPng').onclick = async () => {
-  const size = Number($('exportSize').value) || 2048, r = wrap.getBoundingClientRect(), aspect = r.width / r.height;
-  const w = aspect >= 1 ? size : Math.round(size * aspect), h = aspect >= 1 ? Math.round(size / aspect) : size;
-  const prevRatio = renderer.getPixelRatio(); renderer.setPixelRatio(1); renderer.setSize(w, h, false);
-  const bg = backgrounds[wrap.dataset.bg];
-  if (bg) { const g = document.createElement('canvas').getContext('2d'); g.canvas.width = 2; g.canvas.height = 256; const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, bg[0]); gr.addColorStop(1, bg[1]); g.fillStyle = gr; g.fillRect(0, 0, 2, 256); const t = new THREE.CanvasTexture(g.canvas); t.colorSpace = THREE.SRGBColorSpace; scene.background = t; }
-  renderer.render(scene, camera);
-  const blob = await new Promise(res => renderer.domElement.toBlob(res, 'image/png'));
-  scene.background?.dispose?.(); scene.background = null; renderer.setPixelRatio(prevRatio); resize();
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = \`gorra-3d_\${state.finish}_\${Date.now()}.png\`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  status(\`Mockup descargado \xB7 \${w} \xD7 \${h} px.\`);
-};
-// ------------------------------- Video girando -------------------------------
 function bgTexture() {
-  const bg = backgrounds[wrap.dataset.bg] || backgrounds.studio; const g = document.createElement('canvas').getContext('2d'); g.canvas.width = 2; g.canvas.height = 256;
+  const bg = backgrounds[wrap.dataset.bg]; if (!bg) return null;
+  const g = document.createElement('canvas').getContext('2d'); g.canvas.width = 2; g.canvas.height = 256;
   const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, bg[0]); gr.addColorStop(1, bg[1]); g.fillStyle = gr; g.fillRect(0, 0, 2, 256);
   const t = new THREE.CanvasTexture(g.canvas); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+/** Ajusta el render a un tama\xF1o de salida y la c\xE1mara a su proporci\xF3n; devuelve c\xF3mo regresar. */
+function renderSize(w, h) {
+  const prevRatio = renderer.getPixelRatio(); renderer.setPixelRatio(1); renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.fov = Math.min(55, 28 * Math.pow(Math.max(1, 1.15 / camera.aspect), 0.9)); camera.updateProjectionMatrix();
+  return () => { renderer.setPixelRatio(prevRatio); resize(); };
+}
+const saveBlob = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 8000); };
+const canvasBlob = c => new Promise(res => c.toBlob(res, 'image/png'));
+function composite(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(renderer.domElement, 0, 0, w, h); return { c, g }; }
+
+$('downloadPng').onclick = async () => {
+  const size = Number($('exportSize').value) || 2048, r = wrap.getBoundingClientRect(), aspect = r.width / r.height;
+  const w = aspect >= 1 ? size : Math.round(size * aspect), h = aspect >= 1 ? Math.round(size / aspect) : size;
+  const restore = renderSize(w, h); scene.background = bgTexture();
+  renderer.render(scene, camera); const { c, g } = composite(w, h); drawMark(g, w, h);
+  scene.background?.dispose?.(); scene.background = null; restore();
+  saveBlob(await canvasBlob(c), \`gorra-3d_\${state.finish}_\${Date.now()}.png\`);
+  status(\`Mockup descargado \xB7 \${w} \xD7 \${h} px.\`);
+};
+
+// Hoja con frente, 3/4, lado y atr\xE1s en una sola imagen.
+$('downloadSheet').onclick = async () => {
+  const cell = 1024, gap = 0, W = cell * 2, H = cell * 2, out = document.createElement('canvas'); out.width = W; out.height = H; const og = out.getContext('2d');
+  const bgc = backgrounds[wrap.dataset.bg]; if (bgc) { const gr = og.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, bgc[0]); gr.addColorStop(1, bgc[1]); og.fillStyle = gr; og.fillRect(0, 0, W, H); }
+  const keep = camera.position.clone(), restore = renderSize(cell, cell);
+  // Encuadre por vista: centro de la gorra y distancia seg\xFAn su tama\xF1o.
+  const box = new THREE.Box3().setFromObject(cap.group), sph = box.getBoundingSphere(new THREE.Sphere());
+  const dist = sph.radius / Math.sin(THREE.MathUtils.degToRad(camera.fov) / 2) * 0.98;
+  const list = [['front', 'Frente'], ['three', '3/4'], ['side', 'Lado'], ['back', 'Atr\xE1s']];
+  list.forEach(([v, label], i) => {
+    const d = new THREE.Vector3(...views[v]); d.y *= 0.6; d.setLength(dist); camera.position.copy(sph.center).add(d); camera.lookAt(sph.center);
+    renderer.render(scene, camera);
+    const x = (i % 2) * (cell + gap), y = Math.floor(i / 2) * (cell + gap); og.drawImage(renderer.domElement, x, y, cell, cell);
+    og.save(); og.font = '600 26px system-ui, Segoe UI, sans-serif'; og.fillStyle = bgc && wrap.dataset.bg === 'dark' ? 'rgba(255,255,255,.75)' : 'rgba(20,22,26,.7)'; og.fillText(label, x + 28, y + 48); og.restore();
+  });
+  restore(); camera.position.copy(keep); camera.lookAt(controls.target); controls.update();
+  drawMark(og, W, H);
+  saveBlob(await canvasBlob(out), \`gorra-3d_vistas_\${Date.now()}.png\`);
+  status('Hoja de vistas descargada \xB7 2048 \xD7 2048 px (frente, 3/4, lado y atr\xE1s).');
+};
+
+// ------------------------------- Video girando -------------------------------
 $('recordVideo').onclick = () => {
   if (recording) return;
-  if (!window.MediaRecorder || !renderer.domElement.captureStream) { status('Este navegador no permite grabar video. Prueba con Chrome o Safari actualizado.', true); return; }
+  const probe = document.createElement('canvas');
+  if (!window.MediaRecorder || !probe.captureStream) { status('Este navegador no permite grabar video. Prueba con Chrome o Safari actualizado.', true); return; }
   const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'], type = types.find(t => MediaRecorder.isTypeSupported(t)) || '';
-  const stream = renderer.domElement.captureStream(30), rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8e6 }), chunks = [];
+  const vertical = $('videoFormat').value === 'vertical';
+  const r = wrap.getBoundingClientRect(), W = vertical ? 1080 : 1920, H = vertical ? 1920 : Math.round(1920 * Math.min(1, r.height / r.width) / 2) * 2;
+  const comp = document.createElement('canvas'); comp.width = W; comp.height = H; const cg = comp.getContext('2d');
+  comp.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none'; document.body.append(comp); // fuera del documento algunos navegadores graban un solo cuadro
+  const stream = comp.captureStream(30), rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: vertical ? 10e6 : 8e6 }), chunks = [];
   rec.ondataavailable = e => e.data.size && chunks.push(e.data);
-  const offset = camera.position.clone().sub(controls.target), seconds = Number($('videoSeconds').value) || 8;
-  scene.background = bgTexture(); controls.enabled = false; $('recordVideo').disabled = true; $('recordVideo').textContent = 'Grabando\u2026';
+  const offset = camera.position.clone().sub(controls.target), seconds = Math.min(6, Math.max(3, Number($('videoSeconds').value) || 5)), mark = markSettings();
+  const restore = renderSize(W, H);
+  scene.background = bgTexture();
+  controls.enabled = false; $('recordVideo').disabled = true; $('recordVideo').textContent = 'Grabando\u2026';
   rec.onstop = () => {
-    scene.background?.dispose?.(); scene.background = null; controls.enabled = true; $('recordVideo').disabled = false; $('recordVideo').textContent = 'Grabar video girando';
-    const ext = (rec.mimeType || type).includes('mp4') ? 'mp4' : 'webm', blob = new Blob(chunks, { type: rec.mimeType || type });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = \`gorra-3d_giro_\${Date.now()}.\${ext}\`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 8000);
-    status(\`Video descargado (\${ext.toUpperCase()}, \${seconds} s).\` + (ext === 'webm' ? ' Si tu tel\xE9fono no lo abre, convi\xE9rtelo a MP4 o gr\xE1balo desde Safari/Chrome reciente.' : ''));
+    comp.remove(); scene.background?.dispose?.(); scene.background = null; restore(); controls.enabled = true; $('recordVideo').disabled = false; $('recordVideo').textContent = 'Grabar video girando';
+    const ext = (rec.mimeType || type).includes('mp4') ? 'mp4' : 'webm';
+    saveBlob(new Blob(chunks, { type: rec.mimeType || type }), \`gorra-3d_giro_\${vertical ? '9x16_' : ''}\${Date.now()}.\${ext}\`);
+    status(\`Video descargado (\${ext.toUpperCase()}, \${seconds} s, \${W} \xD7 \${H}).\` + (ext === 'webm' ? ' Si tu tel\xE9fono no lo abre, convi\xE9rtelo a MP4 o gr\xE1balo desde Safari/Chrome reciente.' : ''));
   };
-  recording = { start: performance.now() + 150, dur: seconds * 1000, a0: Math.atan2(offset.x, offset.z), r: Math.hypot(offset.x, offset.z), y: camera.position.y, stop() { recording = null; setTimeout(() => rec.stop(), 120); } };
-  rec.start(250); status(\`Grabando \${seconds} s\u2026 no cambies de pesta\xF1a.\`);
+  recording = {
+    start: performance.now() + 150, dur: seconds * 1000, a0: Math.atan2(offset.x, offset.z), r: Math.hypot(offset.x, offset.z) * (vertical ? 1.05 : 1), y: camera.position.y,
+    frame() { if (!scene.background) { cg.fillStyle = '#fff'; cg.fillRect(0, 0, W, H); } cg.drawImage(renderer.domElement, 0, 0, W, H); drawMark(cg, W, H, mark); },
+    stop() { recording = null; setTimeout(() => rec.stop(), 150); }
+  };
+  rec.start(250); status(\`Grabando \${seconds} s\${vertical ? ' en vertical 9:16' : ''}\u2026 no cambies de pesta\xF1a.\`);
 };
 const arLink = document.createElement('a');
 if (arLink.relList?.supports?.('ar')) {
@@ -17757,6 +17799,8 @@ if (GLTF_CAPS.length) { scene.remove(procedural.group); }
 $('capModel').onchange = e => setModel(e.target.value);
 if (GLTF_CAPS[0]) setModel(GLTF_CAPS[0].id);
 status('Gorra lista. Carga tu logo (PNG con transparencia, SVG o JPG con fondo liso).');
+
+bindMarkControls($('markOn'), $('markText'));
 `,type:"text/javascript; charset=utf-8",public:!1},"/color-app.js":{body:`import {outputDimensions} from './image-output.js';
 import {decodeImageFile,validateImportSize} from './upscale-import.js';
 import {canvasArtifact,processedArtifact,requireTransferImage} from './transfer-export.js';
@@ -18896,6 +18940,7 @@ function releaseUnused(previous){const live=[...items,...history.flatMap(s=>s.it
 // impresi\xF3n, met\xE1lico, terciopelo (flock) o relieve brillante, opcionalmente sobre placa acr\xEDlica.
 import { loadLogo, edt } from './cap3d-logo.js';
 import { groupStudioNavigation } from './studio-navigation.js';
+import { drawMark, bindMarkControls } from './lz-watermark.js';
 import './account/account-nav.js';
 
 const $ = id => document.getElementById(id);
@@ -19167,7 +19212,7 @@ canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercance
 canvas.addEventListener('wheel', ev => { if (!flat) return; ev.preventDefault(); if (ev.shiftKey) st.rotation = Math.max(-45, Math.min(45, st.rotation + Math.sign(ev.deltaY) * 2)); else st.width = Math.max(2, Math.min(14, st.width * (ev.deltaY > 0 ? 0.96 : 1.04))); syncR(); schedule(true); }, { passive: false });
 $('fCenter').onclick = () => { st.x = 0; st.y = 0; st.rotation = 0; syncR(); schedule(true); };
 
-$('fotoDownload').onclick = () => canvas.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = \`gorra-frente_\${Date.now()}.png\`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); status('Mockup descargado.'); }, 'image/png');
+$('fotoDownload').onclick = () => { const out = document.createElement('canvas'); out.width = canvas.width; out.height = canvas.height; const og = out.getContext('2d'); og.drawImage(canvas, 0, 0); drawMark(og, out.width, out.height); out.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = \`gorra-frente_\${Date.now()}.png\`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); status('Mockup descargado.'); }, 'image/png'); };
 
 const grid = $('fotoCaps'); let lastGroup = '';
 for (const c of CAPS) {
@@ -19177,6 +19222,8 @@ for (const c of CAPS) {
   b.onclick = () => setCap(c).catch(e => { console.error(e); status('No se pudo cargar la gorra.', true); }); grid.append(b);
 }
 setCap(CAPS[0]).catch(e => { console.error(e); status('No se pudo cargar la foto de la gorra.', true); });
+
+bindMarkControls($('markOn'), $('markText'));
 `,type:"text/javascript; charset=utf-8",public:!1},"/gorra-frente.html":{body:`<!doctype html>
 <html lang="es">
 <head>
@@ -19215,6 +19262,7 @@ setCap(CAPS[0]).catch(e => { console.error(e); status('No se pudo cargar la foto
       <label class="range-label" for="fRot">Rotaci\xF3n <output id="fRotOut"></output></label><input id="fRot" type="range" min="-45" max="45" step="1">
       <button id="fCenter" type="button" class="secondary full">Centrar logo</button>
       <p class="hint">Tambi\xE9n directo en la foto: arrastra el logo; con dos dedos o la rueda del mouse cambias el tama\xF1o (Shift + rueda para girar).</p></section>
+    <section class="panel"><h2><span class="number">05</span> Marca en descargas</h2><label class="cap-check"><input id="markOn" type="checkbox" checked> Poner mi logo LZ Studio</label><input id="markText" type="text" class="mark-text" maxlength="60" placeholder="Texto opcional: cliente, precio, @usuario"><p class="hint">Sale en el PNG descargado.</p></section>
   </aside>
   <section class="mockup-workspace" aria-label="Vista del mockup">
     <div class="mockup-toolbar"><div><span class="eyebrow">VISTA PREVIA</span><strong>Gorra de frente</strong></div><div class="toolbar-controls"><label>Fondo<select id="fBg"><option value="white">Blanco</option><option value="transparent">Transparente</option></select></label></div></div>
@@ -19281,17 +19329,18 @@ setCap(CAPS[0]).catch(e => { console.error(e); status('No se pudo cargar la foto
       <p class="hint">Tambi\xE9n directo en la gorra: arrastra el logo para moverlo; con dos dedos (o la rueda del mouse) cambias el tama\xF1o y lo giras. Con Shift + rueda lo giras en la compu.</p>
     </section>
 
-    <section class="panel" id="capColorsPanel"><h2><span class="number">05</span> Colores de la gorra</h2>
+    <section class="panel" id="capColorsPanel"><h2><span class="number">06</span> Colores de la gorra</h2>
       <div id="capPresets" class="cap-presets" aria-label="Combinaciones r\xE1pidas"></div>
       <div id="partColors" class="cap-parts" aria-label="Color por pieza"></div>
       <p class="hint">Modelo: trucker de malla con frente estructurado y broche snapback.</p>
     </section>
+    <section class="panel"><h2><span class="number">05</span> Marca en descargas</h2><label class="cap-check"><input id="markOn" type="checkbox" checked> Poner mi logo LZ Studio</label><input id="markText" type="text" class="mark-text" maxlength="60" placeholder="Texto opcional: cliente, precio, @usuario"><p class="hint">Sale en las im\xE1genes, la hoja de vistas y los videos.</p></section>
   </aside>
 
   <section class="mockup-workspace" aria-label="Vista 3D">
     <div class="mockup-toolbar"><div><span class="eyebrow">VISTA 3D</span><strong id="capModelName">Gorra trucker</strong></div><div class="toolbar-controls"><div class="cap-views" role="group" aria-label="Vistas"><button type="button" data-view="front">Frente</button><button type="button" data-view="three" class="active">3/4</button><button type="button" data-view="side">Lado</button><button type="button" data-view="back">Atr\xE1s</button><button type="button" data-view="top">Arriba</button></div><label class="cap-check"><input id="autoRotate" type="checkbox"> Girar</label><label>Fondo<select id="capBackground"><option value="studio">Estudio gris</option><option value="white">Blanco</option><option value="dark">Oscuro</option><option value="transparent">Transparente</option></select></label></div></div>
     <div id="capViewport" class="cap-viewport"><div id="capLoading" class="cap-loading" hidden>Cargando gorra\u2026</div></div>
-    <div class="mockup-footer"><div><span class="eyebrow">ARCHIVO DE SALIDA</span><label class="cap-export">PNG <select id="exportSize"><option value="1600">1600 px</option><option value="2048" selected>2048 px</option><option value="3000">3000 px</option></select></label></div><label class="cap-export">Video <select id="videoSeconds"><option value="6">6 s</option><option value="8" selected>8 s</option><option value="12">12 s</option></select></label><button id="recordVideo" type="button" class="secondary">Grabar video girando</button><button id="arButton" type="button" class="secondary" hidden>Ver en realidad aumentada</button><p>Arrastra para girar \xB7 pellizca o usa la rueda para acercar.</p></div>
+    <div class="mockup-footer"><div><span class="eyebrow">ARCHIVO DE SALIDA</span><label class="cap-export">PNG <select id="exportSize"><option value="1600">1600 px</option><option value="2048" selected>2048 px</option><option value="3000">3000 px</option></select></label></div><button id="downloadSheet" type="button" class="secondary">Hoja de vistas</button><label class="cap-export">Video <select id="videoFormat" aria-label="Formato del video"><option value="horizontal">Horizontal</option><option value="vertical">Vertical 9:16</option></select><select id="videoSeconds" aria-label="Duraci\xF3n"><option value="3">3 s</option><option value="4">4 s</option><option value="5" selected>5 s</option><option value="6">6 s</option></select></label><button id="recordVideo" type="button" class="secondary">Grabar video girando</button><button id="arButton" type="button" class="secondary" hidden>Ver en realidad aumentada</button><p>Arrastra para girar \xB7 pellizca o usa la rueda para acercar.</p></div>
     <div id="capStatus" class="status" role="status" aria-live="polite">Preparando la gorra\u2026</div>
   </section>
 </main>
@@ -19936,7 +19985,46 @@ function setupCollapsibleSections() {
 if (!doc.body.classList.contains('lz-catalog') && !doc.body.classList.contains('lz-landing') && !isTestDom) {
   try { setupCollapsibleSections(); } catch (error) { console.warn('[LZ] secciones', error); }
 }
-`,type:"text/javascript; charset=utf-8",public:!0},"/mockup-transform.js":{body:`import {CORNERS,cornerPosition,toWorld} from './sheet-transform.js';
+`,type:"text/javascript; charset=utf-8",public:!0},"/lz-watermark.js":{body:`// LZ Studio Tools \xB7 marca en las descargas (Gorras 3D y Gorra de frente).
+// Pastilla oscura semitransparente con el logo LZ Studio y un texto opcional (cliente, precio\u2026).
+const KEY = 'lz-mark-v1';
+export function markSettings() {
+  try { return { on: true, text: '', ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { on: true, text: '' }; }
+}
+export function saveMarkSettings(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* sin almacenamiento */ } }
+
+let logo = null;
+export function loadMarkLogo() {
+  if (logo) return logo;
+  logo = new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = 'assets/lz-studio-white.svg'; });
+  return logo;
+}
+loadMarkLogo();
+let ready = null; loadMarkLogo().then(i => { ready = i; });
+
+/** Dibuja la marca abajo a la derecha. S\xEDncrono (usa el logo ya cargado) para poder usarse en cada cuadro de video. */
+export function drawMark(ctx, W, H, s = markSettings()) {
+  if (!s.on) return;
+  const u = Math.max(W, H) / 1000, pad = 14 * u, lh = 34 * u, text = (s.text || '').trim();
+  ctx.save();
+  ctx.font = \`600 \${15 * u}px system-ui, -apple-system, Segoe UI, sans-serif\`;
+  const tw = text ? ctx.measureText(text).width + 14 * u : 0;
+  const lw = ready ? lh * (ready.naturalWidth / ready.naturalHeight || 1.46) : 0;
+  const bw = pad * 2 + lw + tw, bh = lh + pad * 1.2, x = W - bw - 18 * u, y = H - bh - 18 * u, r = bh / 2;
+  ctx.fillStyle = 'rgba(8,10,12,.62)';
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + bw, y, x + bw, y + bh, r); ctx.arcTo(x + bw, y + bh, x, y + bh, r); ctx.arcTo(x, y + bh, x, y, r); ctx.arcTo(x, y, x + bw, y, r); ctx.closePath(); ctx.fill();
+  if (ready) ctx.drawImage(ready, x + pad, y + (bh - lh) / 2, lw, lh);
+  if (text) { ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(text, x + pad + lw + 12 * u, y + bh / 2 + u); }
+  ctx.restore();
+}
+
+/** Controles: casilla y texto, enlazados a la configuraci\xF3n guardada. */
+export function bindMarkControls(checkbox, input, onChange = () => {}) {
+  const s = markSettings(); checkbox.checked = s.on; input.value = s.text; input.disabled = !s.on;
+  const sync = () => { const v = { on: checkbox.checked, text: input.value.slice(0, 60) }; input.disabled = !v.on; saveMarkSettings(v); onChange(v); };
+  checkbox.onchange = sync; input.oninput = sync;
+}
+`,type:"text/javascript; charset=utf-8",public:!1},"/mockup-transform.js":{body:`import {CORNERS,cornerPosition,toWorld} from './sheet-transform.js';
 export {CORNERS,cornerPosition};
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export function designGeometry(design,state,zone){
@@ -33901,4 +33989,4 @@ export function setupViewport({wrap,controls,editable=false,canPan=()=>false,isP
 }
 `,type:"text/javascript; charset=utf-8",public:!1},"/worker.js":{body:`import {processPixels} from './processor.js';
 self.onmessage=({data:m})=>{try{const pixels=new Uint8ClampedArray(m.buffer);processPixels(pixels,m.width,m.height,m.params,m.pixelsPerCm,m.offsetX||0,m.offsetY||0);self.postMessage({buffer:pixels.buffer},[pixels.buffer]);}catch(e){self.postMessage({error:e.message});}};
-`,type:"text/javascript; charset=utf-8",public:!1}};var p=Object.freeze({supabaseUrl:"https://mmqqfeywxvlwzmxsbxic.supabase.co",publishableKey:"sb_publishable_2Tp3tasLtQze6B2Ac9IQCw_zRwueNWd",googleEnabled:!1,enforceToolAccess:!0});async function x(n,{fetchUpstream:r,verify:h,token:u}){let t=(a,i=200)=>Response.json(a,{status:i,headers:{"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"}});if(n.method!=="POST")return t({message:"Metodo no permitido."},405);if(n.headers.get("Origin")!==new URL(n.url).origin)return t({message:"Solicitud no permitida."},403);if(!n.headers.get("Content-Type")?.startsWith("application/json"))return t({message:"Solicitud invalida."},415);if(Number(n.headers.get("Content-Length")||0)>4e4)return t({message:"Solicitud demasiado grande."},413);let s=await n.text();if(s.length>4e4)return t({message:"Solicitud demasiado grande."},413);let e;try{e=JSON.parse(s)}catch{return t({message:"Solicitud invalida."},400)}if(!e||!["create","poll","remove","offer","answer"].includes(e.action)||typeof e.session!="string"||!/^[0-9a-f-]{36}$/i.test(e.session))return t({message:"Emparejamiento invalido."},400);let l=["create","poll","remove"].includes(e.action);if(l){let a=await h(u);if(!a||a.blocked)return t({message:"Inicia sesion para emparejar."},401)}if((!l||e.action==="create")&&(typeof e.secret!="string"||!/^[a-f0-9]{64}$/.test(e.secret)))return t({message:"QR invalido."},400);if(["create","answer"].includes(e.action)&&(typeof e.sdp!="string"||!e.sdp.length||new TextEncoder().encode(e.sdp).length>3e4))return t({message:"Enlace invalido."},400);if(!l&&(typeof e.claim!="string"||!/^[0-9a-f-]{36}$/i.test(e.claim)))return t({message:"Celular invalido."},400);let o=await r(p.supabaseUrl+"/rest/v1/rpc/lz_box_pair_exchange",{method:"POST",headers:{apikey:p.publishableKey,...l?{Authorization:"Bearer "+u}:{},"Content-Type":"application/json"},body:JSON.stringify({p_action:e.action,p_id:e.session,p_secret:e.secret||null,p_sdp:e.sdp||null,p_claim:e.claim||null})});if(!o.ok){let a;try{a=await o.json()}catch{}return t({message:a?.message?.match(/^(El QR|Emparejamiento|Este QR|Respuesta de enlace|Espera dos|Inicia sesion)/)?a.message:"No se pudo completar el emparejamiento. Genera otro QR."},o.status===401||o.status===403?403:409)}return t(await o.json())}var w=38e5;async function _(n,{fetchUpstream:r,verify:h,token:u}){let t=(c,f=200)=>Response.json(c,{status:f,headers:{"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"}});if(n.method!=="POST")return t({message:"Metodo no permitido."},405);if(n.headers.get("Origin")!==new URL(n.url).origin)return t({message:"Solicitud no permitida."},403);if(!n.headers.get("Content-Type")?.startsWith("application/json"))return t({message:"Solicitud invalida."},415);if(Number(n.headers.get("Content-Length")||0)>w)return t({message:"El trabajo es demasiado grande para la biblioteca de la cuenta (m\xE1x. 3.5 MB). Se conserva en esta computadora."},413);let s=await n.text();if(s.length>w)return t({message:"El trabajo es demasiado grande para la biblioteca de la cuenta (m\xE1x. 3.5 MB). Se conserva en esta computadora."},413);let e;try{e=JSON.parse(s)}catch{return t({message:"Solicitud invalida."},400)}if(!e||!["list","get","put","rename","delete","restore","purge"].includes(e.action))return t({message:"Accion invalida."},400);if(e.action!=="list"&&(typeof e.id!="string"||!/^[0-9a-f-]{36}$/i.test(e.id)))return t({message:"Elemento invalido."},400);if(e.action==="put"&&(!e.item||typeof e.item!="object"||!["file","prepared","template"].includes(e.item.kind)||typeof e.item.name!="string"||!Number.isInteger(e.item.format)))return t({message:"Elemento invalido."},400);let o=await h(u);if(!o||o.blocked)return t({message:"Inicia sesi\xF3n para sincronizar la biblioteca con tu cuenta."},401);let a=e.action==="put"?e.item:e.action==="rename"?{name:String(e.name||"")}:null,i=await r(p.supabaseUrl+"/rest/v1/rpc/lz_box_library",{method:"POST",headers:{apikey:p.publishableKey,Authorization:"Bearer "+u,"Content-Type":"application/json"},body:JSON.stringify({p_action:e.action,p_id:e.id||null,p_item:a})});if(!i.ok){let c;try{c=await i.json()}catch{}return i.status===404||c?.code==="PGRST202"?t({message:"La biblioteca de la cuenta a\xFAn no est\xE1 activada en el servidor. Los trabajos se guardan en esta computadora.",code:"not-enabled"},503):t({message:c?.message?.match(/^(Inicia sesion|Elemento|El elemento|Este trabajo|La biblioteca|Nombre|Primero|Accion)/)?c.message:"No se pudo completar la operaci\xF3n en la biblioteca de la cuenta."},i.status===401||i.status===403?403:409)}return t(await i.json())}var v="__Host-lz_session",m={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Cross-Origin-Opener-Policy":"same-origin","Cross-Origin-Embedder-Policy":"credentialless"},d=(n,r=200,h={})=>new Response(JSON.stringify(n),{status:r,headers:{...m,"Content-Type":"application/json",...h}});function g(n,r){return`${v}=${n||""}; Path=/; HttpOnly; Secure; SameSite=Lax; ${r===null?"":"Max-Age="+r}`}function b(n){return n.headers.get("Cookie")?.split(";").map(r=>r.trim()).find(r=>r.startsWith(v+"="))?.slice(v.length+1)||null}var S={crop:"/crop.html",editor:"/editor.html",recolor:"/editor.html?tool=recolor",opacity:"/opacity.html",thickness:"/thickness.html",texture:"/textures.html",text:"/text-creator.html",mockups:"/mockups.html",vectorize:"/vectorize.html",analyzer:"/analyzer.html",sheet:"/gang-sheet.html",color:"/color-enhance.html",upscale:"/upscale.html",extract:"/extract.html"};function E(n){return n.pathname==="/premium.html"?"editor":n.pathname==="/editor.html"?n.searchParams.get("tool")==="recolor"?"recolor":"editor":Object.keys(S).find(r=>S[r]===n.pathname)}function T(n,r){let h=new Set(r.filter(t=>t.enabled).map(t=>t.id)),u=t=>{let s=E(new URL(t,"https://local.test"));return!s||h.has(s)};return n.replace(/<article\b[^>]*class="tool-card"[^>]*>[\s\S]*?<\/article>/g,t=>{let s=t.match(/class="open-tool" href="([^"]+)"/);return s&&!u(s[1])?"":t}).replace(/<a\b[^>]*href="([^"]+)"[^>]*>[\s\S]*?<\/a>/g,(t,s)=>u(s)?t:"")}function C({assets:n,fetchUpstream:r=fetch}={}){async function h(){let t=await r(p.supabaseUrl+"/rest/v1/lz_tools?select=id,name,enabled",{headers:{apikey:p.publishableKey,Authorization:"Bearer "+p.publishableKey}});if(!t.ok)throw new Error("No se pudo consultar las herramientas.");return t.json()}async function u(t,s=!1){if(!t||t.length>8192||!/^[A-Za-z0-9_.-]+$/.test(t))return null;let e=p.supabaseUrl,l={apikey:p.publishableKey,Authorization:"Bearer "+t},o=await r(e+"/auth/v1/user",{headers:l});if(o.status===401||o.status===403)return null;if(!o.ok)throw new Error("No se pudo verificar la sesi\xF3n.");let a=await o.json();if(!a.id)return null;if(s&&!(await r(e+"/rest/v1/rpc/lz_ensure_profile",{method:"POST",headers:{...l,"Content-Type":"application/json"},body:"{}"})).ok)throw new Error("No se pudo crear tu perfil.");let i=await r(e+"/rest/v1/lz_profiles?id=eq."+encodeURIComponent(a.id)+"&select=id,blocked",{headers:l});if(!i.ok)throw new Error("No se pudo verificar tu cuenta.");let c=await i.json();return c[0]?{user:a,blocked:c[0].blocked}:null}return{async fetch(t){let s=new URL(t.url),e;try{e=decodeURIComponent(s.pathname)}catch{return d({message:"Ruta inv\xE1lida."},400)}if(e.includes("\\")||e.includes("\0")||e.split("/").some(l=>l===".."))return d({message:"Ruta inv\xE1lida."},400);e==="/"&&(e="/index.html");try{if(e==="/api/box/pair")return await x(t,{fetchUpstream:r,verify:u,token:b(t)});if(e==="/api/box/library")return await _(t,{fetchUpstream:r,verify:u,token:b(t)});if(e==="/api/account/session"){if(t.method!=="POST")return d({message:"M\xE9todo no permitido."},405);if(t.headers.get("Origin")!==s.origin)return d({message:"Solicitud no permitida."},403);if(!t.headers.get("Content-Type")?.startsWith("application/json"))return d({message:"Solicitud inv\xE1lida."},415);if(Number(t.headers.get("Content-Length")||0)>1e4)return d({message:"Solicitud demasiado grande."},413);let a=await t.text();if(a.length>1e4)return d({message:"Solicitud demasiado grande."},413);let i;try{i=JSON.parse(a)}catch{return d({message:"Solicitud inv\xE1lida."},400)}if(i.access_token===null)return d({ok:!0},200,{"Set-Cookie":g(null,0)});let c=typeof i.access_token=="string"?i.access_token:null,f=await u(c,!0);return f?f.blocked?d({message:"Tu cuenta est\xE1 suspendida. Comun\xEDcate con el administrador."},403,{"Set-Cookie":g(null,0)}):d({ok:!0},200,{"Set-Cookie":g(c,i.remember===!1?null:3600)}):d({message:"Inicia sesi\xF3n para continuar."},401,{"Set-Cookie":g(null,0)})}if(e==="/box"||e==="/box/")return["GET","HEAD"].includes(t.method)?new Response(null,{status:307,headers:{...m,Location:"/box/index.html"+s.search}}):d({message:"M\xE9todo no permitido."},405);let l=n[e];if(!l)return new Response("No encontrado",{status:404,headers:m});if(!["GET","HEAD"].includes(t.method))return d({message:"M\xE9todo no permitido."},405);if(!l.public){let a=await u(b(t));if(!a||a.blocked){if(l.type.startsWith("text/html")){let i=e.slice(1)+s.search;return new Response(null,{status:303,headers:{...m,Location:"/account.html?return="+encodeURIComponent(i),"Set-Cookie":g(null,0)}})}return d({message:a?.blocked?"Cuenta suspendida.":"Inicia sesi\xF3n para usar las herramientas."},a?.blocked?403:401)}}let o=l.body;if(l.type.startsWith("text/html")&&e!=="/account.html"){let a=await h(),i=E(s);if(i&&!a.some(c=>c.id===i&&c.enabled))return new Response('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Herramienta desactivada</title><link rel="stylesheet" href="account.css"><body class="account-body"><main class="account-main"><h1>Herramienta desactivada</h1><p>El administrador ha desactivado esta herramienta.</p><a class="account-primary" href="/index.html">Ver herramientas disponibles</a></main></body></html>',{status:403,headers:{...m,"Content-Type":"text/html; charset=utf-8"}});o=T(o,a),e==="/editor.html"&&!a.some(c=>c.id==="recolor"&&c.enabled)&&(o=o.replace("<body",'<body data-recolor-disabled="true"'))}return new Response(t.method==="HEAD"?null:o,{headers:{...m,"Content-Type":l.type}})}catch{return d({message:"No pudimos verificar el acceso. Intenta de nuevo en unos momentos."},503)}}}}var B=C({assets:y});export{B as default};
+`,type:"text/javascript; charset=utf-8",public:!1}};var p=Object.freeze({supabaseUrl:"https://mmqqfeywxvlwzmxsbxic.supabase.co",publishableKey:"sb_publishable_2Tp3tasLtQze6B2Ac9IQCw_zRwueNWd",googleEnabled:!1,enforceToolAccess:!0});async function x(n,{fetchUpstream:r,verify:h,token:u}){let t=(a,i=200)=>Response.json(a,{status:i,headers:{"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"}});if(n.method!=="POST")return t({message:"Metodo no permitido."},405);if(n.headers.get("Origin")!==new URL(n.url).origin)return t({message:"Solicitud no permitida."},403);if(!n.headers.get("Content-Type")?.startsWith("application/json"))return t({message:"Solicitud invalida."},415);if(Number(n.headers.get("Content-Length")||0)>4e4)return t({message:"Solicitud demasiado grande."},413);let s=await n.text();if(s.length>4e4)return t({message:"Solicitud demasiado grande."},413);let e;try{e=JSON.parse(s)}catch{return t({message:"Solicitud invalida."},400)}if(!e||!["create","poll","remove","offer","answer"].includes(e.action)||typeof e.session!="string"||!/^[0-9a-f-]{36}$/i.test(e.session))return t({message:"Emparejamiento invalido."},400);let l=["create","poll","remove"].includes(e.action);if(l){let a=await h(u);if(!a||a.blocked)return t({message:"Inicia sesion para emparejar."},401)}if((!l||e.action==="create")&&(typeof e.secret!="string"||!/^[a-f0-9]{64}$/.test(e.secret)))return t({message:"QR invalido."},400);if(["create","answer"].includes(e.action)&&(typeof e.sdp!="string"||!e.sdp.length||new TextEncoder().encode(e.sdp).length>3e4))return t({message:"Enlace invalido."},400);if(!l&&(typeof e.claim!="string"||!/^[0-9a-f-]{36}$/i.test(e.claim)))return t({message:"Celular invalido."},400);let o=await r(p.supabaseUrl+"/rest/v1/rpc/lz_box_pair_exchange",{method:"POST",headers:{apikey:p.publishableKey,...l?{Authorization:"Bearer "+u}:{},"Content-Type":"application/json"},body:JSON.stringify({p_action:e.action,p_id:e.session,p_secret:e.secret||null,p_sdp:e.sdp||null,p_claim:e.claim||null})});if(!o.ok){let a;try{a=await o.json()}catch{}return t({message:a?.message?.match(/^(El QR|Emparejamiento|Este QR|Respuesta de enlace|Espera dos|Inicia sesion)/)?a.message:"No se pudo completar el emparejamiento. Genera otro QR."},o.status===401||o.status===403?403:409)}return t(await o.json())}var w=38e5;async function _(n,{fetchUpstream:r,verify:h,token:u}){let t=(c,f=200)=>Response.json(c,{status:f,headers:{"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"}});if(n.method!=="POST")return t({message:"Metodo no permitido."},405);if(n.headers.get("Origin")!==new URL(n.url).origin)return t({message:"Solicitud no permitida."},403);if(!n.headers.get("Content-Type")?.startsWith("application/json"))return t({message:"Solicitud invalida."},415);if(Number(n.headers.get("Content-Length")||0)>w)return t({message:"El trabajo es demasiado grande para la biblioteca de la cuenta (m\xE1x. 3.5 MB). Se conserva en esta computadora."},413);let s=await n.text();if(s.length>w)return t({message:"El trabajo es demasiado grande para la biblioteca de la cuenta (m\xE1x. 3.5 MB). Se conserva en esta computadora."},413);let e;try{e=JSON.parse(s)}catch{return t({message:"Solicitud invalida."},400)}if(!e||!["list","get","put","rename","delete","restore","purge"].includes(e.action))return t({message:"Accion invalida."},400);if(e.action!=="list"&&(typeof e.id!="string"||!/^[0-9a-f-]{36}$/i.test(e.id)))return t({message:"Elemento invalido."},400);if(e.action==="put"&&(!e.item||typeof e.item!="object"||!["file","prepared","template"].includes(e.item.kind)||typeof e.item.name!="string"||!Number.isInteger(e.item.format)))return t({message:"Elemento invalido."},400);let o=await h(u);if(!o||o.blocked)return t({message:"Inicia sesi\xF3n para sincronizar la biblioteca con tu cuenta."},401);let a=e.action==="put"?e.item:e.action==="rename"?{name:String(e.name||"")}:null,i=await r(p.supabaseUrl+"/rest/v1/rpc/lz_box_library",{method:"POST",headers:{apikey:p.publishableKey,Authorization:"Bearer "+u,"Content-Type":"application/json"},body:JSON.stringify({p_action:e.action,p_id:e.id||null,p_item:a})});if(!i.ok){let c;try{c=await i.json()}catch{}return i.status===404||c?.code==="PGRST202"?t({message:"La biblioteca de la cuenta a\xFAn no est\xE1 activada en el servidor. Los trabajos se guardan en esta computadora.",code:"not-enabled"},503):t({message:c?.message?.match(/^(Inicia sesion|Elemento|El elemento|Este trabajo|La biblioteca|Nombre|Primero|Accion)/)?c.message:"No se pudo completar la operaci\xF3n en la biblioteca de la cuenta."},i.status===401||i.status===403?403:409)}return t(await i.json())}var v="__Host-lz_session",m={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Cross-Origin-Opener-Policy":"same-origin","Cross-Origin-Embedder-Policy":"credentialless"},d=(n,r=200,h={})=>new Response(JSON.stringify(n),{status:r,headers:{...m,"Content-Type":"application/json",...h}});function g(n,r){return`${v}=${n||""}; Path=/; HttpOnly; Secure; SameSite=Lax; ${r===null?"":"Max-Age="+r}`}function b(n){return n.headers.get("Cookie")?.split(";").map(r=>r.trim()).find(r=>r.startsWith(v+"="))?.slice(v.length+1)||null}var S={crop:"/crop.html",editor:"/editor.html",recolor:"/editor.html?tool=recolor",opacity:"/opacity.html",thickness:"/thickness.html",texture:"/textures.html",text:"/text-creator.html",mockups:"/mockups.html",vectorize:"/vectorize.html",analyzer:"/analyzer.html",sheet:"/gang-sheet.html",color:"/color-enhance.html",upscale:"/upscale.html",extract:"/extract.html"};function E(n){return n.pathname==="/premium.html"?"editor":n.pathname==="/editor.html"?n.searchParams.get("tool")==="recolor"?"recolor":"editor":Object.keys(S).find(r=>S[r]===n.pathname)}function k(n,r){let h=new Set(r.filter(t=>t.enabled).map(t=>t.id)),u=t=>{let s=E(new URL(t,"https://local.test"));return!s||h.has(s)};return n.replace(/<article\b[^>]*class="tool-card"[^>]*>[\s\S]*?<\/article>/g,t=>{let s=t.match(/class="open-tool" href="([^"]+)"/);return s&&!u(s[1])?"":t}).replace(/<a\b[^>]*href="([^"]+)"[^>]*>[\s\S]*?<\/a>/g,(t,s)=>u(s)?t:"")}function C({assets:n,fetchUpstream:r=fetch}={}){async function h(){let t=await r(p.supabaseUrl+"/rest/v1/lz_tools?select=id,name,enabled",{headers:{apikey:p.publishableKey,Authorization:"Bearer "+p.publishableKey}});if(!t.ok)throw new Error("No se pudo consultar las herramientas.");return t.json()}async function u(t,s=!1){if(!t||t.length>8192||!/^[A-Za-z0-9_.-]+$/.test(t))return null;let e=p.supabaseUrl,l={apikey:p.publishableKey,Authorization:"Bearer "+t},o=await r(e+"/auth/v1/user",{headers:l});if(o.status===401||o.status===403)return null;if(!o.ok)throw new Error("No se pudo verificar la sesi\xF3n.");let a=await o.json();if(!a.id)return null;if(s&&!(await r(e+"/rest/v1/rpc/lz_ensure_profile",{method:"POST",headers:{...l,"Content-Type":"application/json"},body:"{}"})).ok)throw new Error("No se pudo crear tu perfil.");let i=await r(e+"/rest/v1/lz_profiles?id=eq."+encodeURIComponent(a.id)+"&select=id,blocked",{headers:l});if(!i.ok)throw new Error("No se pudo verificar tu cuenta.");let c=await i.json();return c[0]?{user:a,blocked:c[0].blocked}:null}return{async fetch(t){let s=new URL(t.url),e;try{e=decodeURIComponent(s.pathname)}catch{return d({message:"Ruta inv\xE1lida."},400)}if(e.includes("\\")||e.includes("\0")||e.split("/").some(l=>l===".."))return d({message:"Ruta inv\xE1lida."},400);e==="/"&&(e="/index.html");try{if(e==="/api/box/pair")return await x(t,{fetchUpstream:r,verify:u,token:b(t)});if(e==="/api/box/library")return await _(t,{fetchUpstream:r,verify:u,token:b(t)});if(e==="/api/account/session"){if(t.method!=="POST")return d({message:"M\xE9todo no permitido."},405);if(t.headers.get("Origin")!==s.origin)return d({message:"Solicitud no permitida."},403);if(!t.headers.get("Content-Type")?.startsWith("application/json"))return d({message:"Solicitud inv\xE1lida."},415);if(Number(t.headers.get("Content-Length")||0)>1e4)return d({message:"Solicitud demasiado grande."},413);let a=await t.text();if(a.length>1e4)return d({message:"Solicitud demasiado grande."},413);let i;try{i=JSON.parse(a)}catch{return d({message:"Solicitud inv\xE1lida."},400)}if(i.access_token===null)return d({ok:!0},200,{"Set-Cookie":g(null,0)});let c=typeof i.access_token=="string"?i.access_token:null,f=await u(c,!0);return f?f.blocked?d({message:"Tu cuenta est\xE1 suspendida. Comun\xEDcate con el administrador."},403,{"Set-Cookie":g(null,0)}):d({ok:!0},200,{"Set-Cookie":g(c,i.remember===!1?null:3600)}):d({message:"Inicia sesi\xF3n para continuar."},401,{"Set-Cookie":g(null,0)})}if(e==="/box"||e==="/box/")return["GET","HEAD"].includes(t.method)?new Response(null,{status:307,headers:{...m,Location:"/box/index.html"+s.search}}):d({message:"M\xE9todo no permitido."},405);let l=n[e];if(!l)return new Response("No encontrado",{status:404,headers:m});if(!["GET","HEAD"].includes(t.method))return d({message:"M\xE9todo no permitido."},405);if(!l.public){let a=await u(b(t));if(!a||a.blocked){if(l.type.startsWith("text/html")){let i=e.slice(1)+s.search;return new Response(null,{status:303,headers:{...m,Location:"/account.html?return="+encodeURIComponent(i),"Set-Cookie":g(null,0)}})}return d({message:a?.blocked?"Cuenta suspendida.":"Inicia sesi\xF3n para usar las herramientas."},a?.blocked?403:401)}}let o=l.body;if(l.type.startsWith("text/html")&&e!=="/account.html"){let a=await h(),i=E(s);if(i&&!a.some(c=>c.id===i&&c.enabled))return new Response('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Herramienta desactivada</title><link rel="stylesheet" href="account.css"><body class="account-body"><main class="account-main"><h1>Herramienta desactivada</h1><p>El administrador ha desactivado esta herramienta.</p><a class="account-primary" href="/index.html">Ver herramientas disponibles</a></main></body></html>',{status:403,headers:{...m,"Content-Type":"text/html; charset=utf-8"}});o=k(o,a),e==="/editor.html"&&!a.some(c=>c.id==="recolor"&&c.enabled)&&(o=o.replace("<body",'<body data-recolor-disabled="true"'))}return new Response(t.method==="HEAD"?null:o,{headers:{...m,"Content-Type":l.type}})}catch{return d({message:"No pudimos verificar el acceso. Intenta de nuevo en unos momentos."},503)}}}}var B=C({assets:y});export{B as default};

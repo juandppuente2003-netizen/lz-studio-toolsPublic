@@ -54,17 +54,18 @@
       <p class="hint">También directo en la gorra: arrastra el logo para moverlo; con dos dedos (o la rueda del mouse) cambias el tamaño y lo giras. Con Shift + rueda lo giras en la compu.</p>
     </section>
 
-    <section class="panel" id="capColorsPanel"><h2><span class="number">05</span> Colores de la gorra</h2>
+    <section class="panel" id="capColorsPanel"><h2><span class="number">06</span> Colores de la gorra</h2>
       <div id="capPresets" class="cap-presets" aria-label="Combinaciones rápidas"></div>
       <div id="partColors" class="cap-parts" aria-label="Color por pieza"></div>
       <p class="hint">Modelo: trucker de malla con frente estructurado y broche snapback.</p>
     </section>
+    <section class="panel"><h2><span class="number">05</span> Marca en descargas</h2><label class="cap-check"><input id="markOn" type="checkbox" checked> Poner mi logo LZ Studio</label><input id="markText" type="text" class="mark-text" maxlength="60" placeholder="Texto opcional: cliente, precio, @usuario"><p class="hint">Sale en las imágenes, la hoja de vistas y los videos.</p></section>
   </aside>
 
   <section class="mockup-workspace" aria-label="Vista 3D">
     <div class="mockup-toolbar"><div><span class="eyebrow">VISTA 3D</span><strong id="capModelName">Gorra trucker</strong></div><div class="toolbar-controls"><div class="cap-views" role="group" aria-label="Vistas"><button type="button" data-view="front">Frente</button><button type="button" data-view="three" class="active">3/4</button><button type="button" data-view="side">Lado</button><button type="button" data-view="back">Atrás</button><button type="button" data-view="top">Arriba</button></div><label class="cap-check"><input id="autoRotate" type="checkbox"> Girar</label><label>Fondo<select id="capBackground"><option value="studio">Estudio gris</option><option value="white">Blanco</option><option value="dark">Oscuro</option><option value="transparent">Transparente</option></select></label></div></div>
     <div id="capViewport" class="cap-viewport"><div id="capLoading" class="cap-loading" hidden>Cargando gorra…</div></div>
-    <div class="mockup-footer"><div><span class="eyebrow">ARCHIVO DE SALIDA</span><label class="cap-export">PNG <select id="exportSize"><option value="1600">1600 px</option><option value="2048" selected>2048 px</option><option value="3000">3000 px</option></select></label></div><label class="cap-export">Video <select id="videoSeconds"><option value="6">6 s</option><option value="8" selected>8 s</option><option value="12">12 s</option></select></label><button id="recordVideo" type="button" class="secondary">Grabar video girando</button><button id="arButton" type="button" class="secondary" hidden>Ver en realidad aumentada</button><p>Arrastra para girar · pellizca o usa la rueda para acercar.</p></div>
+    <div class="mockup-footer"><div><span class="eyebrow">ARCHIVO DE SALIDA</span><label class="cap-export">PNG <select id="exportSize"><option value="1600">1600 px</option><option value="2048" selected>2048 px</option><option value="3000">3000 px</option></select></label></div><button id="downloadSheet" type="button" class="secondary">Hoja de vistas</button><label class="cap-export">Video <select id="videoFormat" aria-label="Formato del video"><option value="horizontal">Horizontal</option><option value="vertical">Vertical 9:16</option></select><select id="videoSeconds" aria-label="Duración"><option value="3">3 s</option><option value="4">4 s</option><option value="5" selected>5 s</option><option value="6">6 s</option></select></label><button id="recordVideo" type="button" class="secondary">Grabar video girando</button><button id="arButton" type="button" class="secondary" hidden>Ver en realidad aumentada</button><p>Arrastra para girar · pellizca o usa la rueda para acercar.</p></div>
     <div id="capStatus" class="status" role="status" aria-live="polite">Preparando la gorra…</div>
   </section>
 </main>

@@ -6,6 +6,7 @@ import { createCap, wrapOnCrown, CAP_PRESETS, sharedTextures } from './cap3d-mod
 import { GLTF_CAPS, loadGltfCap, wrapOnSurface } from './cap3d-gltf.js';
 import { loadLogo, patchOutline, patchTexture, patchGeometry, vinylTexture, vinylGeometry } from './cap3d-logo.js';
 import { groupStudioNavigation } from './studio-navigation.js';
+import { drawMark, markSettings, bindMarkControls } from './lz-watermark.js';
 import './account/account-nav.js';
 
 const $ = id => document.getElementById(id);
@@ -19,6 +20,7 @@ try { groupStudioNavigation(); } catch { /* el menú sigue funcionando sin agrup
 
 // ------------------------------- Escena -------------------------------
 const wrap = $('capViewport');
+let recording = null; // grabación de video en curso
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
 renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.0;
@@ -236,54 +238,94 @@ wrap.addEventListener('wheel', ev => {
 }, { capture: true, passive: false });
 
 // ------------------------------- Render -------------------------------
-function resize() { const r = wrap.getBoundingClientRect(); const w = Math.max(10, r.width), h = Math.max(10, r.height); renderer.setSize(w, h, false); renderer.domElement.style.width = w + 'px'; renderer.domElement.style.height = h + 'px'; camera.aspect = w / h; camera.fov = Math.min(55, 28 * Math.pow(Math.max(1, 1.15 / camera.aspect), 0.9)); camera.updateProjectionMatrix(); }
+function resize() { if (recording) return; const r = wrap.getBoundingClientRect(); const w = Math.max(10, r.width), h = Math.max(10, r.height); renderer.setSize(w, h, false); renderer.domElement.style.width = w + 'px'; renderer.domElement.style.height = h + 'px'; camera.aspect = w / h; camera.fov = Math.min(55, 28 * Math.pow(Math.max(1, 1.15 / camera.aspect), 0.9)); camera.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe(wrap); resize();
-let recording = null;
 renderer.setAnimationLoop(() => {
   if (recording) {
     const t = Math.min(1, (performance.now() - recording.start) / recording.dur), a = recording.a0 + t * Math.PI * 2;
     camera.position.set(controls.target.x + Math.sin(a) * recording.r, recording.y, controls.target.z + Math.cos(a) * recording.r); camera.lookAt(controls.target);
-    renderer.render(scene, camera); if (t >= 1) recording.stop(); return;
+    renderer.render(scene, camera); recording.frame(); if (t >= 1) recording.stop(); return;
   }
   if (tween) { tween.t = Math.min(1, tween.t + 0.045); const e = 1 - Math.pow(1 - tween.t, 3); camera.position.lerpVectors(tween.from, tween.to, e); if (tween.t >= 1) tween = null; }
   controls.update(); renderer.render(scene, camera);
 });
 
 // ------------------------------- Descargas -------------------------------
-$('downloadPng').onclick = async () => {
-  const size = Number($('exportSize').value) || 2048, r = wrap.getBoundingClientRect(), aspect = r.width / r.height;
-  const w = aspect >= 1 ? size : Math.round(size * aspect), h = aspect >= 1 ? Math.round(size / aspect) : size;
-  const prevRatio = renderer.getPixelRatio(); renderer.setPixelRatio(1); renderer.setSize(w, h, false);
-  const bg = backgrounds[wrap.dataset.bg];
-  if (bg) { const g = document.createElement('canvas').getContext('2d'); g.canvas.width = 2; g.canvas.height = 256; const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, bg[0]); gr.addColorStop(1, bg[1]); g.fillStyle = gr; g.fillRect(0, 0, 2, 256); const t = new THREE.CanvasTexture(g.canvas); t.colorSpace = THREE.SRGBColorSpace; scene.background = t; }
-  renderer.render(scene, camera);
-  const blob = await new Promise(res => renderer.domElement.toBlob(res, 'image/png'));
-  scene.background?.dispose?.(); scene.background = null; renderer.setPixelRatio(prevRatio); resize();
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `gorra-3d_${state.finish}_${Date.now()}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  status(`Mockup descargado · ${w} × ${h} px.`);
-};
-// ------------------------------- Video girando -------------------------------
 function bgTexture() {
-  const bg = backgrounds[wrap.dataset.bg] || backgrounds.studio; const g = document.createElement('canvas').getContext('2d'); g.canvas.width = 2; g.canvas.height = 256;
+  const bg = backgrounds[wrap.dataset.bg]; if (!bg) return null;
+  const g = document.createElement('canvas').getContext('2d'); g.canvas.width = 2; g.canvas.height = 256;
   const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, bg[0]); gr.addColorStop(1, bg[1]); g.fillStyle = gr; g.fillRect(0, 0, 2, 256);
   const t = new THREE.CanvasTexture(g.canvas); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+/** Ajusta el render a un tamaño de salida y la cámara a su proporción; devuelve cómo regresar. */
+function renderSize(w, h) {
+  const prevRatio = renderer.getPixelRatio(); renderer.setPixelRatio(1); renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.fov = Math.min(55, 28 * Math.pow(Math.max(1, 1.15 / camera.aspect), 0.9)); camera.updateProjectionMatrix();
+  return () => { renderer.setPixelRatio(prevRatio); resize(); };
+}
+const saveBlob = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 8000); };
+const canvasBlob = c => new Promise(res => c.toBlob(res, 'image/png'));
+function composite(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(renderer.domElement, 0, 0, w, h); return { c, g }; }
+
+$('downloadPng').onclick = async () => {
+  const size = Number($('exportSize').value) || 2048, r = wrap.getBoundingClientRect(), aspect = r.width / r.height;
+  const w = aspect >= 1 ? size : Math.round(size * aspect), h = aspect >= 1 ? Math.round(size / aspect) : size;
+  const restore = renderSize(w, h); scene.background = bgTexture();
+  renderer.render(scene, camera); const { c, g } = composite(w, h); drawMark(g, w, h);
+  scene.background?.dispose?.(); scene.background = null; restore();
+  saveBlob(await canvasBlob(c), `gorra-3d_${state.finish}_${Date.now()}.png`);
+  status(`Mockup descargado · ${w} × ${h} px.`);
+};
+
+// Hoja con frente, 3/4, lado y atrás en una sola imagen.
+$('downloadSheet').onclick = async () => {
+  const cell = 1024, gap = 0, W = cell * 2, H = cell * 2, out = document.createElement('canvas'); out.width = W; out.height = H; const og = out.getContext('2d');
+  const bgc = backgrounds[wrap.dataset.bg]; if (bgc) { const gr = og.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, bgc[0]); gr.addColorStop(1, bgc[1]); og.fillStyle = gr; og.fillRect(0, 0, W, H); }
+  const keep = camera.position.clone(), restore = renderSize(cell, cell);
+  // Encuadre por vista: centro de la gorra y distancia según su tamaño.
+  const box = new THREE.Box3().setFromObject(cap.group), sph = box.getBoundingSphere(new THREE.Sphere());
+  const dist = sph.radius / Math.sin(THREE.MathUtils.degToRad(camera.fov) / 2) * 0.98;
+  const list = [['front', 'Frente'], ['three', '3/4'], ['side', 'Lado'], ['back', 'Atrás']];
+  list.forEach(([v, label], i) => {
+    const d = new THREE.Vector3(...views[v]); d.y *= 0.6; d.setLength(dist); camera.position.copy(sph.center).add(d); camera.lookAt(sph.center);
+    renderer.render(scene, camera);
+    const x = (i % 2) * (cell + gap), y = Math.floor(i / 2) * (cell + gap); og.drawImage(renderer.domElement, x, y, cell, cell);
+    og.save(); og.font = '600 26px system-ui, Segoe UI, sans-serif'; og.fillStyle = bgc && wrap.dataset.bg === 'dark' ? 'rgba(255,255,255,.75)' : 'rgba(20,22,26,.7)'; og.fillText(label, x + 28, y + 48); og.restore();
+  });
+  restore(); camera.position.copy(keep); camera.lookAt(controls.target); controls.update();
+  drawMark(og, W, H);
+  saveBlob(await canvasBlob(out), `gorra-3d_vistas_${Date.now()}.png`);
+  status('Hoja de vistas descargada · 2048 × 2048 px (frente, 3/4, lado y atrás).');
+};
+
+// ------------------------------- Video girando -------------------------------
 $('recordVideo').onclick = () => {
   if (recording) return;
-  if (!window.MediaRecorder || !renderer.domElement.captureStream) { status('Este navegador no permite grabar video. Prueba con Chrome o Safari actualizado.', true); return; }
+  const probe = document.createElement('canvas');
+  if (!window.MediaRecorder || !probe.captureStream) { status('Este navegador no permite grabar video. Prueba con Chrome o Safari actualizado.', true); return; }
   const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'], type = types.find(t => MediaRecorder.isTypeSupported(t)) || '';
-  const stream = renderer.domElement.captureStream(30), rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8e6 }), chunks = [];
+  const vertical = $('videoFormat').value === 'vertical';
+  const r = wrap.getBoundingClientRect(), W = vertical ? 1080 : 1920, H = vertical ? 1920 : Math.round(1920 * Math.min(1, r.height / r.width) / 2) * 2;
+  const comp = document.createElement('canvas'); comp.width = W; comp.height = H; const cg = comp.getContext('2d');
+  comp.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none'; document.body.append(comp); // fuera del documento algunos navegadores graban un solo cuadro
+  const stream = comp.captureStream(30), rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: vertical ? 10e6 : 8e6 }), chunks = [];
   rec.ondataavailable = e => e.data.size && chunks.push(e.data);
-  const offset = camera.position.clone().sub(controls.target), seconds = Number($('videoSeconds').value) || 8;
-  scene.background = bgTexture(); controls.enabled = false; $('recordVideo').disabled = true; $('recordVideo').textContent = 'Grabando…';
+  const offset = camera.position.clone().sub(controls.target), seconds = Math.min(6, Math.max(3, Number($('videoSeconds').value) || 5)), mark = markSettings();
+  const restore = renderSize(W, H);
+  scene.background = bgTexture();
+  controls.enabled = false; $('recordVideo').disabled = true; $('recordVideo').textContent = 'Grabando…';
   rec.onstop = () => {
-    scene.background?.dispose?.(); scene.background = null; controls.enabled = true; $('recordVideo').disabled = false; $('recordVideo').textContent = 'Grabar video girando';
-    const ext = (rec.mimeType || type).includes('mp4') ? 'mp4' : 'webm', blob = new Blob(chunks, { type: rec.mimeType || type });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `gorra-3d_giro_${Date.now()}.${ext}`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 8000);
-    status(`Video descargado (${ext.toUpperCase()}, ${seconds} s).` + (ext === 'webm' ? ' Si tu teléfono no lo abre, conviértelo a MP4 o grábalo desde Safari/Chrome reciente.' : ''));
+    comp.remove(); scene.background?.dispose?.(); scene.background = null; restore(); controls.enabled = true; $('recordVideo').disabled = false; $('recordVideo').textContent = 'Grabar video girando';
+    const ext = (rec.mimeType || type).includes('mp4') ? 'mp4' : 'webm';
+    saveBlob(new Blob(chunks, { type: rec.mimeType || type }), `gorra-3d_giro_${vertical ? '9x16_' : ''}${Date.now()}.${ext}`);
+    status(`Video descargado (${ext.toUpperCase()}, ${seconds} s, ${W} × ${H}).` + (ext === 'webm' ? ' Si tu teléfono no lo abre, conviértelo a MP4 o grábalo desde Safari/Chrome reciente.' : ''));
   };
-  recording = { start: performance.now() + 150, dur: seconds * 1000, a0: Math.atan2(offset.x, offset.z), r: Math.hypot(offset.x, offset.z), y: camera.position.y, stop() { recording = null; setTimeout(() => rec.stop(), 120); } };
-  rec.start(250); status(`Grabando ${seconds} s… no cambies de pestaña.`);
+  recording = {
+    start: performance.now() + 150, dur: seconds * 1000, a0: Math.atan2(offset.x, offset.z), r: Math.hypot(offset.x, offset.z) * (vertical ? 1.05 : 1), y: camera.position.y,
+    frame() { if (!scene.background) { cg.fillStyle = '#fff'; cg.fillRect(0, 0, W, H); } cg.drawImage(renderer.domElement, 0, 0, W, H); drawMark(cg, W, H, mark); },
+    stop() { recording = null; setTimeout(() => rec.stop(), 150); }
+  };
+  rec.start(250); status(`Grabando ${seconds} s${vertical ? ' en vertical 9:16' : ''}… no cambies de pestaña.`);
 };
 const arLink = document.createElement('a');
 if (arLink.relList?.supports?.('ar')) {
@@ -309,3 +351,5 @@ if (GLTF_CAPS.length) { scene.remove(procedural.group); }
 $('capModel').onchange = e => setModel(e.target.value);
 if (GLTF_CAPS[0]) setModel(GLTF_CAPS[0].id);
 status('Gorra lista. Carga tu logo (PNG con transparencia, SVG o JPG con fondo liso).');
+
+bindMarkControls($('markOn'), $('markText'));

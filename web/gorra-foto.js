@@ -3,6 +3,7 @@
 // impresión, metálico, terciopelo (flock) o relieve brillante, opcionalmente sobre placa acrílica.
 import { loadLogo, edt } from './cap3d-logo.js';
 import { groupStudioNavigation } from './studio-navigation.js';
+import { drawMark, bindMarkControls } from './lz-watermark.js';
 import './account/account-nav.js';
 
 const $ = id => document.getElementById(id);
@@ -274,7 +275,7 @@ canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercance
 canvas.addEventListener('wheel', ev => { if (!flat) return; ev.preventDefault(); if (ev.shiftKey) st.rotation = Math.max(-45, Math.min(45, st.rotation + Math.sign(ev.deltaY) * 2)); else st.width = Math.max(2, Math.min(14, st.width * (ev.deltaY > 0 ? 0.96 : 1.04))); syncR(); schedule(true); }, { passive: false });
 $('fCenter').onclick = () => { st.x = 0; st.y = 0; st.rotation = 0; syncR(); schedule(true); };
 
-$('fotoDownload').onclick = () => canvas.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `gorra-frente_${Date.now()}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); status('Mockup descargado.'); }, 'image/png');
+$('fotoDownload').onclick = () => { const out = document.createElement('canvas'); out.width = canvas.width; out.height = canvas.height; const og = out.getContext('2d'); og.drawImage(canvas, 0, 0); drawMark(og, out.width, out.height); out.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `gorra-frente_${Date.now()}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); status('Mockup descargado.'); }, 'image/png'); };
 
 const grid = $('fotoCaps'); let lastGroup = '';
 for (const c of CAPS) {
@@ -284,3 +285,5 @@ for (const c of CAPS) {
   b.onclick = () => setCap(c).catch(e => { console.error(e); status('No se pudo cargar la gorra.', true); }); grid.append(b);
 }
 setCap(CAPS[0]).catch(e => { console.error(e); status('No se pudo cargar la foto de la gorra.', true); });
+
+bindMarkControls($('markOn'), $('markText'));
