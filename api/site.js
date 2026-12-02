@@ -16980,20 +16980,34 @@ export const __test={marchingSquares,edt,area,rdp};
 // costuras paralelas, bot\xF3n, ojillos, abertura trasera con broche snapback.
 import * as THREE from './box/vendor/three.module.min.js';
 
-const A = 9.2, B = 10.2;            // semiejes de la base (lado, frente-atr\xE1s)
-const H0 = 10.5, HF = 1.0;          // altura media y extra del frente
-const N = 2.5;                      // exponente de superelipse del perfil
+const A = 9.5, B = 10.4;            // semiejes de la base (lado, frente-atr\xE1s)
+const H0 = 10.6, HF = 1.2;          // altura media y extra del frente
+const N = 2.9;                      // exponente de superelipse del perfil (m\xE1s estructurado)
 const FRONT = 1.08;                 // medio \xE1ngulo de los paneles frontales (\u224862\xB0)
-const VISOR_ARC = 1.32;             // medio \xE1ngulo de la uni\xF3n de la visera
-const VISOR_LEN = 7.1;
+const VISOR_ARC = 1.4;             // medio \xE1ngulo de la uni\xF3n de la visera
+const VISOR_LEN = 7.3;
 const ARCH_W = 3.7, ARCH_H = 4.6;   // abertura trasera
 const TOP = Math.PI / 2;
 
+const MID = FRONT + (Math.PI - FRONT) / 2;
+const SEAMS = [-Math.PI, -MID, -FRONT, 0, FRONT, MID, Math.PI];
+/** Abombado de cada panel entre costuras (las costuras quedan hundidas). */
+function panelBulge(phi, t) {
+  let p = Math.atan2(Math.sin(phi), Math.cos(phi));
+  let k = 0; while (k < SEAMS.length - 2 && p > SEAMS[k + 1]) k++;
+  const a = SEAMS[k], b = SEAMS[k + 1], u = (p - a) / (b - a);
+  const amp = Math.abs(p) < FRONT ? 0.26 : 0.3;
+  return amp * Math.pow(Math.max(0, Math.sin(Math.PI * u)), 0.7) * (1 - t ** 3) * Math.min(1, 0.35 + t * 3);
+}
+export function seamDistance(phi) {
+  const p = Math.atan2(Math.sin(phi), Math.cos(phi)); let d = Infinity;
+  for (const s of SEAMS) d = Math.min(d, Math.abs(p - s)); return d;
+}
 export function crownPoint(phi, theta, out = new THREE.Vector3()) {
   const c = Math.max(0, Math.cos(theta)), s = Math.max(0, Math.sin(theta));
   const r = Math.pow(c, 2 / N), t = Math.pow(s, 2 / N);
-  const h = H0 + HF * Math.cos(phi);
-  return out.set(A * r * Math.sin(phi), h * t, B * r * Math.cos(phi) - 1.1 * t * t);
+  const h = H0 + HF * Math.cos(phi), g = 1 + panelBulge(phi, t) / 9.8;
+  return out.set(A * r * Math.sin(phi) * g, h * t, B * r * Math.cos(phi) * g - 0.7 * t * t);
 }
 export function crownNormal(phi, theta, out = new THREE.Vector3()) {
   if (theta > TOP - 1e-3) return out.set(0, 1, 0);
@@ -17080,6 +17094,27 @@ function tex(c, { repeat = true, srgb = false } = {}) {
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8; return t;
 }
+function twillNormal() {
+  // Sarga 2/1 en diagonal + ruido de hilo, convertida a mapa de normales.
+  const S = 512, h = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const d = ((x + y) % 16) / 16, w = Math.sin(Math.PI * d) ** 2, yarn = 0.5 + 0.5 * Math.sin((x - y) * 0.9 + Math.sin(y * 0.21) * 2);
+    h[y * S + x] = w * (0.75 + 0.25 * yarn) + (Math.random() - 0.5) * 0.12;
+  }
+  const c = canvas(S, S), g = c.getContext('2d'), img = g.createImageData(S, S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const H = (xx, yy) => h[((yy + S) % S) * S + ((xx + S) % S)];
+    const dx = (H(x + 1, y) - H(x - 1, y)) * 2.2, dy = (H(x, y + 1) - H(x, y - 1)) * 2.2, l = Math.hypot(dx, dy, 1), i = (y * S + x) * 4;
+    img.data[i] = (-dx / l * 0.5 + 0.5) * 255; img.data[i + 1] = (dy / l * 0.5 + 0.5) * 255; img.data[i + 2] = (1 / l * 0.5 + 0.5) * 255; img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0); return tex(c);
+}
+function mottleMap() {
+  // Variaci\xF3n suave de tono de la tela (evita el color plano de pl\xE1stico).
+  const S = 256, c = canvas(S, S), g = c.getContext('2d'); g.fillStyle = '#f4f4f4'; g.fillRect(0, 0, S, S);
+  for (let k = 0; k < 900; k++) { const x = Math.random() * S, y = Math.random() * S, r = 6 + Math.random() * 26, v = 225 + Math.random() * 30 | 0; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, \`rgba(\${v},\${v},\${v},.18)\`); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { g.save(); g.translate(ox, oy); g.fillRect(x - r, y - r, 2 * r, 2 * r); g.restore(); } }
+  return tex(c, { srgb: true });
+}
 function twillBump() {
   const c = canvas(256, 256), g = c.getContext('2d'); g.fillStyle = '#808080'; g.fillRect(0, 0, 256, 256);
   for (let i = -256; i < 512; i += 6) { g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 2; g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 256, 256); g.stroke(); g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(i + 3, 0); g.lineTo(i + 259, 256); g.stroke(); }
@@ -17131,6 +17166,15 @@ function crownPatch(phiA, phiB, segU, segV, skip) {
   const nrm = [], n = new THREE.Vector3();
   for (let j = 0; j <= segV; j++) for (let i = 0; i <= segU; i++) { crownNormal(phiA + (phiB - phiA) * i / segU, TOP * j / segV, n); nrm.push(n.x, n.y, n.z); }
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  // Oclusi\xF3n ambiental aproximada: costuras, base y \xE1pice m\xE1s oscuros.
+  const col = [];
+  for (let j = 0; j <= segV; j++) for (let i = 0; i <= segU; i++) {
+    const phi = phiA + (phiB - phiA) * i / segU, theta = TOP * j / segV, y = pos[(j * row + i) * 3 + 1];
+    const seam = seamDistance(phi) * Math.max(1.5, ringRadius(theta));
+    let ao = 1 - 0.42 * Math.exp(-((seam / 0.75) ** 2)) - 0.2 * Math.exp(-((y / 1.1) ** 2)) - 0.12 * Math.exp(-(((TOP - theta) / 0.18) ** 2));
+    col.push(ao, ao, ao);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   return g;
 }
 function inArch(p) {
@@ -17171,14 +17215,20 @@ function visorFrame(u, v, out) {
   const phi = u * VISOR_ARC, ix = A * Math.sin(phi), iz = B * Math.cos(phi);
   const nx = Math.sin(phi) / A, nz = Math.cos(phi) / B, nl = Math.hypot(nx, nz);
   const len = VISOR_LEN * Math.pow(Math.max(0, Math.cos(u * Math.PI / 2)), 0.62);
-  const x = ix + nx / nl * len * v * 0.96, z = iz + nz / nl * len * v;
-  const y = -Math.tan(0.16) * len * v - 2.3 * (x / 9.5) ** 2 * v;
+  const x = ix + nx / nl * len * v * 1.0, z = iz + nz / nl * len * v;
+  const y = -Math.tan(0.13) * len * v - 1.7 * (x / 9.8) ** 2 * v - 0.35 * Math.sin(Math.PI * v) * (1 - u * u) * 0;
   return out.set(x, y, z);
 }
 function visorGeometry() {
   const NU = 96, NV = 28, T = 0.32, pos = [], uv = [], idx = [], groups = [], p = new THREE.Vector3();
   const add = (yOff) => { const base = pos.length / 3; for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) { const u = -1 + 2 * i / NU, v = j / NV; visorFrame(u, v, p); pos.push(p.x, p.y + yOff, p.z); uv.push(i / NU, v); } return base; };
   const top = add(0), bot = add(-T), row = NU + 1;
+  const col = [];
+  for (const side of [0, 1]) for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) {
+    const u = -1 + 2 * i / NU, len = VISOR_LEN * Math.pow(Math.max(0, Math.cos(u * Math.PI / 2)), 0.62), d = (j / NV) * len;
+    const ao = side ? 1 - 0.45 * Math.exp(-d / 1.2) : 1 - 0.38 * Math.exp(-d / 0.9) - 0.1 * Math.exp(-((1 - j / NV) * len) / 0.25);
+    col.push(ao, ao, ao);
+  }
   let start = idx.length;
   for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = top + j * row + i, b = a + 1, c = a + row, d = c + 1; idx.push(a, d, b, a, c, d); }
   groups.push([start, idx.length - start, 0]); start = idx.length;
@@ -17186,11 +17236,11 @@ function visorGeometry() {
   groups.push([start, idx.length - start, 1]); start = idx.length;
   // Canto exterior
   const rim = pos.length / 3;
-  for (let i = 0; i <= NU; i++) { const u = -1 + 2 * i / NU; visorFrame(u, 1, p); pos.push(p.x, p.y, p.z, p.x, p.y - T, p.z); uv.push(i / NU, 1, i / NU, 0); }
+  for (let i = 0; i <= NU; i++) { const u = -1 + 2 * i / NU; visorFrame(u, 1, p); pos.push(p.x, p.y, p.z, p.x, p.y - T, p.z); uv.push(i / NU, 1, i / NU, 0); col.push(0.92, 0.92, 0.92, 0.8, 0.8, 0.8); }
   for (let i = 0; i < NU; i++) { const a = rim + i * 2, b = a + 1, c = a + 2, d = a + 3; idx.push(a, b, d, a, d, c); }
   groups.push([start, idx.length - start, 2]);
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
   for (const [s, c, m] of groups) g.addGroup(s, c, m);
   g.computeVertexNormals(); return g;
 }
@@ -17242,16 +17292,18 @@ export const CAP_PRESETS = [
 export function createCap() {
   const group = new THREE.Group(); group.name = 'gorra';
   const twill = twillBump(); twill.repeat.set(1.3, 1.3);
-  const meshA = meshAlpha(); meshA.repeat.set(1.6, 1.7);
+  const weave = twillNormal(); weave.repeat.set(2.6, 2.6);
+  const mottle = mottleMap(); mottle.repeat.set(0.35, 0.35);
+  const meshA = meshAlpha(); meshA.repeat.set(3.2, 3.4);
   const meshBump = meshAlpha(); meshBump.repeat.copy(meshA.repeat);
   const stitchA = stitchAlpha();
-  const fabric = (opts = {}) => new THREE.MeshPhysicalMaterial({ color: '#888', roughness: 0.88, sheen: 0.35, sheenRoughness: 0.8, sheenColor: new THREE.Color('#888'), bumpMap: twill, bumpScale: 0.6, side: THREE.DoubleSide, ...opts });
+  const fabric = ({ ao = false, ...opts } = {}) => new THREE.MeshPhysicalMaterial({ color: '#888', roughness: 0.92, sheen: 0.45, sheenRoughness: 0.65, sheenColor: new THREE.Color('#888'), normalMap: weave, normalScale: new THREE.Vector2(1.1, 1.1), map: mottle, vertexColors: ao, side: THREE.DoubleSide, ...opts });
   const mats = {
-    front: fabric(),
-    mesh: new THREE.MeshStandardMaterial({ color: '#eee', roughness: 0.9, alphaMap: meshA, alphaTest: 0.5, bumpMap: meshBump, bumpScale: 1.2, side: THREE.DoubleSide }),
-    visorTop: new THREE.MeshPhysicalMaterial({ roughness: 0.85, sheen: 0.35, sheenRoughness: 0.8, sheenColor: new THREE.Color('#888'), bumpMap: twill, bumpScale: 0.5 }),
-    under: fabric({ side: THREE.FrontSide }),
-    rim: fabric({ side: THREE.FrontSide }),
+    front: fabric({ ao: true }),
+    mesh: new THREE.MeshStandardMaterial({ color: '#eee', roughness: 0.95, alphaMap: meshA, alphaTest: 0.5, alphaToCoverage: true, bumpMap: meshBump, bumpScale: 1.6, vertexColors: true, side: THREE.DoubleSide }),
+    visorTop: new THREE.MeshPhysicalMaterial({ roughness: 0.9, sheen: 0.45, sheenRoughness: 0.65, sheenColor: new THREE.Color('#888'), normalMap: weave, normalScale: new THREE.Vector2(0.45, 0.45), vertexColors: true }),
+    under: fabric({ side: THREE.FrontSide, ao: true }),
+    rim: fabric({ side: THREE.FrontSide, ao: true }),
     seamFront: fabric({ side: THREE.FrontSide }), seamMesh: fabric({ side: THREE.FrontSide }),
     thread: new THREE.MeshStandardMaterial({ color: '#fff', roughness: 0.7, alphaMap: stitchA, alphaTest: 0.5 }),
     button: fabric({ side: THREE.FrontSide }),
@@ -17270,12 +17322,11 @@ export function createCap() {
   const threadPitch = 0.42;
   const seamPhis = [[0, 'seamFront'], [FRONT, 'seamMesh'], [-FRONT, 'seamMesh'], [FRONT + (Math.PI - FRONT) / 2, 'seamMesh'], [-(FRONT + (Math.PI - FRONT) / 2), 'seamMesh']];
   for (const [phi, mat] of seamPhis) {
-    mesh(tube(meridianCurve(phi, 0, 0.0), 0.075), mats[mat], 'costura');
+    mesh(tube(meridianCurve(phi, 0, -0.02), 0.06), mats[mat], 'costura');
     if (Math.abs(phi) <= FRONT + 1e-6) for (const off of [-0.32, 0.32]) { if (Math.abs(phi) > 0 && Math.sign(off) === Math.sign(phi)) continue; mesh(tube(meridianCurve(phi, off, 0.035), 0.03, 120, threadPitch), mats.thread, 'pespunte'); }
   }
   mesh(tube(meridianCurve(Math.PI, 0, 0.0, TOP * 0.955, ARCH_H + 0.2), 0.075), mats.seamMesh, 'costura-trasera');
   // Ribete inferior y cinta de la abertura
-  mesh(tube(ringCurve(-FRONT, FRONT, 0.004, 0.04), 0.12, 96), mats.seamFront, 'ribete-frente');
   mesh(tube(ringCurve(FRONT, Math.PI - ARCH_W / ringRadius(0.02), 0.004, 0.04), 0.12, 96), mats.seamMesh, 'ribete');
   mesh(tube(ringCurve(-FRONT, -Math.PI + ARCH_W / ringRadius(0.02), 0.004, 0.04), 0.12, 96), mats.seamMesh, 'ribete');
   mesh(tube(archCurve(), 0.2, 80), mats.seamMesh, 'cinta-abertura');
@@ -17332,15 +17383,17 @@ wrap.prepend(renderer.domElement); renderer.domElement.setAttribute('aria-label'
 const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.7;
+scene.environmentIntensity = 0.75;
 const camera = new THREE.PerspectiveCamera(28, 1, 1, 500);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true; controls.dampingFactor = 0.08; controls.minDistance = 18; controls.maxDistance = 110; controls.target.set(0, 4.5, 2.5); controls.enablePan = false;
-const key = new THREE.DirectionalLight('#ffffff', 2.1); key.position.set(18, 34, 30); key.castShadow = true;
+const key = new THREE.DirectionalLight('#fff6ec', 1.7); key.position.set(16, 36, 28); key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 5, far: 90 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03; key.shadow.radius = 4;
 scene.add(key);
-const fill = new THREE.DirectionalLight('#dfe8ff', 0.55); fill.position.set(-25, 12, 10); scene.add(fill);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShadowMaterial({ opacity: 0.22 }));
+const fill = new THREE.DirectionalLight('#dfe8ff', 0.5); fill.position.set(-25, 12, 10); scene.add(fill);
+const rimLight = new THREE.DirectionalLight('#ffffff', 0.7); rimLight.position.set(-8, 20, -30); scene.add(rimLight);
+scene.add(new THREE.HemisphereLight('#ffffff', '#8a8f96', 0.35));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShadowMaterial({ opacity: 0.2 }));
 ground.rotation.x = -Math.PI / 2; ground.position.y = -3.35; ground.receiveShadow = true; scene.add(ground);
 
 const cap = createCap(); scene.add(cap.group);

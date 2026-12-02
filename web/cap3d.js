@@ -27,15 +27,17 @@ wrap.prepend(renderer.domElement); renderer.domElement.setAttribute('aria-label'
 const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.7;
+scene.environmentIntensity = 0.75;
 const camera = new THREE.PerspectiveCamera(28, 1, 1, 500);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true; controls.dampingFactor = 0.08; controls.minDistance = 18; controls.maxDistance = 110; controls.target.set(0, 4.5, 2.5); controls.enablePan = false;
-const key = new THREE.DirectionalLight('#ffffff', 2.1); key.position.set(18, 34, 30); key.castShadow = true;
+const key = new THREE.DirectionalLight('#fff6ec', 1.7); key.position.set(16, 36, 28); key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 5, far: 90 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03; key.shadow.radius = 4;
 scene.add(key);
-const fill = new THREE.DirectionalLight('#dfe8ff', 0.55); fill.position.set(-25, 12, 10); scene.add(fill);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShadowMaterial({ opacity: 0.22 }));
+const fill = new THREE.DirectionalLight('#dfe8ff', 0.5); fill.position.set(-25, 12, 10); scene.add(fill);
+const rimLight = new THREE.DirectionalLight('#ffffff', 0.7); rimLight.position.set(-8, 20, -30); scene.add(rimLight);
+scene.add(new THREE.HemisphereLight('#ffffff', '#8a8f96', 0.35));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShadowMaterial({ opacity: 0.2 }));
 ground.rotation.x = -Math.PI / 2; ground.position.y = -3.35; ground.receiveShadow = true; scene.add(ground);
 
 const cap = createCap(); scene.add(cap.group);
