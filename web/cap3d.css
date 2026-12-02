@@ -1,0 +1,26 @@
+/* LZ Studio Tools · Gorras 3D */
+.cap-viewport{position:relative;flex:1 1 auto;min-height:420px;border:1px solid var(--lz-line-strong,#2c3236);border-radius:var(--lz-radius-l,16px);overflow:hidden;background:var(--lz-canvas,#06080b);touch-action:none}
+.cap-viewport[data-bg=transparent]{background-color:#1a1d21;background-image:linear-gradient(45deg,#23272c 25%,transparent 25%,transparent 75%,#23272c 75%),linear-gradient(45deg,#23272c 25%,transparent 25%,transparent 75%,#23272c 75%);background-size:22px 22px;background-position:0 0,11px 11px}
+.cap-viewport canvas{display:block;cursor:grab}.cap-viewport canvas:active{cursor:grabbing}
+.cap-finish{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:14px}
+.cap-finish button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:10px 9px;text-align:left;border:1px solid var(--lz-line-strong,#2c3236);background:var(--lz-surface,#0a0d12);color:var(--lz-text,#f3f7fc);border-radius:var(--lz-radius-s,8px);min-width:0}
+.cap-finish button b{font-size:12px;line-height:1.2}.cap-finish button small{font-size:10.5px;opacity:.62;line-height:1.25}
+.cap-finish button.active{background:#0c2630;border-color:var(--lz-cyan,#2ee6ff);box-shadow:inset 0 0 0 1px #2ee6ff55,0 0 16px -6px #2ee6ff}
+.cap-presets{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.cap-preset{width:34px;height:34px;padding:0;border-radius:50%;border:1px solid #ffffff2e;background:linear-gradient(135deg,var(--a) 0 50%,var(--b) 50% 100%)}
+.cap-preset.active{outline:2px solid var(--lz-cyan,#2ee6ff);outline-offset:2px}
+.cap-parts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cap-part{display:flex;align-items:center;gap:8px;font-size:12px;padding:6px 8px;border:1px solid var(--lz-line,#18202b);border-radius:var(--lz-radius-s,8px);background:var(--lz-surface,#0a0d12)}
+.cap-part input{width:28px;height:28px;padding:0;border:0;border-radius:6px;background:none;flex:0 0 auto}
+.cap-check{display:flex;align-items:center;gap:8px;font-size:12px;margin:10px 0 4px;cursor:pointer}
+.cap-logo-row{display:flex;align-items:center;gap:12px;margin-top:10px}.cap-logo-row .design-info{flex:1}
+#logoThumb{width:64px;height:64px;border-radius:8px;background:repeating-conic-gradient(#2a2e33 0 25%,#1d2024 0 50%) 0 0/12px 12px;border:1px solid var(--lz-line,#18202b)}
+.cap-views{display:flex;gap:4px;flex-wrap:wrap}.cap-views button{padding:6px 10px;font-size:12px}
+.cap-views button.active{border-color:var(--lz-cyan,#2ee6ff);color:#e9fdff}
+.cap-export{display:flex;align-items:center;gap:8px;font-size:13px}
+.cap3d-studio .mockup-footer{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.cap3d-studio .mockup-footer p{margin-left:auto}
+.cap3d-studio .status.error{color:#ff8a8a}
+#vinylOptions .swatches button{box-shadow:inset 0 0 0 1px #ffffff40}
+@media(max-width:700px){.cap-viewport{min-height:56dvh}.cap3d-studio .mockup-workspace{height:auto}.cap-finish button small{display:none}.cap3d-studio .mockup-toolbar{flex-direction:column;align-items:stretch;gap:8px}.cap3d-studio .toolbar-controls{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start}}
+@media(max-width:700px){.cap3d-studio .mockup-workspace{order:-1}.cap3d-studio .mockup-tools{order:1}}

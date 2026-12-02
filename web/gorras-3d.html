@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"><meta name="theme-color" content="#030405"><style>html,body{background:#030405;color:#f3f7fc}</style><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>LZ_STUDIO_TOOLS · Gorras 3D</title>
+  <meta name="description" content="Visualiza tu logo en una gorra trucker 3D como placa acrílica DTF UV, vinil flock o vinil metálico.">
+  <link rel="icon" type="image/svg+xml" href="assets/lz-studio-green.svg">
+  <link rel="stylesheet" href="mockups.css?v=60"><link rel="stylesheet" href="theme.css?v=60"><link rel="stylesheet" href="preview-space.css?v=60">
+<link rel="stylesheet" href="interface-polish.css?v=60"><link rel="stylesheet" href="account.css?v=60"><link rel="stylesheet" href="lz-system.css?v=60"><link rel="stylesheet" href="lz-neo.css?v=60"><link rel="stylesheet" href="lz-appbar.css?v=60"><link rel="stylesheet" href="cap3d.css?v=1">
+<script type="module" src="lz-neo.js"></script><script type="module" src="cap3d.js?v=1"></script></head>
+<body>
+<header class="topbar lz-appbar"><a class="brand" href="index.html" aria-label="LZ Studio Tools inicio"><span class="brand-name"><b>LZ</b> STUDIO TOOLS</span></a><div class="lz-tool-context"><span>MESA DE TRABAJO</span><strong>Gorras 3D</strong></div><nav class="lz-mainnav" aria-label="Secciones de LZ Studio Tools"><a href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/></svg><span>Inicio</span></a><a class="active" aria-current="page" href="dtf.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span>Herramientas DTF</span></a><a href="box/index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg><span>LZ Box Studio</span></a></nav><button id="menuButton" class="menu-button" aria-expanded="false" aria-controls="moduleMenu"><span aria-hidden="true">☰</span> Módulos</button><span class="version">ESTUDIO / GORRAS 3D</span><button id="downloadPng" class="primary">Descargar PNG <span aria-hidden="true">↧</span></button><a class="lz-help" href="#ayuda" data-lz-help><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17h.01"/></svg><span>Ayuda</span></a><button type="button" class="account-link" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="lz-acc-label">Mi cuenta</span></button></header>
+<div id="menuBackdrop" class="menu-backdrop" hidden></div><nav id="moduleMenu" class="module-menu" aria-label="Módulos de LZ Studio Tools" hidden><div class="menu-head"><span class="eyebrow">LZ_STUDIO_TOOLS</span><button id="menuClose" aria-label="Cerrar menú">×</button></div><h2>Herramientas del taller</h2><a class="module" href="index.html"><span>00</span><strong>Inicio</strong><small>Todas las herramientas</small></a><a class="module" href="editor.html"><span>01</span><strong>Semitonos</strong><small>Tramas físicas y resolución ×2</small></a><a class="module" href="premium.html"><span>★</span><strong>Semitonos Premium</strong><small>Vívido, IA y correcciones automáticas</small></a><a class="module" href="editor.html?tool=remove"><span>02</span><strong>Quitar fondo color</strong><small>Eliminar un color del original</small></a><a class="module" href="editor.html?tool=recolor"><span>03</span><strong>Reemplazar color</strong><small>Elegir color original y nuevo</small></a><a class="module" href="textures.html"><span>04</span><strong>Texturas</strong><small>Desgaste, grano y patrones</small></a><a class="module" href="text-creator.html"><span>05</span><strong>Textos</strong><small>Tipografía y efectos</small></a><a class="module" href="mockups.html"><span>06</span><strong>Gorras 3D</strong><small>Prendas y gorras</small></a><a class="module active" href="gorras-3d.html"><span>3D</span><strong>Gorras 3D</strong><small>Placa acrílica, flock y metálico</small></a><a class="module" href="vectorize.html"><span>07</span><strong>Vectorizar</strong><small>SVG de colores sólidos</small></a><a class="module" href="analyzer.html"><span>08</span><strong>Preparar para impresión</strong><small>Auditoría y corrección</small></a><a class="module" href="gang-sheet.html"><span>09</span><strong>Pliego DTF</strong><small>Acomodo a medida real</small></a><a class="module" href="color-enhance.html"><span>10</span><strong>Mejorar colores</strong><small>Luz, vibrancia y estilos rápidos</small></a><a class="module" href="upscale.html"><span>11</span><strong>Mejorar imágenes</strong><small>Aumento de resolución ×2 con IA</small></a><a class="module" href="opacity.html"><span>03</span><strong>Semitransparencias</strong><small>Trama de alfa o transparencia sólida</small></a><a class="module" href="thickness.html"><span>12</span><strong>Auditor de grosor</strong><small>Puntos pequeños y corrección automática</small></a><a class="module" href="extract.html"><span>β</span><strong>Extraer diseño · Beta</strong><small>Selección manual desde una foto</small></a><a class="module" href="crop.html"><span>✂</span><strong>Recortar imagen</strong><small>Quitar espacio sobrante</small></a></nav>
+
+<main class="mockup-studio cap3d-studio">
+  <aside class="mockup-tools" aria-label="Controles de la gorra 3D">
+    <div class="tool-intro"><span class="eyebrow">PRESENTAR EN 3D</span><h1>Tu logo en una gorra real.</h1><p>Carga el logo que exportas de Illustrator. La herramienta detecta su silueta, arma la placa o el vinil y lo coloca en una gorra trucker que puedes girar.</p></div>
+
+    <section class="panel"><h2><span class="number">01</span> Carga tu logo</h2>
+      <label class="upload compact-upload" for="designFile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg><strong>Cargar logo</strong><span>PNG transparente, SVG, JPG o WebP</span></label><input id="designFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" hidden>
+      <div class="cap-logo-row"><canvas id="logoThumb" width="96" height="96" hidden></canvas><div class="design-info"><span id="designName">Sin logo</span><button id="clearDesign" class="text-button" hidden>Quitar</button></div></div>
+      <label class="cap-check"><input id="removeBg" type="checkbox" checked> Quitar fondo liso automáticamente (JPG)</label>
+      <p id="detectInfo" class="hint"></p>
+    </section>
+
+    <section class="panel"><h2><span class="number">02</span> Acabado</h2>
+      <div class="cap-finish" role="group" aria-label="Acabado del logo">
+        <button type="button" data-finish="plate" class="active" aria-pressed="true"><b>Placa acrílica</b><small>DTF UV con relieve</small></button>
+        <button type="button" data-finish="flock" aria-pressed="false"><b>Vinil flock</b><small>Afelpado mate</small></button>
+        <button type="button" data-finish="metal" aria-pressed="false"><b>Vinil metálico</b><small>Espejo y brillo</small></button>
+      </div>
+      <div id="plateOptions">
+        <label class="range-label" for="plateThickness">Grosor <output id="plateThicknessOut"></output></label><input id="plateThickness" type="range" min="1" max="6" step="0.5">
+        <label class="range-label" for="plateBorder">Borde alrededor <output id="plateBorderOut"></output></label><input id="plateBorder" type="range" min="0" max="6" step="0.5">
+        <label class="range-label" for="plateCurve">Curvatura sobre la gorra <output id="plateCurveOut"></output></label><input id="plateCurve" type="range" min="0" max="1" step="0.05">
+        <div class="color-row"><label for="borderColor">Color del borde</label><select id="borderColor"><option value="#ffffff">Blanco</option><option value="#111214">Negro</option><option value="#c9a646">Dorado</option><option value="#bfc3c7">Plata</option><option value="none">Sin base (solo logo)</option></select></div>
+      </div>
+      <div id="vinylOptions" hidden>
+        <label class="cap-check"><input id="vinylOriginal" type="checkbox" checked> Usar los colores del logo</label>
+        <div class="color-row"><label for="vinylColor" id="vinylTitle">Color del vinil</label><input id="vinylColor" type="color" value="#c9a646"></div>
+        <div id="metalSwatches" class="swatches" aria-label="Metálicos rápidos"><button type="button" data-vinyl="#c9a646" aria-label="Dorado"></button><button type="button" data-vinyl="#c6cacd" aria-label="Plata"></button><button type="button" data-vinyl="#c98e7a" aria-label="Oro rosa"></button><button type="button" data-vinyl="#b5762f" aria-label="Cobre"></button><button type="button" data-vinyl="#3a6fd8" aria-label="Azul metálico"></button><button type="button" data-vinyl="#c7343b" aria-label="Rojo metálico"></button></div>
+        <div id="flockSwatches" class="swatches" aria-label="Flock rápidos" hidden><button type="button" data-vinyl="#151617" aria-label="Negro"></button><button type="button" data-vinyl="#f4f4f2" aria-label="Blanco"></button><button type="button" data-vinyl="#b3202a" aria-label="Rojo"></button><button type="button" data-vinyl="#1a2540" aria-label="Marino"></button><button type="button" data-vinyl="#2a3fae" aria-label="Azul rey"></button><button type="button" data-vinyl="#e2b33c" aria-label="Amarillo"></button></div>
+      </div>
+    </section>
+
+    <section class="panel"><h2><span class="number">03</span> Tamaño y posición</h2>
+      <label class="range-label" for="designWidth">Ancho del logo <output id="designWidthOut"></output></label><input id="designWidth" type="range" min="3" max="14" step="0.1">
+      <label class="range-label" for="designY">Altura desde la visera <output id="designYOut"></output></label><input id="designY" type="range" min="2.5" max="11" step="0.1">
+      <label class="range-label" for="designX">Horizontal <output id="designXOut"></output></label><input id="designX" type="range" min="-6" max="6" step="0.1">
+      <label class="range-label" for="designRotation">Rotación <output id="designRotationOut"></output></label><input id="designRotation" type="range" min="-30" max="30" step="1">
+      <button id="centerDesign" type="button" class="secondary full">Centrar logo</button>
+    </section>
+
+    <section class="panel"><h2><span class="number">04</span> Colores de la gorra</h2>
+      <div id="capPresets" class="cap-presets" aria-label="Combinaciones rápidas"></div>
+      <div id="partColors" class="cap-parts" aria-label="Color por pieza"></div>
+      <p class="hint">Modelo: trucker de malla con frente estructurado y broche snapback.</p>
+    </section>
+  </aside>
+
+  <section class="mockup-workspace" aria-label="Vista 3D">
+    <div class="mockup-toolbar"><div><span class="eyebrow">VISTA 3D</span><strong>Gorra trucker</strong></div><div class="toolbar-controls"><div class="cap-views" role="group" aria-label="Vistas"><button type="button" data-view="front">Frente</button><button type="button" data-view="three" class="active">3/4</button><button type="button" data-view="side">Lado</button><button type="button" data-view="back">Atrás</button><button type="button" data-view="top">Arriba</button></div><label class="cap-check"><input id="autoRotate" type="checkbox"> Girar</label><label>Fondo<select id="capBackground"><option value="studio">Estudio gris</option><option value="white">Blanco</option><option value="dark">Oscuro</option><option value="transparent">Transparente</option></select></label></div></div>
+    <div id="capViewport" class="cap-viewport"></div>
+    <div class="mockup-footer"><div><span class="eyebrow">ARCHIVO DE SALIDA</span><label class="cap-export">PNG <select id="exportSize"><option value="1600">1600 px</option><option value="2048" selected>2048 px</option><option value="3000">3000 px</option></select></label></div><button id="arButton" type="button" class="secondary" hidden>Ver en realidad aumentada</button><p>Arrastra para girar · pellizca o usa la rueda para acercar.</p></div>
+    <div id="capStatus" class="status" role="status" aria-live="polite">Preparando la gorra…</div>
+  </section>
+</main>
+</body>
+</html>

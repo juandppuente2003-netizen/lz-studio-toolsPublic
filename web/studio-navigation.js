@@ -5,7 +5,9 @@ export function groupStudioNavigation(){
  // Add Box Studio link if not already present
  if(!menu.querySelector('a[data-box-link]')){const boxLink=document.createElement('a');boxLink.className='module';boxLink.dataset.boxLink='1';boxLink.href='box/index.html';boxLink.innerHTML='<span>📦</span><strong>LZ Box Studio</strong><small>Cajas y piezas de MDF</small>';menu.querySelector('.menu-head')?.after(boxLink)||(menu.prepend(boxLink));}
 
- const groups=[['Preparar',['crop','extract','remove','recolor','upscale','color-enhance']],['Diseñar',['editor','premium','text-creator','textures','vectorize']],['Producir',['opacity','thickness','analyzer','gang-sheet']],['Presentar',['mockups']]];
+ // Gorras 3D: se agrega al menú de todas las herramientas sin editar cada página.
+ if(!menu.querySelector('a[href="gorras-3d.html"]')){const cap=document.createElement('a');cap.className='module';cap.href='gorras-3d.html';cap.innerHTML='<span>3D</span><strong>Gorras 3D</strong><small>Placa acrílica, flock y metálico</small>';const mock=menu.querySelector('a[href="mockups.html"]');mock?mock.after(cap):menu.append(cap);}
+ const groups=[['Preparar',['crop','extract','remove','recolor','upscale','color-enhance']],['Diseñar',['editor','premium','text-creator','textures','vectorize']],['Producir',['opacity','thickness','analyzer','gang-sheet']],['Presentar',['mockups','gorras-3d']]];
  const links=[...menu.querySelectorAll('a.module')];
  const id=link=>{const url=new URL(link.getAttribute('href'),document.baseURI);return url.searchParams.get('tool')||url.pathname.split('/').pop().replace('.html','');};
  for(const [name,ids] of groups){const section=document.createElement('section');section.className='lz-nav-group';const heading=document.createElement('h3');heading.textContent=name;section.append(heading);for(const key of ids){const link=links.find(a=>id(a)===key);if(!link)continue;link.querySelector('span')?.setAttribute('hidden','');section.append(link);}if(section.children.length>1)menu.append(section);}
