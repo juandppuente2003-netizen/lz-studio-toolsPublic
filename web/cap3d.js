@@ -3,6 +3,7 @@ import * as THREE from './box/vendor/three.module.min.js';
 import { OrbitControls } from './vendor/three-addons/OrbitControls.js';
 import { RoomEnvironment } from './vendor/three-addons/RoomEnvironment.js';
 import { createCap, wrapOnCrown, CAP_PRESETS, sharedTextures } from './cap3d-model.js';
+import { GLTF_CAPS, loadGltfCap, wrapOnSurface } from './cap3d-gltf.js';
 import { loadLogo, patchOutline, patchTexture, patchGeometry, vinylTexture, vinylGeometry } from './cap3d-logo.js';
 import { groupStudioNavigation } from './studio-navigation.js';
 import './account/account-nav.js';
@@ -40,9 +41,25 @@ scene.add(new THREE.HemisphereLight('#ffffff', '#8a8f96', 0.35));
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShadowMaterial({ opacity: 0.2 }));
 ground.rotation.x = -Math.PI / 2; ground.position.y = -3.35; ground.receiveShadow = true; scene.add(ground);
 
-const cap = createCap(); scene.add(cap.group);
+const procedural = createCap();
+let cap = procedural; scene.add(cap.group);
 const colors = { ...CAP_PRESETS[0] };
 cap.setColors(colors);
+const capCache = new Map([['basica', procedural]]);
+async function setModel(id) {
+  let next = capCache.get(id);
+  if (!next) {
+    const info = GLTF_CAPS.find(c => c.id === id); if (!info) return;
+    status('Cargando modelo de gorra…');
+    try { next = await loadGltfCap(info.url); capCache.set(id, next); }
+    catch (e) { console.error(e); status('No se pudo cargar el modelo. Se usa la gorra básica.', true); $('capModel').value = 'basica'; return; }
+  }
+  if (design) { cap.group.remove(design); }
+  scene.remove(cap.group); cap = next; scene.add(cap.group); cap.setColors(colors);
+  const box = new THREE.Box3().setFromObject(cap.group); ground.position.y = box.min.y - 0.02;
+  $('capModelName').textContent = $('capModel').selectedOptions[0].textContent;
+  buildDesign(); status('Modelo listo.');
+}
 
 // ------------------------------- Estado del diseño -------------------------------
 const state = { finish: 'plate', width: 9, x: 0, y: 6.2, rotation: 0, thickness: 3, border: 1.5, borderColor: '#ffffff', curvature: 0.85, vinylOriginal: false, vinylColor: '#c9a646', flockOriginal: true, flockColor: '#151617' };
@@ -54,13 +71,14 @@ function disposeDesign() {
   design.geometry.dispose(); for (const m of [].concat(design.material)) { m.map?.dispose(); m.dispose(); }
   design = null;
 }
+const wrapDesign = (g, o) => cap.surface ? wrapOnSurface(g, cap.surface, o) : wrapOnCrown(g, o);
 function placement() { return { x: state.x, y: state.y, rotation: -state.rotation * Math.PI / 180, curvature: state.curvature }; }
 function buildDesign() {
   disposeDesign(); if (!logo) return;
   if (state.finish === 'plate') {
     const t = state.thickness / 10, outline = patchOutline(logo, state.width, state.border / 10);
     if (!outline.loops.length) { status('No se pudo trazar el contorno de la placa. Prueba con un borde mayor.', true); return; }
-    const geo = wrapOnCrown(patchGeometry(outline, t), { ...placement(), gap: 0.06 });
+    const geo = wrapDesign(patchGeometry(outline, t), { ...placement(), gap: 0.06 });
     const face = new THREE.MeshPhysicalMaterial({ map: patchTexture(logo, outline, state.borderColor), roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.2, metalness: 0 });
     const edge = new THREE.MeshPhysicalMaterial({ color: state.borderColor === 'none' ? '#f5f7f6' : state.borderColor, roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.1 });
     design = new THREE.Mesh(geo, [face, edge]);
@@ -69,7 +87,7 @@ function buildDesign() {
   } else {
     const flock = state.finish === 'flock', th = flock ? 0.05 : 0.025;
     const solid = flock ? (state.flockOriginal ? null : state.flockColor) : (state.vinylOriginal ? null : state.vinylColor);
-    const geo = wrapOnCrown(vinylGeometry(state.width, logo.aspect, th), { ...placement(), gap: 0.03 });
+    const geo = wrapDesign(vinylGeometry(state.width, logo.aspect, th), { ...placement(), gap: 0.03 });
     const map = vinylTexture(logo, solid);
     const mat = flock
       ? new THREE.MeshPhysicalMaterial({ map, alphaTest: 0.45, roughness: 1, metalness: 0, sheen: 1, sheenRoughness: 0.42, sheenColor: new THREE.Color('#ffffff'), bumpMap: noise, bumpScale: 2.2, polygonOffset: true, polygonOffsetFactor: -2 })
@@ -180,4 +198,8 @@ if (arLink.relList?.supports?.('ar')) {
   };
 }
 if (new URLSearchParams(location.search).has('debug')) window.__cap3d = { scene, cap, camera, get design() { return design; } };
+for (const c of GLTF_CAPS) { const o = document.createElement('option'); o.value = c.id; o.textContent = c.name; $('capModel').prepend(o); }
+$('capModel').value = GLTF_CAPS[0]?.id || 'basica';
+$('capModel').onchange = e => setModel(e.target.value);
+if (GLTF_CAPS[0]) setModel(GLTF_CAPS[0].id);
 status('Gorra lista. Carga tu logo (PNG con transparencia, SVG o JPG con fondo liso).');
