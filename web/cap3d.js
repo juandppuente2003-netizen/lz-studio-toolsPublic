@@ -247,11 +247,19 @@ wrap.addEventListener('wheel', ev => {
 }, { capture: true, passive: false });
 
 // ------------------------------- Render -------------------------------
+/** Ángulo de giro (desde la vista actual) según la velocidad elegida; t va de 0 a 1. */
+function spinCurve(speed) {
+  const T = Math.PI * 2, ease = t => t * t * (3 - 2 * t);
+  if (speed === 'lenta') return t => (ease(t) - 0.5) * Math.PI;   // media vuelta, centrada en la vista actual
+  if (speed === 'rapida') return t => t * T * 2;                   // dos vueltas
+  if (speed === 'vaiven') return t => Math.sin(t * T) * 0.75;      // de un lado a otro y regresa
+  return t => t * T;                                                // una vuelta
+}
 function resize() { if (recording) return; const r = wrap.getBoundingClientRect(); const w = Math.max(10, r.width), h = Math.max(10, r.height); renderer.setSize(w, h, false); renderer.domElement.style.width = w + 'px'; renderer.domElement.style.height = h + 'px'; camera.aspect = w / h; camera.fov = Math.min(55, 28 * Math.pow(Math.max(1, 1.15 / camera.aspect), 0.9)); camera.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe(wrap); resize();
 renderer.setAnimationLoop(() => {
   if (recording) {
-    const t = Math.min(1, (performance.now() - recording.start) / recording.dur), a = recording.a0 + t * Math.PI * 2;
+    const t = Math.max(0, Math.min(1, (performance.now() - recording.start) / recording.dur)), a = recording.a0 + recording.angle(t);
     camera.position.set(controls.target.x + Math.sin(a) * recording.r, recording.y, controls.target.z + Math.cos(a) * recording.r); camera.lookAt(controls.target);
     renderer.render(scene, camera); recording.frame(); if (t >= 1) recording.stop(); return;
   }
@@ -323,14 +331,15 @@ $('recordVideo').onclick = () => {
   const restore = renderSize(W, H);
   scene.background = bgTexture();
   controls.enabled = false; $('recordVideo').disabled = true; $('recordVideo').textContent = 'Grabando…';
+  const camStart = camera.position.clone();
   rec.onstop = () => {
-    comp.remove(); scene.background?.dispose?.(); scene.background = null; restore(); controls.enabled = true; $('recordVideo').disabled = false; $('recordVideo').textContent = 'Grabar video girando';
+    camera.position.copy(camStart); camera.lookAt(controls.target); comp.remove(); scene.background?.dispose?.(); scene.background = null; restore(); controls.enabled = true; $('recordVideo').disabled = false; $('recordVideo').textContent = 'Grabar video girando';
     const ext = (rec.mimeType || type).includes('mp4') ? 'mp4' : 'webm';
     saveBlob(new Blob(chunks, { type: rec.mimeType || type }), `gorra-3d_giro_${vertical ? '9x16_' : ''}${Date.now()}.${ext}`);
     status(`Video descargado (${ext.toUpperCase()}, ${seconds} s, ${W} × ${H}).` + (ext === 'webm' ? ' Si tu teléfono no lo abre, conviértelo a MP4 o grábalo desde Safari/Chrome reciente.' : ''));
   };
   recording = {
-    start: performance.now() + 150, dur: seconds * 1000, a0: Math.atan2(offset.x, offset.z), r: Math.hypot(offset.x, offset.z) * (vertical ? 1.05 : 1), y: camera.position.y,
+    start: performance.now() + 150, dur: seconds * 1000, angle: spinCurve($('videoSpeed').value), a0: Math.atan2(offset.x, offset.z), r: Math.hypot(offset.x, offset.z) * (vertical ? 1.05 : 1), y: camera.position.y,
     frame() { if (!scene.background) { cg.fillStyle = '#fff'; cg.fillRect(0, 0, W, H); } cg.drawImage(renderer.domElement, 0, 0, W, H); drawMark(cg, W, H, mark); },
     stop() { recording = null; setTimeout(() => rec.stop(), 150); }
   };

@@ -17695,11 +17695,19 @@ wrap.addEventListener('wheel', ev => {
 }, { capture: true, passive: false });
 
 // ------------------------------- Render -------------------------------
+/** \xC1ngulo de giro (desde la vista actual) seg\xFAn la velocidad elegida; t va de 0 a 1. */
+function spinCurve(speed) {
+  const T = Math.PI * 2, ease = t => t * t * (3 - 2 * t);
+  if (speed === 'lenta') return t => (ease(t) - 0.5) * Math.PI;   // media vuelta, centrada en la vista actual
+  if (speed === 'rapida') return t => t * T * 2;                   // dos vueltas
+  if (speed === 'vaiven') return t => Math.sin(t * T) * 0.75;      // de un lado a otro y regresa
+  return t => t * T;                                                // una vuelta
+}
 function resize() { if (recording) return; const r = wrap.getBoundingClientRect(); const w = Math.max(10, r.width), h = Math.max(10, r.height); renderer.setSize(w, h, false); renderer.domElement.style.width = w + 'px'; renderer.domElement.style.height = h + 'px'; camera.aspect = w / h; camera.fov = Math.min(55, 28 * Math.pow(Math.max(1, 1.15 / camera.aspect), 0.9)); camera.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe(wrap); resize();
 renderer.setAnimationLoop(() => {
   if (recording) {
-    const t = Math.min(1, (performance.now() - recording.start) / recording.dur), a = recording.a0 + t * Math.PI * 2;
+    const t = Math.max(0, Math.min(1, (performance.now() - recording.start) / recording.dur)), a = recording.a0 + recording.angle(t);
     camera.position.set(controls.target.x + Math.sin(a) * recording.r, recording.y, controls.target.z + Math.cos(a) * recording.r); camera.lookAt(controls.target);
     renderer.render(scene, camera); recording.frame(); if (t >= 1) recording.stop(); return;
   }
@@ -17771,14 +17779,15 @@ $('recordVideo').onclick = () => {
   const restore = renderSize(W, H);
   scene.background = bgTexture();
   controls.enabled = false; $('recordVideo').disabled = true; $('recordVideo').textContent = 'Grabando\u2026';
+  const camStart = camera.position.clone();
   rec.onstop = () => {
-    comp.remove(); scene.background?.dispose?.(); scene.background = null; restore(); controls.enabled = true; $('recordVideo').disabled = false; $('recordVideo').textContent = 'Grabar video girando';
+    camera.position.copy(camStart); camera.lookAt(controls.target); comp.remove(); scene.background?.dispose?.(); scene.background = null; restore(); controls.enabled = true; $('recordVideo').disabled = false; $('recordVideo').textContent = 'Grabar video girando';
     const ext = (rec.mimeType || type).includes('mp4') ? 'mp4' : 'webm';
     saveBlob(new Blob(chunks, { type: rec.mimeType || type }), \`gorra-3d_giro_\${vertical ? '9x16_' : ''}\${Date.now()}.\${ext}\`);
     status(\`Video descargado (\${ext.toUpperCase()}, \${seconds} s, \${W} \xD7 \${H}).\` + (ext === 'webm' ? ' Si tu tel\xE9fono no lo abre, convi\xE9rtelo a MP4 o gr\xE1balo desde Safari/Chrome reciente.' : ''));
   };
   recording = {
-    start: performance.now() + 150, dur: seconds * 1000, a0: Math.atan2(offset.x, offset.z), r: Math.hypot(offset.x, offset.z) * (vertical ? 1.05 : 1), y: camera.position.y,
+    start: performance.now() + 150, dur: seconds * 1000, angle: spinCurve($('videoSpeed').value), a0: Math.atan2(offset.x, offset.z), r: Math.hypot(offset.x, offset.z) * (vertical ? 1.05 : 1), y: camera.position.y,
     frame() { if (!scene.background) { cg.fillStyle = '#fff'; cg.fillRect(0, 0, W, H); } cg.drawImage(renderer.domElement, 0, 0, W, H); drawMark(cg, W, H, mark); },
     stop() { recording = null; setTimeout(() => rec.stop(), 150); }
   };
@@ -19352,7 +19361,7 @@ bindMarkControls($('markOn'), $('markText'));
   <section class="mockup-workspace" aria-label="Vista 3D">
     <div class="mockup-toolbar"><div><span class="eyebrow">VISTA 3D</span><strong id="capModelName">Gorra trucker</strong></div><div class="toolbar-controls"><div class="cap-views" role="group" aria-label="Vistas"><button type="button" data-view="front">Frente</button><button type="button" data-view="three" class="active">3/4</button><button type="button" data-view="side">Lado</button><button type="button" data-view="back">Atr\xE1s</button><button type="button" data-view="top">Arriba</button></div><label class="cap-check"><input id="autoRotate" type="checkbox"> Girar</label><label>Fondo<select id="capBackground"><option value="studio">Estudio gris</option><option value="white">Blanco</option><option value="dark">Oscuro</option><option value="transparent">Transparente</option></select></label></div></div>
     <div id="capViewport" class="cap-viewport"><div id="capLoading" class="cap-loading" hidden>Cargando gorra\u2026</div></div>
-    <div class="mockup-footer"><div><span class="eyebrow">ARCHIVO DE SALIDA</span><label class="cap-export">PNG <select id="exportSize"><option value="1600">1600 px</option><option value="2048" selected>2048 px</option><option value="3000">3000 px</option></select></label></div><button id="downloadSheet" type="button" class="secondary">Hoja de vistas</button><label class="cap-export">Video <select id="videoFormat" aria-label="Formato del video"><option value="horizontal">Horizontal</option><option value="vertical">Vertical 9:16</option></select><select id="videoSeconds" aria-label="Duraci\xF3n"><option value="3">3 s</option><option value="4">4 s</option><option value="5" selected>5 s</option><option value="6">6 s</option></select></label><button id="recordVideo" type="button" class="secondary">Grabar video girando</button><button id="arButton" type="button" class="secondary" hidden>Ver en realidad aumentada</button><p>Arrastra para girar \xB7 pellizca o usa la rueda para acercar.</p></div>
+    <div class="mockup-footer"><div><span class="eyebrow">ARCHIVO DE SALIDA</span><label class="cap-export">PNG <select id="exportSize"><option value="1600">1600 px</option><option value="2048" selected>2048 px</option><option value="3000">3000 px</option></select></label></div><button id="downloadSheet" type="button" class="secondary">Hoja de vistas</button><label class="cap-export">Video <select id="videoFormat" aria-label="Formato del video"><option value="horizontal">Horizontal</option><option value="vertical">Vertical 9:16</option></select><select id="videoSeconds" aria-label="Duraci\xF3n"><option value="3">3 s</option><option value="4">4 s</option><option value="5" selected>5 s</option><option value="6">6 s</option></select><select id="videoSpeed" aria-label="Velocidad de giro"><option value="lenta">Lenta \xB7 \xBD vuelta</option><option value="normal" selected>Normal \xB7 1 vuelta</option><option value="rapida">R\xE1pida \xB7 2 vueltas</option><option value="vaiven">Vaiv\xE9n</option></select></label><button id="recordVideo" type="button" class="secondary">Grabar video girando</button><button id="arButton" type="button" class="secondary" hidden>Ver en realidad aumentada</button><p>Arrastra para girar \xB7 pellizca o usa la rueda para acercar.</p></div>
     <div id="capStatus" class="status" role="status" aria-live="polite">Preparando la gorra\u2026</div>
   </section>
 </main>
