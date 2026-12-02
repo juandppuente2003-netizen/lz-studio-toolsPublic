@@ -49,6 +49,15 @@ const colors = { ...CAP_PRESETS[0] };
 cap.setColors(colors);
 const capCache = new Map([['basica', procedural]]);
 let loadingModel = 0;
+/** Libera la memoria de video de un modelo que ya no se ve (se vuelve a subir solo si regresas a él).
+ *  Cada gorra de Meshy trae texturas 4K: tenerlas todas en la GPU puede dejar sin memoria a la placa. */
+function releaseGpu(group) {
+  group.traverse(o => {
+    if (!o.isMesh || o === design) return;
+    o.geometry?.dispose();
+    for (const m of [].concat(o.material || [])) { for (const v of Object.values(m)) if (v?.isTexture) v.dispose(); m.dispose(); }
+  });
+}
 async function setModel(id) {
   let next = capCache.get(id); const ticket = ++loadingModel;
   if (!next) {
@@ -60,7 +69,7 @@ async function setModel(id) {
   if (ticket !== loadingModel) return;
   $('capLoading').hidden = true;
   if (design) cap.group.remove(design);
-  scene.remove(cap.group); cap = next; scene.add(cap.group); cap.setColors(colors);
+  const prev = cap; scene.remove(cap.group); cap = next; if (prev !== next && prev.textured) releaseGpu(prev.group); scene.add(cap.group); cap.setColors(colors);
   const box = new THREE.Box3().setFromObject(cap.group); ground.position.y = box.min.y - 0.02;
   controls.target.set(0, (box.min.y + box.max.y) / 2 - 0.5, (box.min.z + box.max.z) / 2 + 1);
   $('capColorsPanel').hidden = !!cap.textured;
@@ -155,7 +164,7 @@ function setFinish(f) {
 for (const b of document.querySelectorAll('[data-finish]')) b.onclick = () => setFinish(b.dataset.finish);
 
 const ranges = [['designWidth', 'width', v => v.toFixed(1) + ' cm'], ['designY', 'y', v => v.toFixed(1) + ' cm'], ['designX', 'x', v => v.toFixed(1) + ' cm'], ['designRotation', 'rotation', v => Math.round(v) + '°'], ['plateThickness', 'thickness', v => v.toFixed(1) + ' mm'], ['plateBorder', 'border', v => v.toFixed(1) + ' mm'], ['plateCurve', 'curvature', v => Math.round(v * 100) + ' %']];
-for (const [id, k, fmt] of ranges) { const input = $(id), out = $(id + 'Out'); const sync = () => { state[k] = Number(input.value); out.textContent = fmt(state[k]); }; input.value = state[k]; sync(); input.oninput = () => { sync(); rebuild(); }; }
+for (const [id, k, fmt] of ranges) { const input = $(id), out = $(id + 'Out'); const sync = () => { state[k] = Number(input.value); out.textContent = fmt(state[k]); }; input.value = state[k]; sync(); const slow = ['width', 'thickness', 'border'].includes(k); input.oninput = () => { sync(); rebuild(slow ? 180 : 60); }; input.onchange = () => { sync(); rebuild(0); }; }
 $('borderColor').onchange = e => { state.borderColor = e.target.value; rebuild(0); };
 $('vinylOriginal').onchange = e => { state[state.finish === 'flock' ? 'flockOriginal' : 'vinylOriginal'] = e.target.checked; rebuild(0); };
 $('vinylColor').oninput = e => { const k = state.finish === 'flock' ? 'flockColor' : 'vinylColor'; state[k] = e.target.value; state[state.finish === 'flock' ? 'flockOriginal' : 'vinylOriginal'] = false; $('vinylOriginal').checked = false; rebuild(); };
@@ -342,7 +351,10 @@ if (arLink.relList?.supports?.('ar')) {
     } catch (e) { console.error(e); status('No se pudo preparar la vista AR en este dispositivo.', true); }
   };
 }
-if (new URLSearchParams(location.search).has('debug')) window.__cap3d = { scene, cap, camera, get design() { return design; } };
+if (new URLSearchParams(location.search).has('debug')) window.__cap3d = { scene, get cap() { return cap; }, camera, renderer, get design() { return design; } };
+// Si el navegador pierde el contexto 3D (poca memoria de video), se recupera y se vuelve a armar la placa.
+renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); status('Recuperando la vista 3D…'); });
+renderer.domElement.addEventListener('webglcontextrestored', () => { disposeFlat(); rebuild(0); status(logo ? 'Vista 3D recuperada.' : 'Modelo listo. Carga tu logo.'); });
 $('capModel').innerHTML = '';
 for (const c of GLTF_CAPS) { const o = document.createElement('option'); o.value = c.id; o.textContent = c.name; $('capModel').append(o); }
 if (!GLTF_CAPS.length) { const o = document.createElement('option'); o.value = 'basica'; o.textContent = 'Trucker básica'; $('capModel').append(o); }
