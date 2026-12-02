@@ -15,10 +15,10 @@
 <main class="mockup-studio cap3d-studio">
   <aside class="mockup-tools" aria-label="Controles del mockup de gorra">
     <div class="tool-intro"><span class="eyebrow">MOCKUP FOTOGRÁFICO</span><h1>Gorra de frente.</h1><p>Foto real de la gorra. Cambia el color de cada pieza y dale a cada color de tu logo su acabado: impresión, metálico, terciopelo o relieve brillante.</p></div>
-    <section class="panel"><h2><span class="number">01</span> Gorra</h2><select id="fotoCap" class="cap-model" aria-label="Gorra"></select>
-      <div id="fotoPresets" class="cap-presets" aria-label="Combinaciones rápidas" style="margin-top:12px"></div>
+    <section class="panel"><h2><span class="number">01</span> Gorra</h2><div id="fotoCaps" class="foto-caps" aria-label="Modelos de gorra"></div>
+      <div id="recolorBox"><p class="hint" style="margin-bottom:6px">Colores de la gorra (solo en la editable):</p><div id="fotoPresets" class="cap-presets" aria-label="Combinaciones rápidas"></div>
       <div id="partColors" class="cap-parts" aria-label="Color por pieza"></div>
-      <p class="hint">El primer círculo deja los colores originales de la foto.</p></section>
+      <p class="hint">El primer círculo deja los colores originales de la foto.</p></div></section>
     <section class="panel"><h2><span class="number">02</span> Tu logo</h2>
       <label class="upload compact-upload" for="fotoFile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg><strong>Cargar logo</strong><span>SVG, PNG transparente o JPG</span></label><input id="fotoFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" hidden>
       <div class="design-info"><span id="fotoName">Sin logo</span></div></section>

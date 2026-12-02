@@ -34,3 +34,6 @@
 .foto-swatch{width:28px;height:28px;border-radius:7px;box-shadow:inset 0 0 0 1px #ffffff40}
 .cap-part.original span::after{content:' · original';opacity:.55}
 @media(max-width:700px){.foto-wrap{min-height:60dvh}}
+.foto-caps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-height:330px;overflow:auto;padding:2px;margin-bottom:12px}.foto-group{grid-column:1/-1;margin:6px 0 0;font-size:11px;letter-spacing:.08em;opacity:.7;text-transform:uppercase}
+.foto-cap{display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px;border:1px solid var(--lz-line,#18202b);border-radius:8px;background:#fff;min-width:0}.foto-cap img{width:100%;height:auto;aspect-ratio:1;object-fit:contain}.foto-cap span{font-size:10.5px;color:#222;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.foto-cap.active{outline:2px solid var(--lz-cyan,#2ee6ff);outline-offset:1px}

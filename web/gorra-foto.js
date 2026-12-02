@@ -11,7 +11,14 @@ function menu(open) { $('moduleMenu').hidden = !open; $('menuBackdrop').hidden =
 $('menuButton').onclick = () => menu($('moduleMenu').hidden); $('menuClose').onclick = () => menu(false); $('menuBackdrop').onclick = () => menu(false);
 try { groupStudioNavigation(); } catch { /* menú sin agrupar */ }
 
-const CAPS = [{ id: 'trucker-545', name: 'Trucker 545 · frente', photo: 'assets/caps2d/trucker-545-frente.webp', parts: 'assets/caps2d/trucker-545-partes.png', center: [1005, 760], pxPerCm: 92, radius: 900 }];
+const P545 = 'assets/caps2d/trucker-545-partes.png', A = 'assets/caps2d/';
+const CAPS = [
+  { id: 'trucker-545', group: '#545 Mesh', name: 'Royal · colores editables', photo: A + 'trucker-545-frente.webp', thumb: A + 'trucker-545-frente-mini.webp', parts: P545, recolor: true },
+  ...[['beige', 'Beige'], ['blanco-tres', 'Blanco tres'], ['blanco-marino', 'Blanco / marino'], ['cafe', 'Café'], ['camo-negra', 'Camo negra'], ['caribe-tres', 'Caribe tres'], ['jaspe-oscuro', 'Jaspe oscuro'], ['marino', 'Marino'], ['marino-tres', 'Marino tres'], ['indigo-tres', 'Índigo tres'], ['rojo', 'Rojo'], ['verde-bandera', 'Verde bandera'], ['verde-militar', 'Verde militar']]
+    .map(([k, n]) => ({ id: '545-' + k, group: '#545 Mesh', name: n, photo: A + '545-' + k + '.webp', thumb: A + '545-' + k + '-mini.webp', parts: P545 })),
+  { id: '125-blanco', group: '#125 Full', name: 'Blanco', photo: A + '125-blanco.webp', thumb: A + '125-blanco-mini.webp', parts: A + '125-partes.png', center: [1005, 820] },
+  { id: '125-negro', group: '#125 Full', name: 'Negro', photo: A + '125-negro.webp', thumb: A + '125-negro-mini.webp', parts: A + '125-partes.png', center: [1005, 820] }
+].map(c => ({ center: [1005, 760], pxPerCm: 92, radius: 900, ...c }));
 const PARTS = [[1, 'front', 'Frente'], [2, 'visor', 'Visera'], [3, 'mesh', 'Malla'], [4, 'button', 'Botón'], [5, 'thread', 'Costuras']];
 const PRESETS = [
   ['Original', {}],
@@ -48,7 +55,10 @@ async function setCap(info) {
     lum[i] = 0.2126 * r + 0.7152 * gg + 0.0722 * b; sums[p] = (sums[p] || 0) + lum[i]; counts[p] = (counts[p] || 0) + 1;
   }
   for (const k in sums) refs[k] = sums[k] / counts[k];
-  cap = info; capImg = new ImageData(W, H); recolor(); render(); status('Gorra lista. Carga tu logo.');
+  cap = info; clipCanvas = null; if (!info.recolor) colors = {};
+  $('recolorBox').hidden = !info.recolor;
+  for (const b of document.querySelectorAll('.foto-cap')) b.classList.toggle('active', b.dataset.id === info.id);
+  capImg = new ImageData(W, H); recolor(); if (logo) buildFlat(); render(); status(logo ? 'Gorra cambiada.' : 'Gorra lista. Carga tu logo.');
 }
 const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 function recolor() {
@@ -266,5 +276,11 @@ $('fCenter').onclick = () => { st.x = 0; st.y = 0; st.rotation = 0; syncR(); sch
 
 $('fotoDownload').onclick = () => canvas.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `gorra-frente_${Date.now()}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); status('Mockup descargado.'); }, 'image/png');
 
-const sel = $('fotoCap'); for (const c of CAPS) sel.add(new Option(c.name, c.id)); sel.onchange = () => setCap(CAPS.find(c => c.id === sel.value));
+const grid = $('fotoCaps'); let lastGroup = '';
+for (const c of CAPS) {
+  if (c.group !== lastGroup) { const h = document.createElement('p'); h.className = 'foto-group'; h.textContent = c.group; grid.append(h); lastGroup = c.group; }
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'foto-cap'; b.dataset.id = c.id; b.title = c.group + ' · ' + c.name;
+  b.innerHTML = `<img src="${c.thumb}" alt="" loading="lazy" width="90" height="90"><span>${c.name}</span>`;
+  b.onclick = () => setCap(c).catch(e => { console.error(e); status('No se pudo cargar la gorra.', true); }); grid.append(b);
+}
 setCap(CAPS[0]).catch(e => { console.error(e); status('No se pudo cargar la foto de la gorra.', true); });
