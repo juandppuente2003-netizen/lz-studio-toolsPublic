@@ -145,15 +145,21 @@ export function patchOutline(logo, widthCm, borderCm) {
 }
 
 /** Textura frontal de la placa: base de color en todo el contorno + logo impreso. */
-export function patchTexture(logo, outline, borderColor) {
-  const { pad, wp, hp, W, H, loops } = outline.pixel, k = Math.min(4, MAX_TEX / Math.max(W, H));
-  const c = mk(W * k, H * k), g = c.getContext('2d');
+export function patchTexture(logo, outline, borderColor, target = null) {
+  const { pad, wp, hp, W, H, loops } = outline.pixel;
+  // Con target se reutiliza un lienzo cuadrado fijo y la misma textura (sin crear memoria de video nueva en cada cambio).
+  const S = target ? target.canvas.width : 0, k = target ? S / Math.max(W, H) : Math.min(4, MAX_TEX / Math.max(W, H));
+  const c = target ? target.canvas : mk(W * k, H * k), g = c.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height);
+  if (target) g.translate(0, S - H * k); // contenido abajo a la izquierda: v = 0 coincide con la base de la textura
   if (borderColor !== 'none') {
     g.fillStyle = borderColor; g.beginPath();
     for (const l of loops) { l.forEach(([x, y], i) => i ? g.lineTo(x * k, y * k) : g.moveTo(x * k, y * k)); g.closePath(); }
     g.fill(); g.lineWidth = 2; g.strokeStyle = borderColor; g.stroke();
   }
   g.drawImage(logo.canvas, pad * k, pad * k, wp * k, hp * k);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (target) { const t = target.texture; t.repeat.set(W * k / S, H * k / S); t.offset.set(0, 0); t.needsUpdate = true; return t; }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 

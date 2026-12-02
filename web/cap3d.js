@@ -85,7 +85,12 @@ let logo = null, design = null;
 const noise = sharedTextures.noiseBump(256, 90); noise.repeat.set(6, 6);
 
 let flat = null; // geometría plana y materiales del diseño actual (se reutilizan al mover)
-function disposeFlat() { if (!flat) return; flat.geo.dispose(); for (const m of [].concat(flat.material)) { m.map?.dispose(); m.dispose(); } flat = null; }
+// Materiales de la placa: se crean una sola vez y solo se redibuja su textura (evita que la placa salga negra en algunas tarjetas de video).
+const plateCanvas = document.createElement('canvas'); plateCanvas.width = plateCanvas.height = 2048;
+const plateTex = new THREE.CanvasTexture(plateCanvas); plateTex.colorSpace = THREE.SRGBColorSpace; plateTex.anisotropy = 8;
+const plateFace = new THREE.MeshPhysicalMaterial({ map: plateTex, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.2, metalness: 0 });
+const plateEdge = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.1 });
+function disposeFlat() { if (!flat) return; flat.geo.dispose(); for (const m of [].concat(flat.material)) { if (m === plateFace || m === plateEdge) continue; m.map?.dispose(); m.dispose(); } flat = null; }
 function disposeDesign() {
   if (!design) return; cap.group.remove(design); design.geometry.dispose(); design = null;
 }
@@ -97,9 +102,9 @@ function buildFlat() {
   if (state.finish === 'plate') {
     const t = state.thickness / 10, outline = patchOutline(logo, state.width, state.border / 10);
     if (!outline.loops.length) { status('No se pudo trazar el contorno de la placa. Prueba con un borde mayor.', true); return false; }
-    const face = new THREE.MeshPhysicalMaterial({ map: patchTexture(logo, outline, state.borderColor), roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.2, metalness: 0 });
-    const edge = new THREE.MeshPhysicalMaterial({ color: state.borderColor === 'none' ? '#f5f7f6' : state.borderColor, roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.1 });
-    flat = { geo: patchGeometry(outline, t), material: [face, edge], gap: 0.03, width: state.width };
+    patchTexture(logo, outline, state.borderColor, { canvas: plateCanvas, texture: plateTex });
+    plateEdge.color.set(state.borderColor === 'none' ? '#f5f7f6' : state.borderColor);
+    flat = { geo: patchGeometry(outline, t), material: [plateFace, plateEdge], gap: 0.03, width: state.width };
     const pts = outline.loops.flat(), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     $('detectInfo').textContent = `Placa: ${outline.loops.length === 1 ? '1 pieza' : outline.loops.length + ' piezas'} · ${(Math.max(...xs) - Math.min(...xs)).toFixed(1)} × ${(Math.max(...ys) - Math.min(...ys)).toFixed(1)} cm con borde`;
   } else {
@@ -363,7 +368,7 @@ if (arLink.relList?.supports?.('ar')) {
 if (new URLSearchParams(location.search).has('debug')) window.__cap3d = { scene, get cap() { return cap; }, camera, renderer, get design() { return design; } };
 // Si el navegador pierde el contexto 3D (poca memoria de video), se recupera y se vuelve a armar la placa.
 renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); status('Recuperando la vista 3D…'); });
-renderer.domElement.addEventListener('webglcontextrestored', () => { disposeFlat(); rebuild(0); status(logo ? 'Vista 3D recuperada.' : 'Modelo listo. Carga tu logo.'); });
+renderer.domElement.addEventListener('webglcontextrestored', () => { plateTex.needsUpdate = true; disposeFlat(); rebuild(0); status(logo ? 'Vista 3D recuperada.' : 'Modelo listo. Carga tu logo.'); });
 $('capModel').innerHTML = '';
 for (const c of GLTF_CAPS) { const o = document.createElement('option'); o.value = c.id; o.textContent = c.name; $('capModel').append(o); }
 if (!GLTF_CAPS.length) { const o = document.createElement('option'); o.value = 'basica'; o.textContent = 'Trucker básica'; $('capModel').append(o); }
