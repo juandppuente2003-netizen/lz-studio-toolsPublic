@@ -24,3 +24,6 @@
 #vinylOptions .swatches button{box-shadow:inset 0 0 0 1px #ffffff40}
 @media(max-width:700px){.cap-viewport{min-height:56dvh}.cap3d-studio .mockup-workspace{height:auto}.cap-finish button small{display:none}.cap3d-studio .mockup-toolbar{flex-direction:column;align-items:stretch;gap:8px}.cap3d-studio .toolbar-controls{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start}}
 @media(max-width:700px){.cap3d-studio .mockup-workspace{order:-1}.cap3d-studio .mockup-tools{order:1}}
+.cap-loading{position:absolute;inset:auto 0 18px;margin:auto;width:max-content;padding:8px 14px;border-radius:999px;background:#000a;color:#fff;font-size:13px;z-index:2;pointer-events:none}
+.cap-viewport.dragging canvas{cursor:move}
+.cap-model{width:100%;margin-top:8px}

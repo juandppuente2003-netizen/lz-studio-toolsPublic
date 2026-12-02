@@ -46,19 +46,26 @@ let cap = procedural; scene.add(cap.group);
 const colors = { ...CAP_PRESETS[0] };
 cap.setColors(colors);
 const capCache = new Map([['basica', procedural]]);
+let loadingModel = 0;
 async function setModel(id) {
-  let next = capCache.get(id);
+  let next = capCache.get(id); const ticket = ++loadingModel;
   if (!next) {
     const info = GLTF_CAPS.find(c => c.id === id); if (!info) return;
-    status('Cargando modelo de gorra…');
-    try { next = await loadGltfCap(info.url); capCache.set(id, next); }
-    catch (e) { console.error(e); status('No se pudo cargar el modelo. Se usa la gorra básica.', true); $('capModel').value = 'basica'; return; }
+    $('capLoading').hidden = false; $('capLoading').textContent = 'Cargando gorra… 0 %';
+    try { next = await loadGltfCap(info, f => { $('capLoading').textContent = `Cargando gorra… ${Math.round(f * 100)} %`; }, renderer); next.textured = true; capCache.set(id, next); }
+    catch (e) { console.error(e); $('capLoading').hidden = true; status('No se pudo cargar el modelo. Revisa tu conexión e intenta de nuevo.', true); return; }
   }
-  if (design) { cap.group.remove(design); }
+  if (ticket !== loadingModel) return;
+  $('capLoading').hidden = true;
+  if (design) cap.group.remove(design);
   scene.remove(cap.group); cap = next; scene.add(cap.group); cap.setColors(colors);
   const box = new THREE.Box3().setFromObject(cap.group); ground.position.y = box.min.y - 0.02;
-  $('capModelName').textContent = $('capModel').selectedOptions[0].textContent;
-  buildDesign(); status('Modelo listo.');
+  controls.target.set(0, (box.min.y + box.max.y) / 2 - 0.5, (box.min.z + box.max.z) / 2 + 1);
+  $('capColorsPanel').hidden = !!cap.textured;
+  $('designY').max = String(Math.max(8, Math.floor((cap.surface?.maxY || 11) - 1)));
+  $('capModelName').textContent = $('capModel').selectedOptions[0]?.textContent || 'Gorra';
+  if (design) cap.group.add(design);
+  buildDesign(); status(logo ? 'Modelo listo. Arrastra el logo para moverlo.' : 'Modelo listo. Carga tu logo.');
 }
 
 // ------------------------------- Estado del diseño -------------------------------
@@ -66,37 +73,50 @@ const state = { finish: 'plate', width: 9, x: 0, y: 6.2, rotation: 0, thickness:
 let logo = null, design = null;
 const noise = sharedTextures.noiseBump(256, 90); noise.repeat.set(6, 6);
 
+let flat = null; // geometría plana y materiales del diseño actual (se reutilizan al mover)
+function disposeFlat() { if (!flat) return; flat.geo.dispose(); for (const m of [].concat(flat.material)) { m.map?.dispose(); m.dispose(); } flat = null; }
 function disposeDesign() {
-  if (!design) return; cap.group.remove(design);
-  design.geometry.dispose(); for (const m of [].concat(design.material)) { m.map?.dispose(); m.dispose(); }
-  design = null;
+  if (!design) return; cap.group.remove(design); design.geometry.dispose(); design = null;
 }
 const wrapDesign = (g, o) => cap.surface ? wrapOnSurface(g, cap.surface, o) : wrapOnCrown(g, o);
 function placement() { return { x: state.x, y: state.y, rotation: -state.rotation * Math.PI / 180, curvature: state.curvature }; }
-function buildDesign() {
-  disposeDesign(); if (!logo) return;
+function flatKey() { return JSON.stringify([logo?.id, state.finish, state.width, state.thickness, state.border, state.borderColor, state.vinylOriginal, state.vinylColor, state.flockOriginal, state.flockColor]); }
+function buildFlat() {
+  disposeFlat();
   if (state.finish === 'plate') {
     const t = state.thickness / 10, outline = patchOutline(logo, state.width, state.border / 10);
-    if (!outline.loops.length) { status('No se pudo trazar el contorno de la placa. Prueba con un borde mayor.', true); return; }
-    const geo = wrapDesign(patchGeometry(outline, t), { ...placement(), gap: 0.06 });
+    if (!outline.loops.length) { status('No se pudo trazar el contorno de la placa. Prueba con un borde mayor.', true); return false; }
     const face = new THREE.MeshPhysicalMaterial({ map: patchTexture(logo, outline, state.borderColor), roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.2, metalness: 0 });
     const edge = new THREE.MeshPhysicalMaterial({ color: state.borderColor === 'none' ? '#f5f7f6' : state.borderColor, roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.1 });
-    design = new THREE.Mesh(geo, [face, edge]);
+    flat = { geo: patchGeometry(outline, t), material: [face, edge], gap: 0.06, width: state.width };
     const pts = outline.loops.flat(), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     $('detectInfo').textContent = `Placa: ${outline.loops.length === 1 ? '1 pieza' : outline.loops.length + ' piezas'} · ${(Math.max(...xs) - Math.min(...xs)).toFixed(1)} × ${(Math.max(...ys) - Math.min(...ys)).toFixed(1)} cm con borde`;
   } else {
     const flock = state.finish === 'flock', th = flock ? 0.05 : 0.025;
     const solid = flock ? (state.flockOriginal ? null : state.flockColor) : (state.vinylOriginal ? null : state.vinylColor);
-    const geo = wrapDesign(vinylGeometry(state.width, logo.aspect, th), { ...placement(), gap: 0.03 });
     const map = vinylTexture(logo, solid);
     const mat = flock
       ? new THREE.MeshPhysicalMaterial({ map, alphaTest: 0.45, roughness: 1, metalness: 0, sheen: 1, sheenRoughness: 0.42, sheenColor: new THREE.Color('#ffffff'), bumpMap: noise, bumpScale: 2.2, polygonOffset: true, polygonOffsetFactor: -2 })
       : new THREE.MeshPhysicalMaterial({ map, alphaTest: 0.45, roughness: 0.22, metalness: 1, clearcoat: 0.4, clearcoatRoughness: 0.15, bumpMap: noise, bumpScale: 0.25, polygonOffset: true, polygonOffsetFactor: -2 });
     if (!flock && !solid) mat.metalness = 0.75;
-    design = new THREE.Mesh(geo, mat);
+    flat = { geo: vinylGeometry(state.width, logo.aspect, th), material: mat, gap: 0.03, width: state.width };
     $('detectInfo').textContent = `${state.width.toFixed(1)} × ${(state.width / logo.aspect).toFixed(1)} cm · ${flock ? 'vinil flock' : 'vinil metálico'}`;
   }
-  design.name = 'diseño'; design.castShadow = true; design.receiveShadow = false; cap.group.add(design);
+  flat.key = flatKey(); return true;
+}
+/** Coloca la geometría plana sobre la gorra. scale permite el gesto de pellizcar sin recalcular la placa. */
+function placeDesign(scale = 1) {
+  if (!flat) return;
+  const geo = flat.geo.clone();
+  if (scale !== 1) { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setXY(i, p.getX(i) * scale, p.getY(i) * scale); }
+  wrapDesign(geo, { ...placement(), gap: flat.gap });
+  if (!design) { design = new THREE.Mesh(geo, flat.material); design.name = 'diseño'; design.castShadow = true; design.receiveShadow = false; cap.group.add(design); }
+  else { design.geometry.dispose(); design.geometry = geo; design.material = flat.material; if (design.parent !== cap.group) cap.group.add(design); }
+}
+function buildDesign() {
+  if (!logo) { disposeDesign(); disposeFlat(); return; }
+  if (!flat || flat.key !== flatKey()) { if (!buildFlat()) { disposeDesign(); return; } }
+  placeDesign();
 }
 let rebuildTimer = 0;
 const rebuild = (delay = 60) => { clearTimeout(rebuildTimer); rebuildTimer = setTimeout(() => { try { buildDesign(); } catch (e) { console.error(e); status(e.message || 'No se pudo aplicar el diseño.', true); } }, delay); };
@@ -107,7 +127,7 @@ async function useFile(file) {
   if (file.size > 60 * 1024 * 1024) { status('El archivo supera 60 MB. Exporta el logo en PNG más ligero.', true); return; }
   status('Detectando el logo…');
   try {
-    logo = await loadLogo(file, { removeBackground: $('removeBg').checked ? 'auto' : false });
+    logo = await loadLogo(file, { removeBackground: $('removeBg').checked ? 'auto' : false }); logo.id = Date.now();
     $('designName').textContent = file.name; $('clearDesign').hidden = false;
     const thumb = $('logoThumb'); thumb.hidden = false; const tg = thumb.getContext('2d'); const k = Math.min(thumb.width / logo.canvas.width, thumb.height / logo.canvas.height);
     tg.clearRect(0, 0, thumb.width, thumb.height); tg.drawImage(logo.canvas, (thumb.width - logo.canvas.width * k) / 2, (thumb.height - logo.canvas.height * k) / 2, logo.canvas.width * k, logo.canvas.height * k);
@@ -117,7 +137,7 @@ async function useFile(file) {
 }
 $('designFile').onchange = e => { useFile(e.target.files[0]); e.target.value = ''; };
 $('removeBg').onchange = () => status('Vuelve a cargar el logo para aplicar este cambio.');
-$('clearDesign').onclick = () => { logo = null; disposeDesign(); $('designName').textContent = 'Sin logo'; $('clearDesign').hidden = true; $('logoThumb').hidden = true; $('detectInfo').textContent = ''; status('Logo quitado.'); };
+$('clearDesign').onclick = () => { logo = null; disposeDesign(); disposeFlat(); $('designName').textContent = 'Sin logo'; $('clearDesign').hidden = true; $('logoThumb').hidden = true; $('detectInfo').textContent = ''; status('Logo quitado.'); };
 for (const ev of ['dragover', 'drop']) wrap.addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop') useFile(e.dataTransfer.files[0]); });
 
 function setFinish(f) {
@@ -154,12 +174,66 @@ syncParts();
 const backgrounds = { studio: ['#e6e8ea', '#c9cdd1'], white: ['#ffffff', '#f1f2f3'], dark: ['#26292d', '#0d0f11'], transparent: null };
 function setBackground(v) { const b = backgrounds[v]; wrap.dataset.bg = v; wrap.style.background = b ? `radial-gradient(120% 90% at 50% 30%, ${b[0]}, ${b[1]})` : ''; ground.material.opacity = v === 'dark' ? 0.45 : 0.22; }
 $('capBackground').onchange = e => setBackground(e.target.value); setBackground('studio');
-const views = { front: [0, 7, 52], three: [34, 15, 40], side: [52, 8, 2], back: [0, 12, -50], top: [0, 52, 14] };
+const views = { front: [0, 2, 52], three: [34, 10, 40], side: [52, 3, -1], back: [0, 7, -52], top: [0, 50, 10] };
 let tween = null;
-function goView(v) { const to = new THREE.Vector3(...views[v]); tween = { from: camera.position.clone(), to, t: 0 }; for (const b of document.querySelectorAll('[data-view]')) b.classList.toggle('active', b.dataset.view === v); }
+function goView(v) { const to = new THREE.Vector3(...views[v]).add(controls.target); tween = { from: camera.position.clone(), to, t: 0 }; for (const b of document.querySelectorAll('[data-view]')) b.classList.toggle('active', b.dataset.view === v); }
 for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => goView(b.dataset.view);
 $('autoRotate').onchange = e => { controls.autoRotate = e.target.checked; controls.autoRotateSpeed = 2.2; };
-camera.position.set(...views.three);
+camera.position.set(...views.three).add(controls.target);
+
+// ------------------------------- Mover, escalar y girar el logo sobre la gorra -------------------------------
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), pointers = new Map();
+let gesture = null, placeQueued = false;
+function hit(ev, objects) {
+  const r = renderer.domElement.getBoundingClientRect(); ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera); return ray.intersectObjects(objects, true)[0] || null;
+}
+const capObjects = () => cap.meshes || cap.group.children.filter(o => o !== design);
+function syncSliders() { for (const [id, k, fmt] of ranges) { $(id).value = state[k]; $(id + 'Out').textContent = fmt(state[k]); } }
+function queuePlace(scale = 1) { if (placeQueued) { placeQueued = scale; return; } placeQueued = scale; requestAnimationFrame(() => { const sc = placeQueued; placeQueued = false; placeDesign(sc === true ? 1 : sc); }); }
+function moveTo(ev) {
+  const h = hit(ev, capObjects()); if (!h || !cap.surface?.arcAt) return;
+  const p = cap.group.worldToLocal(h.point.clone()), a = cap.surface.arcAt(p.x, p.y);
+  state.x = Math.max(-8, Math.min(8, a.X - gesture.offX)); state.y = Math.max(1.5, Math.min(Number($('designY').max), a.Y - gesture.offY));
+  queuePlace();
+}
+wrap.addEventListener('pointerdown', ev => {
+  if (!design) return;
+  pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+  if (gesture) { // segundo dedo: pellizcar para escalar y girar
+    if (pointers.size === 2) { const [a, b] = [...pointers.values()]; gesture.pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x), width: state.width, rot: state.rotation }; }
+    ev.stopPropagation(); return;
+  }
+  const h = hit(ev, [design]); if (!h) { pointers.delete(ev.pointerId); return; }
+  ev.stopPropagation(); ev.preventDefault(); controls.enabled = false; wrap.setPointerCapture?.(ev.pointerId);
+  const p = cap.group.worldToLocal(h.point.clone()), a = cap.surface?.arcAt ? cap.surface.arcAt(p.x, p.y) : { X: state.x, Y: state.y };
+  gesture = { offX: a.X - state.x, offY: a.Y - state.y }; wrap.classList.add('dragging');
+}, true);
+wrap.addEventListener('pointermove', ev => {
+  if (!gesture || !pointers.has(ev.pointerId)) return;
+  pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); ev.stopPropagation();
+  if (gesture.pinch && pointers.size >= 2) {
+    const [a, b] = [...pointers.values()], d = Math.hypot(a.x - b.x, a.y - b.y), ang = Math.atan2(b.y - a.y, b.x - a.x);
+    state.width = Math.max(3, Math.min(14, gesture.pinch.width * d / gesture.pinch.dist));
+    state.rotation = Math.max(-45, Math.min(45, gesture.pinch.rot + (ang - gesture.pinch.ang) * 180 / Math.PI));
+    queuePlace(state.width / flat.width);
+  } else if (!gesture.pinch) moveTo(ev);
+}, true);
+function endGesture(ev) {
+  if (!pointers.has(ev.pointerId)) return; pointers.delete(ev.pointerId);
+  if (!gesture) return; ev.stopPropagation();
+  if (pointers.size) return;
+  const scaled = flat && Math.abs(state.width - flat.width) > 1e-3; gesture = null; controls.enabled = true; wrap.classList.remove('dragging');
+  syncSliders(); if (scaled) rebuild(0);
+}
+wrap.addEventListener('pointerup', endGesture, true); wrap.addEventListener('pointercancel', endGesture, true);
+wrap.addEventListener('wheel', ev => {
+  if (!design || !hit(ev, [design])) return;
+  ev.preventDefault(); ev.stopPropagation();
+  if (ev.shiftKey || ev.altKey) state.rotation = Math.max(-45, Math.min(45, state.rotation + Math.sign(ev.deltaY) * 2));
+  else state.width = Math.max(3, Math.min(14, state.width * (ev.deltaY > 0 ? 0.96 : 1.04)));
+  syncSliders(); rebuild(120); queuePlace(state.width / flat.width);
+}, { capture: true, passive: false });
 
 // ------------------------------- Render -------------------------------
 function resize() { const r = wrap.getBoundingClientRect(); const w = Math.max(10, r.width), h = Math.max(10, r.height); renderer.setSize(w, h, false); renderer.domElement.style.width = w + 'px'; renderer.domElement.style.height = h + 'px'; camera.aspect = w / h; camera.fov = Math.min(55, 28 * Math.pow(Math.max(1, 1.15 / camera.aspect), 0.9)); camera.updateProjectionMatrix(); }
@@ -198,8 +272,11 @@ if (arLink.relList?.supports?.('ar')) {
   };
 }
 if (new URLSearchParams(location.search).has('debug')) window.__cap3d = { scene, cap, camera, get design() { return design; } };
-for (const c of GLTF_CAPS) { const o = document.createElement('option'); o.value = c.id; o.textContent = c.name; $('capModel').prepend(o); }
+$('capModel').innerHTML = '';
+for (const c of GLTF_CAPS) { const o = document.createElement('option'); o.value = c.id; o.textContent = c.name; $('capModel').append(o); }
+if (!GLTF_CAPS.length) { const o = document.createElement('option'); o.value = 'basica'; o.textContent = 'Trucker básica'; $('capModel').append(o); }
 $('capModel').value = GLTF_CAPS[0]?.id || 'basica';
+if (GLTF_CAPS.length) { scene.remove(procedural.group); }
 $('capModel').onchange = e => setModel(e.target.value);
 if (GLTF_CAPS[0]) setModel(GLTF_CAPS[0].id);
 status('Gorra lista. Carga tu logo (PNG con transparencia, SVG o JPG con fondo liso).');

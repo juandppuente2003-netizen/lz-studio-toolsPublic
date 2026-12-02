@@ -16,14 +16,16 @@
   <aside class="mockup-tools" aria-label="Controles de la gorra 3D">
     <div class="tool-intro"><span class="eyebrow">PRESENTAR EN 3D</span><h1>Tu logo en una gorra real.</h1><p>Carga el logo que exportas de Illustrator. La herramienta detecta su silueta, arma la placa o el vinil y lo coloca en una gorra trucker que puedes girar.</p></div>
 
-    <section class="panel"><h2><span class="number">01</span> Carga tu logo</h2>
+    <section class="panel"><h2><span class="number">01</span> Elige la gorra</h2><select id="capModel" class="cap-model" aria-label="Modelo de gorra"></select><p class="hint">Modelos 3D de tus gorras, con su textura original.</p></section>
+
+    <section class="panel"><h2><span class="number">02</span> Carga tu logo</h2>
       <label class="upload compact-upload" for="designFile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg><strong>Cargar logo</strong><span>PNG transparente, SVG, JPG o WebP</span></label><input id="designFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" hidden>
       <div class="cap-logo-row"><canvas id="logoThumb" width="96" height="96" hidden></canvas><div class="design-info"><span id="designName">Sin logo</span><button id="clearDesign" class="text-button" hidden>Quitar</button></div></div>
       <label class="cap-check"><input id="removeBg" type="checkbox" checked> Quitar fondo liso automáticamente (JPG)</label>
       <p id="detectInfo" class="hint"></p>
     </section>
 
-    <section class="panel"><h2><span class="number">02</span> Acabado</h2>
+    <section class="panel"><h2><span class="number">03</span> Acabado</h2>
       <div class="cap-finish" role="group" aria-label="Acabado del logo">
         <button type="button" data-finish="plate" class="active" aria-pressed="true"><b>Placa acrílica</b><small>DTF UV con relieve</small></button>
         <button type="button" data-finish="flock" aria-pressed="false"><b>Vinil flock</b><small>Afelpado mate</small></button>
@@ -43,16 +45,17 @@
       </div>
     </section>
 
-    <section class="panel"><h2><span class="number">03</span> Tamaño y posición</h2>
+    <section class="panel"><h2><span class="number">04</span> Tamaño y posición</h2>
       <label class="range-label" for="designWidth">Ancho del logo <output id="designWidthOut"></output></label><input id="designWidth" type="range" min="3" max="14" step="0.1">
       <label class="range-label" for="designY">Altura desde la visera <output id="designYOut"></output></label><input id="designY" type="range" min="2.5" max="11" step="0.1">
       <label class="range-label" for="designX">Horizontal <output id="designXOut"></output></label><input id="designX" type="range" min="-6" max="6" step="0.1">
       <label class="range-label" for="designRotation">Rotación <output id="designRotationOut"></output></label><input id="designRotation" type="range" min="-30" max="30" step="1">
       <button id="centerDesign" type="button" class="secondary full">Centrar logo</button>
+      <p class="hint">También directo en la gorra: arrastra el logo para moverlo; con dos dedos (o la rueda del mouse) cambias el tamaño y lo giras. Con Shift + rueda lo giras en la compu.</p>
     </section>
 
-    <section class="panel"><h2><span class="number">04</span> Colores de la gorra</h2>
-      <div class="color-row"><label for="capModel">Modelo</label><select id="capModel"><option value="basica">Trucker básica (ligera)</option></select></div><div id="capPresets" class="cap-presets" aria-label="Combinaciones rápidas"></div>
+    <section class="panel" id="capColorsPanel"><h2><span class="number">05</span> Colores de la gorra</h2>
+      <div id="capPresets" class="cap-presets" aria-label="Combinaciones rápidas"></div>
       <div id="partColors" class="cap-parts" aria-label="Color por pieza"></div>
       <p class="hint">Modelo: trucker de malla con frente estructurado y broche snapback.</p>
     </section>
@@ -60,7 +63,7 @@
 
   <section class="mockup-workspace" aria-label="Vista 3D">
     <div class="mockup-toolbar"><div><span class="eyebrow">VISTA 3D</span><strong id="capModelName">Gorra trucker</strong></div><div class="toolbar-controls"><div class="cap-views" role="group" aria-label="Vistas"><button type="button" data-view="front">Frente</button><button type="button" data-view="three" class="active">3/4</button><button type="button" data-view="side">Lado</button><button type="button" data-view="back">Atrás</button><button type="button" data-view="top">Arriba</button></div><label class="cap-check"><input id="autoRotate" type="checkbox"> Girar</label><label>Fondo<select id="capBackground"><option value="studio">Estudio gris</option><option value="white">Blanco</option><option value="dark">Oscuro</option><option value="transparent">Transparente</option></select></label></div></div>
-    <div id="capViewport" class="cap-viewport"></div>
+    <div id="capViewport" class="cap-viewport"><div id="capLoading" class="cap-loading" hidden>Cargando gorra…</div></div>
     <div class="mockup-footer"><div><span class="eyebrow">ARCHIVO DE SALIDA</span><label class="cap-export">PNG <select id="exportSize"><option value="1600">1600 px</option><option value="2048" selected>2048 px</option><option value="3000">3000 px</option></select></label></div><button id="arButton" type="button" class="secondary" hidden>Ver en realidad aumentada</button><p>Arrastra para girar · pellizca o usa la rueda para acercar.</p></div>
     <div id="capStatus" class="status" role="status" aria-live="polite">Preparando la gorra…</div>
   </section>

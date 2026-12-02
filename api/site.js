@@ -16718,138 +16718,60 @@ export function zipStore(files){
  const size=central.reduce((a,b)=>a+b.length,0),end=new DataView(new ArrayBuffer(22));end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);end.setUint32(12,size,true);end.setUint32(16,offset,true);
  return new Blob([...parts,...central,new Uint8Array(end.buffer)],{type:'application/zip'});
 }
-`,type:"text/javascript; charset=utf-8",public:!1},"/cap3d-gltf.js":{body:`// LZ Studio Tools \xB7 Gorras 3D: gorras desde modelos GLB (p. ej. generadas con Meshy).
-// El GLB trae la forma real separada en piezas (frente, malla, visera, bajo_visera, forro, boton),
-// en cent\xEDmetros, con la base de la corona en y = 0 y el frente hacia +z.
-// Los materiales se generan aqu\xED para poder cambiar el color de cada pieza.
+`,type:"text/javascript; charset=utf-8",public:!1},"/cap3d-gltf.js":{body:`// LZ Studio Tools \xB7 Gorras 3D: modelos GLB de gorras (p. ej. Meshy) mostrados tal cual,
+// con su textura original. Solo se escalan a cent\xEDmetros; el frente debe mirar hacia +z.
 import * as THREE from './box/vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/three-addons/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/three-addons/meshopt_decoder.module.js';
 
 export const GLTF_CAPS = [
-  { id: 'trucker-545', name: 'Trucker 545 (realista)', url: 'assets/caps/trucker-545.glb' }
+  { id: 'trucker-545', name: 'Trucker 545 \xB7 azul rey / blanco', url: 'assets/caps/trucker-545.glb?v=2', widthCm: 18 },
+  { id: 'trucker-negra', name: 'Trucker \xB7 negra', url: 'assets/caps/trucker-negra.glb?v=1', widthCm: 18 }
 ];
 
-// Malla con agujeros hexagonales calculados en el espacio del objeto (sirve con cualquier UV).
-function meshHoles(material) {
-  material.alphaToCoverage = true;
-  material.onBeforeCompile = shader => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\\nvarying vec3 vObjPos; varying vec3 vObjNrm;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\\nvObjPos = position; vObjNrm = normal;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', \`#include <common>
-varying vec3 vObjPos; varying vec3 vObjNrm;
-float hexHole(vec2 p){
-  const float s = 0.30; vec2 q = p / s; vec2 r = vec2(1.0, 1.7320508);
-  vec2 a = mod(q, r) - r * 0.5, b = mod(q - r * 0.5, r) - r * 0.5;
-  vec2 g = dot(a, a) < dot(b, b) ? a : b; return length(g) * s;
-}\`)
-      .replace('#include <alphatest_fragment>', \`
-  vec3 an = abs(normalize(vObjNrm));
-  vec2 hp = an.x > an.y && an.x > an.z ? vObjPos.zy : (an.y > an.z ? vObjPos.xz : vObjPos.xy);
-  float d = hexHole(hp), w = max(fwidth(d), 1e-4);
-  diffuseColor.a *= smoothstep(0.085 - w, 0.085 + w, d);
-  if (diffuseColor.a < 0.02) discard;
-  #include <alphatest_fragment>\`);
-  };
-  material.customProgramCacheKey = () => 'lz-mesh-holes';
-  return material;
-}
-// Corona completa: el frente y la malla se separan por \xE1ngulo en cada p\xEDxel, as\xED la costura queda recta.
-function crownMaterial() {
-  const m = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.9, sheen: 0.4, sheenRoughness: 0.6, sheenColor: new THREE.Color('#999'), side: THREE.DoubleSide });
-  m.alphaToCoverage = true;
-  m.userData.front = { value: new THREE.Color('#2a3fae') }; m.userData.mesh = { value: new THREE.Color('#f2f2f0') };
-  m.onBeforeCompile = shader => {
-    shader.uniforms.frontColor = m.userData.front; shader.uniforms.meshColor = m.userData.mesh;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\\nvarying vec3 vObjPos; varying vec3 vObjNrm;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\\nvObjPos = position; vObjNrm = normal;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', \`#include <common>
-uniform vec3 frontColor; uniform vec3 meshColor; varying vec3 vObjPos; varying vec3 vObjNrm;
-float hexHole(vec2 p){ const float s = 0.30; vec2 q = p / s; vec2 r = vec2(1.0, 1.7320508);
-  vec2 a = mod(q, r) - r * 0.5, b = mod(q - r * 0.5, r) - r * 0.5; vec2 g = dot(a, a) < dot(b, b) ? a : b; return length(g) * s; }\`)
-      .replace('#include <color_fragment>', \`#include <color_fragment>
-  float ang = degrees(abs(atan(vObjPos.x, vObjPos.z + 1.11)));
-  float aw = max(fwidth(ang), 1e-3), isMesh = smoothstep(48.0 - aw, 48.0 + aw, ang);
-  float seam = 1.0 - smoothstep(0.0, 1.6, abs(ang - 48.0));
-  diffuseColor.rgb = mix(frontColor, meshColor, isMesh) * (1.0 - 0.28 * seam);\`)
-      .replace('#include <alphatest_fragment>', \`
-  if (isMesh > 0.5 && vObjPos.y > -0.5) {
-    vec3 an = abs(normalize(vObjNrm));
-    vec2 hp = an.x > an.y && an.x > an.z ? vObjPos.zy : (an.y > an.z ? vObjPos.xz : vObjPos.xy);
-    float d = hexHole(hp), w = max(fwidth(d), 1e-4);
-    diffuseColor.a *= smoothstep(0.085 - w, 0.085 + w, d);
-    if (diffuseColor.a < 0.02) discard;
-  }
-  #include <alphatest_fragment>\`);
-  };
-  m.customProgramCacheKey = () => 'lz-crown';
-  return m;
-}
-// Filas de pespunte paralelas al borde de la visera (atributo _EDGE = distancia al borde en cm).
-function visorStitches(material, thread) {
-  material.userData.thread = { value: new THREE.Color(thread) };
-  material.onBeforeCompile = shader => {
-    shader.uniforms.threadColor = material.userData.thread;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\\nattribute float _edge; varying float vEdge; varying vec3 vObjPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\\nvEdge = _edge; vObjPos = position;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\\nuniform vec3 threadColor; varying float vEdge; varying vec3 vObjPos;')
-      .replace('#include <color_fragment>', \`#include <color_fragment>
-  float row = (vEdge - 0.42) / 0.58;
-  if (row > -0.5 && row < 7.5) {
-    float f = abs(fract(row + 0.5) - 0.5) * 0.58, w = max(fwidth(vEdge), 1e-4);
-    float line = 1.0 - smoothstep(0.03 - w, 0.03 + w, f);
-    float s = atan(vObjPos.x, vObjPos.z) * 12.0; float dash = smoothstep(0.18, 0.28, abs(fract(s / 0.38) - 0.5));
-    diffuseColor.rgb = mix(diffuseColor.rgb, threadColor, line * dash);
-  }\`);
-  };
-  material.customProgramCacheKey = () => 'lz-visor-stitches';
-  return material;
-}
-
-/** Superficie del frente como mapa de alturas, para colocar dise\xF1os por longitud de arco. */
-function frontSurface(mesh) {
-  const x0 = -12, x1 = 12, y0 = -1, y1 = 17, R = 0.08, W = Math.round((x1 - x0) / R), H = Math.round((y1 - y0) / R);
-  const Z = new Float32Array(W * H).fill(-Infinity), pos = mesh.geometry.attributes.position, idx = mesh.geometry.index.array;
-  const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  for (let t = 0; t < idx.length; t += 3) {
-    for (let k = 0; k < 3; k++) v[k].fromBufferAttribute(pos, idx[t + k]);
-    const gx = v.map(p => (p.x - x0) / R), gy = v.map(p => (p.y - y0) / R);
-    const ax = Math.max(0, Math.floor(Math.min(...gx))), bx = Math.min(W - 1, Math.ceil(Math.max(...gx))), ay = Math.max(0, Math.floor(Math.min(...gy))), by = Math.min(H - 1, Math.ceil(Math.max(...gy)));
-    const d = (gy[1] - gy[2]) * (gx[0] - gx[2]) + (gx[2] - gx[1]) * (gy[0] - gy[2]); if (Math.abs(d) < 1e-9) continue;
-    for (let y = ay; y <= by; y++) for (let x = ax; x <= bx; x++) {
-      const l0 = ((gy[1] - gy[2]) * (x - gx[2]) + (gx[2] - gx[1]) * (y - gy[2])) / d, l1 = ((gy[2] - gy[0]) * (x - gx[2]) + (gx[0] - gx[2]) * (y - gy[2])) / d, l2 = 1 - l0 - l1;
-      if (l0 < -0.02 || l1 < -0.02 || l2 < -0.02) continue;
-      const z = l0 * v[0].z + l1 * v[1].z + l2 * v[2].z; if (z > Z[y * W + x]) Z[y * W + x] = z;
-    }
-  }
-  // Rellena huecos con el vecino v\xE1lido m\xE1s cercano en la fila.
-  for (let y = 0; y < H; y++) { let last = -Infinity; for (let x = 0; x < W; x++) { const i = y * W + x; if (Z[i] > -Infinity) last = Z[i]; else if (last > -Infinity) Z[i] = last; } last = -Infinity; for (let x = W - 1; x >= 0; x--) { const i = y * W + x; if (Z[i] > -Infinity && isFinite(Z[i])) last = Z[i]; else if (last > -Infinity) Z[i] = last; } }
+/**
+ * Superficie del frente como mapa de alturas (z m\xE1xima por celda), tomada de las caras que miran
+ * al frente. Ofrece point(X,Y) por longitud de arco y arcAt(x,y) para el arrastre.
+ */
+function frontSurface(group, renderer) {
+  const x0 = -12, x1 = 12, y0 = -4, y1 = 20, R = 0.08, W = Math.round((x1 - x0) / R), H = Math.round((y1 - y0) / R);
+  // "Foto" de profundidad del frente con c\xE1mara ortogr\xE1fica: z y normal de la superficie m\xE1s cercana.
+  const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
+  const cam = new THREE.OrthographicCamera(x0, x1, y1, y0, 0.1, 200); cam.position.set(0, 0, 100); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
+  const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: 'varying vec3 vP; varying vec3 vN; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vP = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: 'varying vec3 vP; varying vec3 vN; void main(){ vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; if (n.z < 0.0) n = -n; gl_FragColor = vec4(vP.z, n.y, n.z, 1.0); }' });
+  const scene = new THREE.Scene(); const holder = group.parent; scene.add(group); scene.overrideMaterial = mat; scene.background = null;
+  const prevTarget = renderer.getRenderTarget(), prevColor = renderer.getClearColor(new THREE.Color()), prevAlpha = renderer.getClearAlpha();
+  renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(scene, cam);
+  const px = new Float32Array(W * H * 4); renderer.readRenderTargetPixels(rt, 0, 0, W, H, px);
+  renderer.setRenderTarget(prevTarget); renderer.setClearColor(prevColor, prevAlpha); rt.dispose(); mat.dispose(); scene.remove(group); if (holder) holder.add(group);
+  const Z = new Float32Array(W * H).fill(-Infinity), NY = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) if (px[i * 4 + 3] > 0.5) { Z[i] = px[i * 4]; NY[i] = px[i * 4 + 1]; }
+  const cx = Math.round(-x0 / R);
+  let top = H - 1; while (top > 0 && !isFinite(Z[top * W + cx])) top--;
+  let low = 0; while (low < top && !isFinite(Z[low * W + cx])) low++;
+  // La visera se ve desde el frente como superficie hacia arriba: la base del frente est\xE1 justo encima.
+  let base = low; const mid = (low + top) >> 1;
+  for (let y = low; y <= mid; y++) { let up = 0, n = 0; for (let x = cx - 25; x <= cx + 25; x++) { const i = y * W + x; if (isFinite(Z[i])) { n++; if (NY[i] > 0.55) up++; } } if (n && up / n > 0.5) base = y + 1; }
+  base = Math.min(base + Math.round(0.3 / R), mid);
+  for (let y = 0; y < base; y++) for (let x = 0; x < W; x++) Z[y * W + x] = -Infinity;
+  for (let y = 0; y < H; y++) { let l = NaN; for (let x = 0; x < W; x++) { const i = y * W + x; if (isFinite(Z[i])) l = Z[i]; else if (!isNaN(l)) Z[i] = l; } l = NaN; for (let x = W - 1; x >= 0; x--) { const i = y * W + x; if (isFinite(Z[i])) l = Z[i]; else if (!isNaN(l)) Z[i] = l; } }
   for (let x = 0; x < W; x++) { for (let y = 1; y < H; y++) { const i = y * W + x; if (!isFinite(Z[i]) && isFinite(Z[i - W])) Z[i] = Z[i - W]; } for (let y = H - 2; y >= 0; y--) { const i = y * W + x; if (!isFinite(Z[i]) && isFinite(Z[i + W])) Z[i] = Z[i + W]; } }
   for (let i = 0; i < Z.length; i++) if (!isFinite(Z[i])) Z[i] = 0;
-  // Suavizado ligero para que la placa no copie arrugas diminutas.
-  const S = Z.slice(); for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { let s = 0, n = 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const yy = Math.min(H - 1, Math.max(0, y + dy)), xx = Math.min(W - 1, Math.max(0, x + dx)), z = Z[yy * W + xx]; if (isFinite(z)) { s += z; n++; } } if (n) S[y * W + x] = s / n; }
-  const z = (x, y) => { const gx = Math.min(W - 1.001, Math.max(0, (x - x0) / R)), gy = Math.min(H - 1.001, Math.max(0, (y - y0) / R)), ix = Math.floor(gx), iy = Math.floor(gy), fx = gx - ix, fy = gy - iy, a = S[iy * W + ix], b = S[iy * W + ix + 1], c = S[(iy + 1) * W + ix], e = S[(iy + 1) * W + ix + 1]; return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + e * fx) * fy; };
-  // Longitud de arco vertical (columna central) y horizontal (por fila).
+  const S = Z.slice(); for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) { let s = 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) s += Z[(y + dy) * W + x + dx]; S[y * W + x] = s / 25; }
+  const z = (x, y) => { const gx = Math.min(W - 1.001, Math.max(0, (x - x0) / R)), gy = Math.min(H - 1.001, Math.max(0, (y - y0) / R)), ix = Math.floor(gx), iy = Math.floor(gy), fx = gx - ix, fy = gy - iy, p = S[iy * W + ix], q = S[iy * W + ix + 1], r = S[(iy + 1) * W + ix], s = S[(iy + 1) * W + ix + 1]; return (p * (1 - fx) + q * fx) * (1 - fy) + (r * (1 - fx) + s * fx) * fy; };
   const col = new Float32Array(H); for (let y = 1; y < H; y++) col[y] = col[y - 1] + Math.hypot(R, z(0, y0 + y * R) - z(0, y0 + (y - 1) * R));
-  const rows = []; const cx = Math.round(-x0 / R);
-  for (let y = 0; y < H; y++) { const r = new Float32Array(W); for (let x = cx + 1; x < W; x++) r[x] = r[x - 1] + Math.hypot(R, z(x0 + x * R, y0 + y * R) - z(x0 + (x - 1) * R, y0 + y * R)); for (let x = cx - 1; x >= 0; x--) r[x] = r[x + 1] - Math.hypot(R, z(x0 + x * R, y0 + y * R) - z(x0 + (x + 1) * R, y0 + y * R)); rows.push(r); }
+  const rows = []; for (let y = 0; y < H; y++) { const r = new Float32Array(W); for (let x = cx + 1; x < W; x++) r[x] = r[x - 1] + Math.hypot(R, z(x0 + x * R, y0 + y * R) - z(x0 + (x - 1) * R, y0 + y * R)); for (let x = cx - 1; x >= 0; x--) r[x] = r[x + 1] - Math.hypot(R, z(x0 + x * R, y0 + y * R) - z(x0 + (x + 1) * R, y0 + y * R)); rows.push(r); }
   const inv = (arr, val) => { let lo = 0, hi = arr.length - 1; if (val <= arr[lo]) return 0; if (val >= arr[hi]) return hi; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (arr[m] <= val) lo = m; else hi = m; } return lo + (val - arr[lo]) / Math.max(1e-9, arr[hi] - arr[lo]); };
-  // La base del frente es donde el panel ya est\xE1 casi vertical (debajo empieza la uni\xF3n con la visera).
-  let zTop = -Infinity; for (let y = 0; y < H; y++) zTop = Math.max(zTop, z(0, y0 + y * R));
-  let by = 0; while (by < H - 1 && z(0, y0 + by * R) < zTop - 0.8) by++;
-  const baseArc = col[by];
+  const lerpArr = (arr, f) => { const i = Math.max(0, Math.min(arr.length - 1.001, f)), k = Math.floor(i); return arr[k] + (arr[k + 1] - arr[k]) * (i - k); };
+  const baseArc = col[base];
   return {
+    maxY: col[top] - baseArc,
     point(X, Y, out = new THREE.Vector3(), nOut = new THREE.Vector3()) {
       const gy = inv(col, Y + baseArc), y = y0 + gy * R, r = rows[Math.min(H - 1, Math.round(gy))], x = x0 + inv(r, X) * R;
-      const zz = z(x, y), e = 0.15; nOut.set(-(z(x + e, y) - z(x - e, y)) / (2 * e), -(z(x, y + e) - z(x, y - e)) / (2 * e), 1).normalize();
-      return out.set(x, y, zz);
-    }
+      const e = 0.15; nOut.set(-(z(x + e, y) - z(x - e, y)) / (2 * e), -(z(x, y + e) - z(x, y - e)) / (2 * e), 1).normalize();
+      return out.set(x, y, z(x, y));
+    },
+    arcAt(x, y) { const gy = (y - y0) / R, gx = (x - x0) / R; return { X: lerpArr(rows[Math.max(0, Math.min(H - 1, Math.round(gy)))], gx), Y: lerpArr(col, gy) - baseArc }; }
   };
 }
 
@@ -16870,36 +16792,16 @@ export function wrapOnSurface(geometry, surface, { x = 0, y = 6, rotation = 0, g
 }
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-/** Carga un modelo GLB por piezas. Devuelve la misma interfaz que createCap(). */
-export async function loadGltfCap(url) {
-  const gltf = await loader.loadAsync(url);
-  const group = new THREE.Group(); group.name = 'gorra';
-  const fabric = (side = THREE.DoubleSide) => new THREE.MeshPhysicalMaterial({ color: '#888', roughness: 0.9, sheen: 0.5, sheenRoughness: 0.6, sheenColor: new THREE.Color('#999'), side });
-  const mats = {
-    crown: crownMaterial(), visera: visorStitches(fabric(), '#ffffff'), bajo_visera: fabric(), boton: fabric(),
-    malla: meshHoles(new THREE.MeshStandardMaterial({ color: '#eee', roughness: 0.95, side: THREE.DoubleSide })),
-    forro: new THREE.MeshStandardMaterial({ color: '#ddd', roughness: 0.95, side: THREE.DoubleSide })
-  };
-  let front = null;
-  gltf.scene.updateMatrixWorld(true);
-  gltf.scene.traverse(o => {
-    if (!o.isMesh) return;
-    const name = o.material?.name || ''; const m = name === 'frente' || name === 'malla' ? mats.crown : mats[name] || mats.forro;
-    const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld); // desempaca la cuantizaci\xF3n de meshopt
-    for (const k of Object.keys(geo.attributes)) { const a = geo.attributes[k]; if (a.normalized || !(a.array instanceof Float32Array)) { const f = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) f[i * a.itemSize + c] = a.getComponent(i, c); geo.setAttribute(k, new THREE.BufferAttribute(f, a.itemSize)); } }
-    if (!geo.attributes._edge && geo.attributes._EDGE) geo.setAttribute('_edge', geo.attributes._EDGE);
-    const mesh = new THREE.Mesh(geo, m); mesh.name = name; mesh.castShadow = true; mesh.receiveShadow = true;
-    group.add(mesh); if (name === 'frente') front = mesh;
-  });
-  if (!front) throw new Error('El modelo no trae la pieza "frente".');
-  const surface = frontSurface(front);
-  function setColors(c) {
-    mats.crown.userData.front.value.set(c.front); mats.crown.userData.mesh.value.set(c.mesh); mats.crown.sheenColor.set(c.front).lerp(new THREE.Color('#ffffff'), 0.4); mats.boton.color.set(c.button); mats.visera.color.set(c.visor); mats.bajo_visera.color.set(c.under);
-    mats.forro.color.set(c.mesh).lerp(new THREE.Color('#d6d6d2'), 0.7);
-    mats.visera.userData.thread.value.set(c.thread);
-    for (const [m, col] of [[mats.visera, c.visor], [mats.bajo_visera, c.under], [mats.boton, c.button]]) m.sheenColor.set(col).lerp(new THREE.Color('#ffffff'), 0.35);
-  }
-  return { group, setColors, surface, materials: mats };
+/** Carga un modelo tal cual (textura original). Devuelve {group, surface, meshes}. */
+export async function loadGltfCap(info, onProgress, renderer) {
+  const gltf = await loader.loadAsync(info.url, ev => { if (ev.total) onProgress?.(ev.loaded / ev.total); });
+  const inner = gltf.scene, box = new THREE.Box3().setFromObject(inner), size = box.getSize(new THREE.Vector3()), k = (info.widthCm || 18) / size.x;
+  const c = box.getCenter(new THREE.Vector3());
+  inner.scale.setScalar(k); inner.position.set(-c.x * k, -box.min.y * k - 2, -c.z * k + 2);
+  const group = new THREE.Group(); group.name = 'gorra'; group.add(inner); group.updateMatrixWorld(true);
+  const meshes = [];
+  inner.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; meshes.push(o); for (const m of [].concat(o.material)) if (m.map) m.map.anisotropy = 8; } });
+  return { group, surface: frontSurface(group, renderer), meshes, setColors() {} };
 }
 `,type:"text/javascript; charset=utf-8",public:!1},"/cap3d-logo.js":{body:`// LZ Studio Tools \xB7 Gorras 3D: detecci\xF3n del logo, contorno de la placa y geometr\xEDas del acabado.
 import * as THREE from './box/vendor/three.module.min.js';
@@ -17585,19 +17487,26 @@ let cap = procedural; scene.add(cap.group);
 const colors = { ...CAP_PRESETS[0] };
 cap.setColors(colors);
 const capCache = new Map([['basica', procedural]]);
+let loadingModel = 0;
 async function setModel(id) {
-  let next = capCache.get(id);
+  let next = capCache.get(id); const ticket = ++loadingModel;
   if (!next) {
     const info = GLTF_CAPS.find(c => c.id === id); if (!info) return;
-    status('Cargando modelo de gorra\u2026');
-    try { next = await loadGltfCap(info.url); capCache.set(id, next); }
-    catch (e) { console.error(e); status('No se pudo cargar el modelo. Se usa la gorra b\xE1sica.', true); $('capModel').value = 'basica'; return; }
+    $('capLoading').hidden = false; $('capLoading').textContent = 'Cargando gorra\u2026 0 %';
+    try { next = await loadGltfCap(info, f => { $('capLoading').textContent = \`Cargando gorra\u2026 \${Math.round(f * 100)} %\`; }, renderer); next.textured = true; capCache.set(id, next); }
+    catch (e) { console.error(e); $('capLoading').hidden = true; status('No se pudo cargar el modelo. Revisa tu conexi\xF3n e intenta de nuevo.', true); return; }
   }
-  if (design) { cap.group.remove(design); }
+  if (ticket !== loadingModel) return;
+  $('capLoading').hidden = true;
+  if (design) cap.group.remove(design);
   scene.remove(cap.group); cap = next; scene.add(cap.group); cap.setColors(colors);
   const box = new THREE.Box3().setFromObject(cap.group); ground.position.y = box.min.y - 0.02;
-  $('capModelName').textContent = $('capModel').selectedOptions[0].textContent;
-  buildDesign(); status('Modelo listo.');
+  controls.target.set(0, (box.min.y + box.max.y) / 2 - 0.5, (box.min.z + box.max.z) / 2 + 1);
+  $('capColorsPanel').hidden = !!cap.textured;
+  $('designY').max = String(Math.max(8, Math.floor((cap.surface?.maxY || 11) - 1)));
+  $('capModelName').textContent = $('capModel').selectedOptions[0]?.textContent || 'Gorra';
+  if (design) cap.group.add(design);
+  buildDesign(); status(logo ? 'Modelo listo. Arrastra el logo para moverlo.' : 'Modelo listo. Carga tu logo.');
 }
 
 // ------------------------------- Estado del dise\xF1o -------------------------------
@@ -17605,37 +17514,50 @@ const state = { finish: 'plate', width: 9, x: 0, y: 6.2, rotation: 0, thickness:
 let logo = null, design = null;
 const noise = sharedTextures.noiseBump(256, 90); noise.repeat.set(6, 6);
 
+let flat = null; // geometr\xEDa plana y materiales del dise\xF1o actual (se reutilizan al mover)
+function disposeFlat() { if (!flat) return; flat.geo.dispose(); for (const m of [].concat(flat.material)) { m.map?.dispose(); m.dispose(); } flat = null; }
 function disposeDesign() {
-  if (!design) return; cap.group.remove(design);
-  design.geometry.dispose(); for (const m of [].concat(design.material)) { m.map?.dispose(); m.dispose(); }
-  design = null;
+  if (!design) return; cap.group.remove(design); design.geometry.dispose(); design = null;
 }
 const wrapDesign = (g, o) => cap.surface ? wrapOnSurface(g, cap.surface, o) : wrapOnCrown(g, o);
 function placement() { return { x: state.x, y: state.y, rotation: -state.rotation * Math.PI / 180, curvature: state.curvature }; }
-function buildDesign() {
-  disposeDesign(); if (!logo) return;
+function flatKey() { return JSON.stringify([logo?.id, state.finish, state.width, state.thickness, state.border, state.borderColor, state.vinylOriginal, state.vinylColor, state.flockOriginal, state.flockColor]); }
+function buildFlat() {
+  disposeFlat();
   if (state.finish === 'plate') {
     const t = state.thickness / 10, outline = patchOutline(logo, state.width, state.border / 10);
-    if (!outline.loops.length) { status('No se pudo trazar el contorno de la placa. Prueba con un borde mayor.', true); return; }
-    const geo = wrapDesign(patchGeometry(outline, t), { ...placement(), gap: 0.06 });
+    if (!outline.loops.length) { status('No se pudo trazar el contorno de la placa. Prueba con un borde mayor.', true); return false; }
     const face = new THREE.MeshPhysicalMaterial({ map: patchTexture(logo, outline, state.borderColor), roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.2, metalness: 0 });
     const edge = new THREE.MeshPhysicalMaterial({ color: state.borderColor === 'none' ? '#f5f7f6' : state.borderColor, roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.1 });
-    design = new THREE.Mesh(geo, [face, edge]);
+    flat = { geo: patchGeometry(outline, t), material: [face, edge], gap: 0.06, width: state.width };
     const pts = outline.loops.flat(), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     $('detectInfo').textContent = \`Placa: \${outline.loops.length === 1 ? '1 pieza' : outline.loops.length + ' piezas'} \xB7 \${(Math.max(...xs) - Math.min(...xs)).toFixed(1)} \xD7 \${(Math.max(...ys) - Math.min(...ys)).toFixed(1)} cm con borde\`;
   } else {
     const flock = state.finish === 'flock', th = flock ? 0.05 : 0.025;
     const solid = flock ? (state.flockOriginal ? null : state.flockColor) : (state.vinylOriginal ? null : state.vinylColor);
-    const geo = wrapDesign(vinylGeometry(state.width, logo.aspect, th), { ...placement(), gap: 0.03 });
     const map = vinylTexture(logo, solid);
     const mat = flock
       ? new THREE.MeshPhysicalMaterial({ map, alphaTest: 0.45, roughness: 1, metalness: 0, sheen: 1, sheenRoughness: 0.42, sheenColor: new THREE.Color('#ffffff'), bumpMap: noise, bumpScale: 2.2, polygonOffset: true, polygonOffsetFactor: -2 })
       : new THREE.MeshPhysicalMaterial({ map, alphaTest: 0.45, roughness: 0.22, metalness: 1, clearcoat: 0.4, clearcoatRoughness: 0.15, bumpMap: noise, bumpScale: 0.25, polygonOffset: true, polygonOffsetFactor: -2 });
     if (!flock && !solid) mat.metalness = 0.75;
-    design = new THREE.Mesh(geo, mat);
+    flat = { geo: vinylGeometry(state.width, logo.aspect, th), material: mat, gap: 0.03, width: state.width };
     $('detectInfo').textContent = \`\${state.width.toFixed(1)} \xD7 \${(state.width / logo.aspect).toFixed(1)} cm \xB7 \${flock ? 'vinil flock' : 'vinil met\xE1lico'}\`;
   }
-  design.name = 'dise\xF1o'; design.castShadow = true; design.receiveShadow = false; cap.group.add(design);
+  flat.key = flatKey(); return true;
+}
+/** Coloca la geometr\xEDa plana sobre la gorra. scale permite el gesto de pellizcar sin recalcular la placa. */
+function placeDesign(scale = 1) {
+  if (!flat) return;
+  const geo = flat.geo.clone();
+  if (scale !== 1) { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setXY(i, p.getX(i) * scale, p.getY(i) * scale); }
+  wrapDesign(geo, { ...placement(), gap: flat.gap });
+  if (!design) { design = new THREE.Mesh(geo, flat.material); design.name = 'dise\xF1o'; design.castShadow = true; design.receiveShadow = false; cap.group.add(design); }
+  else { design.geometry.dispose(); design.geometry = geo; design.material = flat.material; if (design.parent !== cap.group) cap.group.add(design); }
+}
+function buildDesign() {
+  if (!logo) { disposeDesign(); disposeFlat(); return; }
+  if (!flat || flat.key !== flatKey()) { if (!buildFlat()) { disposeDesign(); return; } }
+  placeDesign();
 }
 let rebuildTimer = 0;
 const rebuild = (delay = 60) => { clearTimeout(rebuildTimer); rebuildTimer = setTimeout(() => { try { buildDesign(); } catch (e) { console.error(e); status(e.message || 'No se pudo aplicar el dise\xF1o.', true); } }, delay); };
@@ -17646,7 +17568,7 @@ async function useFile(file) {
   if (file.size > 60 * 1024 * 1024) { status('El archivo supera 60 MB. Exporta el logo en PNG m\xE1s ligero.', true); return; }
   status('Detectando el logo\u2026');
   try {
-    logo = await loadLogo(file, { removeBackground: $('removeBg').checked ? 'auto' : false });
+    logo = await loadLogo(file, { removeBackground: $('removeBg').checked ? 'auto' : false }); logo.id = Date.now();
     $('designName').textContent = file.name; $('clearDesign').hidden = false;
     const thumb = $('logoThumb'); thumb.hidden = false; const tg = thumb.getContext('2d'); const k = Math.min(thumb.width / logo.canvas.width, thumb.height / logo.canvas.height);
     tg.clearRect(0, 0, thumb.width, thumb.height); tg.drawImage(logo.canvas, (thumb.width - logo.canvas.width * k) / 2, (thumb.height - logo.canvas.height * k) / 2, logo.canvas.width * k, logo.canvas.height * k);
@@ -17656,7 +17578,7 @@ async function useFile(file) {
 }
 $('designFile').onchange = e => { useFile(e.target.files[0]); e.target.value = ''; };
 $('removeBg').onchange = () => status('Vuelve a cargar el logo para aplicar este cambio.');
-$('clearDesign').onclick = () => { logo = null; disposeDesign(); $('designName').textContent = 'Sin logo'; $('clearDesign').hidden = true; $('logoThumb').hidden = true; $('detectInfo').textContent = ''; status('Logo quitado.'); };
+$('clearDesign').onclick = () => { logo = null; disposeDesign(); disposeFlat(); $('designName').textContent = 'Sin logo'; $('clearDesign').hidden = true; $('logoThumb').hidden = true; $('detectInfo').textContent = ''; status('Logo quitado.'); };
 for (const ev of ['dragover', 'drop']) wrap.addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop') useFile(e.dataTransfer.files[0]); });
 
 function setFinish(f) {
@@ -17693,12 +17615,66 @@ syncParts();
 const backgrounds = { studio: ['#e6e8ea', '#c9cdd1'], white: ['#ffffff', '#f1f2f3'], dark: ['#26292d', '#0d0f11'], transparent: null };
 function setBackground(v) { const b = backgrounds[v]; wrap.dataset.bg = v; wrap.style.background = b ? \`radial-gradient(120% 90% at 50% 30%, \${b[0]}, \${b[1]})\` : ''; ground.material.opacity = v === 'dark' ? 0.45 : 0.22; }
 $('capBackground').onchange = e => setBackground(e.target.value); setBackground('studio');
-const views = { front: [0, 7, 52], three: [34, 15, 40], side: [52, 8, 2], back: [0, 12, -50], top: [0, 52, 14] };
+const views = { front: [0, 2, 52], three: [34, 10, 40], side: [52, 3, -1], back: [0, 7, -52], top: [0, 50, 10] };
 let tween = null;
-function goView(v) { const to = new THREE.Vector3(...views[v]); tween = { from: camera.position.clone(), to, t: 0 }; for (const b of document.querySelectorAll('[data-view]')) b.classList.toggle('active', b.dataset.view === v); }
+function goView(v) { const to = new THREE.Vector3(...views[v]).add(controls.target); tween = { from: camera.position.clone(), to, t: 0 }; for (const b of document.querySelectorAll('[data-view]')) b.classList.toggle('active', b.dataset.view === v); }
 for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => goView(b.dataset.view);
 $('autoRotate').onchange = e => { controls.autoRotate = e.target.checked; controls.autoRotateSpeed = 2.2; };
-camera.position.set(...views.three);
+camera.position.set(...views.three).add(controls.target);
+
+// ------------------------------- Mover, escalar y girar el logo sobre la gorra -------------------------------
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), pointers = new Map();
+let gesture = null, placeQueued = false;
+function hit(ev, objects) {
+  const r = renderer.domElement.getBoundingClientRect(); ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera); return ray.intersectObjects(objects, true)[0] || null;
+}
+const capObjects = () => cap.meshes || cap.group.children.filter(o => o !== design);
+function syncSliders() { for (const [id, k, fmt] of ranges) { $(id).value = state[k]; $(id + 'Out').textContent = fmt(state[k]); } }
+function queuePlace(scale = 1) { if (placeQueued) { placeQueued = scale; return; } placeQueued = scale; requestAnimationFrame(() => { const sc = placeQueued; placeQueued = false; placeDesign(sc === true ? 1 : sc); }); }
+function moveTo(ev) {
+  const h = hit(ev, capObjects()); if (!h || !cap.surface?.arcAt) return;
+  const p = cap.group.worldToLocal(h.point.clone()), a = cap.surface.arcAt(p.x, p.y);
+  state.x = Math.max(-8, Math.min(8, a.X - gesture.offX)); state.y = Math.max(1.5, Math.min(Number($('designY').max), a.Y - gesture.offY));
+  queuePlace();
+}
+wrap.addEventListener('pointerdown', ev => {
+  if (!design) return;
+  pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+  if (gesture) { // segundo dedo: pellizcar para escalar y girar
+    if (pointers.size === 2) { const [a, b] = [...pointers.values()]; gesture.pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x), width: state.width, rot: state.rotation }; }
+    ev.stopPropagation(); return;
+  }
+  const h = hit(ev, [design]); if (!h) { pointers.delete(ev.pointerId); return; }
+  ev.stopPropagation(); ev.preventDefault(); controls.enabled = false; wrap.setPointerCapture?.(ev.pointerId);
+  const p = cap.group.worldToLocal(h.point.clone()), a = cap.surface?.arcAt ? cap.surface.arcAt(p.x, p.y) : { X: state.x, Y: state.y };
+  gesture = { offX: a.X - state.x, offY: a.Y - state.y }; wrap.classList.add('dragging');
+}, true);
+wrap.addEventListener('pointermove', ev => {
+  if (!gesture || !pointers.has(ev.pointerId)) return;
+  pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); ev.stopPropagation();
+  if (gesture.pinch && pointers.size >= 2) {
+    const [a, b] = [...pointers.values()], d = Math.hypot(a.x - b.x, a.y - b.y), ang = Math.atan2(b.y - a.y, b.x - a.x);
+    state.width = Math.max(3, Math.min(14, gesture.pinch.width * d / gesture.pinch.dist));
+    state.rotation = Math.max(-45, Math.min(45, gesture.pinch.rot + (ang - gesture.pinch.ang) * 180 / Math.PI));
+    queuePlace(state.width / flat.width);
+  } else if (!gesture.pinch) moveTo(ev);
+}, true);
+function endGesture(ev) {
+  if (!pointers.has(ev.pointerId)) return; pointers.delete(ev.pointerId);
+  if (!gesture) return; ev.stopPropagation();
+  if (pointers.size) return;
+  const scaled = flat && Math.abs(state.width - flat.width) > 1e-3; gesture = null; controls.enabled = true; wrap.classList.remove('dragging');
+  syncSliders(); if (scaled) rebuild(0);
+}
+wrap.addEventListener('pointerup', endGesture, true); wrap.addEventListener('pointercancel', endGesture, true);
+wrap.addEventListener('wheel', ev => {
+  if (!design || !hit(ev, [design])) return;
+  ev.preventDefault(); ev.stopPropagation();
+  if (ev.shiftKey || ev.altKey) state.rotation = Math.max(-45, Math.min(45, state.rotation + Math.sign(ev.deltaY) * 2));
+  else state.width = Math.max(3, Math.min(14, state.width * (ev.deltaY > 0 ? 0.96 : 1.04)));
+  syncSliders(); rebuild(120); queuePlace(state.width / flat.width);
+}, { capture: true, passive: false });
 
 // ------------------------------- Render -------------------------------
 function resize() { const r = wrap.getBoundingClientRect(); const w = Math.max(10, r.width), h = Math.max(10, r.height); renderer.setSize(w, h, false); renderer.domElement.style.width = w + 'px'; renderer.domElement.style.height = h + 'px'; camera.aspect = w / h; camera.fov = Math.min(55, 28 * Math.pow(Math.max(1, 1.15 / camera.aspect), 0.9)); camera.updateProjectionMatrix(); }
@@ -17737,8 +17713,11 @@ if (arLink.relList?.supports?.('ar')) {
   };
 }
 if (new URLSearchParams(location.search).has('debug')) window.__cap3d = { scene, cap, camera, get design() { return design; } };
-for (const c of GLTF_CAPS) { const o = document.createElement('option'); o.value = c.id; o.textContent = c.name; $('capModel').prepend(o); }
+$('capModel').innerHTML = '';
+for (const c of GLTF_CAPS) { const o = document.createElement('option'); o.value = c.id; o.textContent = c.name; $('capModel').append(o); }
+if (!GLTF_CAPS.length) { const o = document.createElement('option'); o.value = 'basica'; o.textContent = 'Trucker b\xE1sica'; $('capModel').append(o); }
 $('capModel').value = GLTF_CAPS[0]?.id || 'basica';
+if (GLTF_CAPS.length) { scene.remove(procedural.group); }
 $('capModel').onchange = e => setModel(e.target.value);
 if (GLTF_CAPS[0]) setModel(GLTF_CAPS[0].id);
 status('Gorra lista. Carga tu logo (PNG con transparencia, SVG o JPG con fondo liso).');
@@ -18894,14 +18873,16 @@ function releaseUnused(previous){const live=[...items,...history.flatMap(s=>s.it
   <aside class="mockup-tools" aria-label="Controles de la gorra 3D">
     <div class="tool-intro"><span class="eyebrow">PRESENTAR EN 3D</span><h1>Tu logo en una gorra real.</h1><p>Carga el logo que exportas de Illustrator. La herramienta detecta su silueta, arma la placa o el vinil y lo coloca en una gorra trucker que puedes girar.</p></div>
 
-    <section class="panel"><h2><span class="number">01</span> Carga tu logo</h2>
+    <section class="panel"><h2><span class="number">01</span> Elige la gorra</h2><select id="capModel" class="cap-model" aria-label="Modelo de gorra"></select><p class="hint">Modelos 3D de tus gorras, con su textura original.</p></section>
+
+    <section class="panel"><h2><span class="number">02</span> Carga tu logo</h2>
       <label class="upload compact-upload" for="designFile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg><strong>Cargar logo</strong><span>PNG transparente, SVG, JPG o WebP</span></label><input id="designFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" hidden>
       <div class="cap-logo-row"><canvas id="logoThumb" width="96" height="96" hidden></canvas><div class="design-info"><span id="designName">Sin logo</span><button id="clearDesign" class="text-button" hidden>Quitar</button></div></div>
       <label class="cap-check"><input id="removeBg" type="checkbox" checked> Quitar fondo liso autom\xE1ticamente (JPG)</label>
       <p id="detectInfo" class="hint"></p>
     </section>
 
-    <section class="panel"><h2><span class="number">02</span> Acabado</h2>
+    <section class="panel"><h2><span class="number">03</span> Acabado</h2>
       <div class="cap-finish" role="group" aria-label="Acabado del logo">
         <button type="button" data-finish="plate" class="active" aria-pressed="true"><b>Placa acr\xEDlica</b><small>DTF UV con relieve</small></button>
         <button type="button" data-finish="flock" aria-pressed="false"><b>Vinil flock</b><small>Afelpado mate</small></button>
@@ -18921,16 +18902,17 @@ function releaseUnused(previous){const live=[...items,...history.flatMap(s=>s.it
       </div>
     </section>
 
-    <section class="panel"><h2><span class="number">03</span> Tama\xF1o y posici\xF3n</h2>
+    <section class="panel"><h2><span class="number">04</span> Tama\xF1o y posici\xF3n</h2>
       <label class="range-label" for="designWidth">Ancho del logo <output id="designWidthOut"></output></label><input id="designWidth" type="range" min="3" max="14" step="0.1">
       <label class="range-label" for="designY">Altura desde la visera <output id="designYOut"></output></label><input id="designY" type="range" min="2.5" max="11" step="0.1">
       <label class="range-label" for="designX">Horizontal <output id="designXOut"></output></label><input id="designX" type="range" min="-6" max="6" step="0.1">
       <label class="range-label" for="designRotation">Rotaci\xF3n <output id="designRotationOut"></output></label><input id="designRotation" type="range" min="-30" max="30" step="1">
       <button id="centerDesign" type="button" class="secondary full">Centrar logo</button>
+      <p class="hint">Tambi\xE9n directo en la gorra: arrastra el logo para moverlo; con dos dedos (o la rueda del mouse) cambias el tama\xF1o y lo giras. Con Shift + rueda lo giras en la compu.</p>
     </section>
 
-    <section class="panel"><h2><span class="number">04</span> Colores de la gorra</h2>
-      <div class="color-row"><label for="capModel">Modelo</label><select id="capModel"><option value="basica">Trucker b\xE1sica (ligera)</option></select></div><div id="capPresets" class="cap-presets" aria-label="Combinaciones r\xE1pidas"></div>
+    <section class="panel" id="capColorsPanel"><h2><span class="number">05</span> Colores de la gorra</h2>
+      <div id="capPresets" class="cap-presets" aria-label="Combinaciones r\xE1pidas"></div>
       <div id="partColors" class="cap-parts" aria-label="Color por pieza"></div>
       <p class="hint">Modelo: trucker de malla con frente estructurado y broche snapback.</p>
     </section>
@@ -18938,7 +18920,7 @@ function releaseUnused(previous){const live=[...items,...history.flatMap(s=>s.it
 
   <section class="mockup-workspace" aria-label="Vista 3D">
     <div class="mockup-toolbar"><div><span class="eyebrow">VISTA 3D</span><strong id="capModelName">Gorra trucker</strong></div><div class="toolbar-controls"><div class="cap-views" role="group" aria-label="Vistas"><button type="button" data-view="front">Frente</button><button type="button" data-view="three" class="active">3/4</button><button type="button" data-view="side">Lado</button><button type="button" data-view="back">Atr\xE1s</button><button type="button" data-view="top">Arriba</button></div><label class="cap-check"><input id="autoRotate" type="checkbox"> Girar</label><label>Fondo<select id="capBackground"><option value="studio">Estudio gris</option><option value="white">Blanco</option><option value="dark">Oscuro</option><option value="transparent">Transparente</option></select></label></div></div>
-    <div id="capViewport" class="cap-viewport"></div>
+    <div id="capViewport" class="cap-viewport"><div id="capLoading" class="cap-loading" hidden>Cargando gorra\u2026</div></div>
     <div class="mockup-footer"><div><span class="eyebrow">ARCHIVO DE SALIDA</span><label class="cap-export">PNG <select id="exportSize"><option value="1600">1600 px</option><option value="2048" selected>2048 px</option><option value="3000">3000 px</option></select></label></div><button id="arButton" type="button" class="secondary" hidden>Ver en realidad aumentada</button><p>Arrastra para girar \xB7 pellizca o usa la rueda para acercar.</p></div>
     <div id="capStatus" class="status" role="status" aria-live="polite">Preparando la gorra\u2026</div>
   </section>
