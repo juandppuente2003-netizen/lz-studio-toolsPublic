@@ -18,7 +18,9 @@
 
     <section class="panel"><h2><span class="number">01</span> Elige la gorra</h2><select id="capModel" class="cap-model" aria-label="Modelo de gorra"></select><p class="hint">Modelos 3D de tus gorras, con su textura original.</p></section>
 
-    <section class="panel"><h2><span class="number">02</span> Carga tu logo</h2>
+    <section class="panel"><h2><span class="number">02</span> Logos por zona</h2>
+      <div class="cap-zones" role="group" aria-label="Zona del logo"><button type="button" data-zone="front" class="active" aria-pressed="true">Frente</button><button type="button" data-zone="left" aria-pressed="false">Costado izq.</button><button type="button" data-zone="right" aria-pressed="false">Costado der.</button></div>
+      <p id="zoneHint" class="hint">Logo principal al frente.</p>
       <label class="upload compact-upload" for="designFile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg><strong>Cargar logo</strong><span>PNG transparente, SVG, JPG o WebP</span></label><input id="designFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" hidden>
       <div class="cap-logo-row"><canvas id="logoThumb" width="96" height="96" hidden></canvas><div class="design-info"><span id="designName">Sin logo</span><button id="clearDesign" class="text-button" hidden>Quitar</button></div></div>
       <label class="cap-check"><input id="removeBg" type="checkbox" checked> Quitar fondo liso automáticamente (JPG)</label>

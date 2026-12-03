@@ -65,12 +65,30 @@ function frontSurface(group, renderer) {
   };
 }
 
+const RIGHT = new THREE.Vector3(1, 0, 0), UP = new THREE.Vector3(0, 1, 0);
+/**
+ * Superficie de un costado: se gira la gorra para que ese costado quede de frente, se mide igual que el frente
+ * y los puntos se regresan al sistema de la gorra. sign = +1 para el costado +x (izquierdo de quien la usa), -1 para -x.
+ */
+function sideSurface(group, renderer, sign) {
+  const keep = group.rotation.y, th = -sign * Math.PI / 2;
+  group.rotation.y = th; group.updateMatrixWorld(true);
+  const s = frontSurface(group, renderer);
+  group.rotation.y = keep; group.updateMatrixWorld(true);
+  const toLocal = new THREE.Quaternion().setFromAxisAngle(UP, -th), toFrame = new THREE.Quaternion().setFromAxisAngle(UP, th), v = new THREE.Vector3();
+  return {
+    maxY: s.maxY, right: RIGHT.clone().applyQuaternion(toLocal),
+    point(X, Y, out = new THREE.Vector3(), nOut = new THREE.Vector3()) { s.point(X, Y, out, nOut); out.applyQuaternion(toLocal); nOut.applyQuaternion(toLocal); return out; },
+    arcAt(x, y, z = 0) { v.set(x, y, z).applyQuaternion(toFrame); return s.arcAt(v.x, v.y); }
+  };
+}
+
 /** Deforma una geometría plana (x,y en cm; z = espesor) sobre una superficie con point(X,Y). */
 export function wrapOnSurface(geometry, surface, { x = 0, y = 6, rotation = 0, gap = 0.04, curvature = 1 } = {}) {
   const pos = geometry.attributes.position, cos = Math.cos(rotation), sin = Math.sin(rotation);
   const S0 = new THREE.Vector3(), N0 = new THREE.Vector3(); surface.point(x, y, S0, N0);
   const up = new THREE.Vector3(); surface.point(x, y + 0.2, up); const Ty = up.sub(S0).normalize();
-  const Tx = new THREE.Vector3().crossVectors(Ty, N0).normalize(); if (Tx.x < 0) Tx.negate();
+  const Tx = new THREE.Vector3().crossVectors(Ty, N0).normalize(); if (Tx.dot(surface.right || RIGHT) < 0) Tx.negate();
   const S = new THREE.Vector3(), Nn = new THREE.Vector3(), F = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
     const lx = pos.getX(i), ly = pos.getY(i), lz = pos.getZ(i), rx = lx * cos - ly * sin, ry = lx * sin + ly * cos;
@@ -91,5 +109,6 @@ export async function loadGltfCap(info, onProgress, renderer) {
   const group = new THREE.Group(); group.name = 'gorra'; group.add(inner); group.updateMatrixWorld(true);
   const meshes = [];
   inner.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; meshes.push(o); for (const m of [].concat(o.material)) if (m.map) m.map.anisotropy = 8; } });
-  return { group, surface: frontSurface(group, renderer), meshes, setColors() {} };
+  const surface = frontSurface(group, renderer), sides = { left: sideSurface(group, renderer, 1), right: sideSurface(group, renderer, -1) };
+  return { group, surface, sides, meshes, setColors() {} };
 }

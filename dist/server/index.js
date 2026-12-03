@@ -16785,12 +16785,30 @@ function frontSurface(group, renderer) {
   };
 }
 
+const RIGHT = new THREE.Vector3(1, 0, 0), UP = new THREE.Vector3(0, 1, 0);
+/**
+ * Superficie de un costado: se gira la gorra para que ese costado quede de frente, se mide igual que el frente
+ * y los puntos se regresan al sistema de la gorra. sign = +1 para el costado +x (izquierdo de quien la usa), -1 para -x.
+ */
+function sideSurface(group, renderer, sign) {
+  const keep = group.rotation.y, th = -sign * Math.PI / 2;
+  group.rotation.y = th; group.updateMatrixWorld(true);
+  const s = frontSurface(group, renderer);
+  group.rotation.y = keep; group.updateMatrixWorld(true);
+  const toLocal = new THREE.Quaternion().setFromAxisAngle(UP, -th), toFrame = new THREE.Quaternion().setFromAxisAngle(UP, th), v = new THREE.Vector3();
+  return {
+    maxY: s.maxY, right: RIGHT.clone().applyQuaternion(toLocal),
+    point(X, Y, out = new THREE.Vector3(), nOut = new THREE.Vector3()) { s.point(X, Y, out, nOut); out.applyQuaternion(toLocal); nOut.applyQuaternion(toLocal); return out; },
+    arcAt(x, y, z = 0) { v.set(x, y, z).applyQuaternion(toFrame); return s.arcAt(v.x, v.y); }
+  };
+}
+
 /** Deforma una geometr\xEDa plana (x,y en cm; z = espesor) sobre una superficie con point(X,Y). */
 export function wrapOnSurface(geometry, surface, { x = 0, y = 6, rotation = 0, gap = 0.04, curvature = 1 } = {}) {
   const pos = geometry.attributes.position, cos = Math.cos(rotation), sin = Math.sin(rotation);
   const S0 = new THREE.Vector3(), N0 = new THREE.Vector3(); surface.point(x, y, S0, N0);
   const up = new THREE.Vector3(); surface.point(x, y + 0.2, up); const Ty = up.sub(S0).normalize();
-  const Tx = new THREE.Vector3().crossVectors(Ty, N0).normalize(); if (Tx.x < 0) Tx.negate();
+  const Tx = new THREE.Vector3().crossVectors(Ty, N0).normalize(); if (Tx.dot(surface.right || RIGHT) < 0) Tx.negate();
   const S = new THREE.Vector3(), Nn = new THREE.Vector3(), F = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
     const lx = pos.getX(i), ly = pos.getY(i), lz = pos.getZ(i), rx = lx * cos - ly * sin, ry = lx * sin + ly * cos;
@@ -16811,7 +16829,8 @@ export async function loadGltfCap(info, onProgress, renderer) {
   const group = new THREE.Group(); group.name = 'gorra'; group.add(inner); group.updateMatrixWorld(true);
   const meshes = [];
   inner.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; meshes.push(o); for (const m of [].concat(o.material)) if (m.map) m.map.anisotropy = 8; } });
-  return { group, surface: frontSurface(group, renderer), meshes, setColors() {} };
+  const surface = frontSurface(group, renderer), sides = { left: sideSurface(group, renderer, 1), right: sideSurface(group, renderer, -1) };
+  return { group, surface, sides, meshes, setColors() {} };
 }
 `,type:"text/javascript; charset=utf-8",public:!1},"/cap3d-logo.js":{body:`// LZ Studio Tools \xB7 Gorras 3D: detecci\xF3n del logo, contorno de la placa y geometr\xEDas del acabado.
 import * as THREE from './box/vendor/three.module.min.js';
@@ -17513,8 +17532,9 @@ let loadingModel = 0;
 /** Libera la memoria de video de un modelo que ya no se ve (se vuelve a subir solo si regresas a \xE9l).
  *  Cada gorra de Meshy trae texturas 4K: tenerlas todas en la GPU puede dejar sin memoria a la placa. */
 function releaseGpu(group) {
+  const mine = new Set(allDesigns());
   group.traverse(o => {
-    if (!o.isMesh || o === design) return;
+    if (!o.isMesh || mine.has(o)) return;
     o.geometry?.dispose();
     for (const m of [].concat(o.material || [])) { for (const v of Object.values(m)) if (v?.isTexture) v.dispose(); m.dispose(); }
   });
@@ -17529,44 +17549,63 @@ async function setModel(id) {
   }
   if (ticket !== loadingModel) return;
   $('capLoading').hidden = true;
-  if (design) cap.group.remove(design);
+  const placed = allDesigns(); for (const d of placed) cap.group.remove(d);
   const prev = cap; scene.remove(cap.group); cap = next; if (prev !== next && prev.textured) releaseGpu(prev.group); scene.add(cap.group); cap.setColors(colors);
   const box = new THREE.Box3().setFromObject(cap.group); ground.position.y = box.min.y - 0.02;
   controls.target.set(0, (box.min.y + box.max.y) / 2 - 0.5, (box.min.z + box.max.z) / 2 + 1);
   $('capColorsPanel').hidden = !!cap.textured;
-  $('designY').max = String(Math.max(8, Math.floor((cap.surface?.maxY || 11) - 1)));
   $('capModelName').textContent = $('capModel').selectedOptions[0]?.textContent || 'Gorra';
-  if (design) cap.group.add(design);
-  buildDesign(); status(logo ? 'Modelo listo. Arrastra el logo para moverlo.' : 'Modelo listo. Carga tu logo.');
+  for (const d of placed) cap.group.add(d);
+  if (!cap.sides && zoneKey !== 'front') { saveZone(); loadZone('front'); }
+  eachZone(() => buildDesign()); syncZoneUI(false); status(logo ? 'Modelo listo. Arrastra el logo para moverlo.' : 'Modelo listo. Carga tu logo.');
 }
 
 // ------------------------------- Estado del dise\xF1o -------------------------------
-const state = { finish: 'plate', width: 9, x: 0, y: 6.2, rotation: 0, thickness: 3, border: 1.5, borderColor: '#ffffff', curvature: 1, vinylOriginal: false, vinylColor: '#c9a646', flockOriginal: true, flockColor: '#151617' };
-let logo = null, design = null;
+const baseState = { finish: 'plate', width: 9, x: 0, y: 6.2, rotation: 0, thickness: 3, border: 1.5, borderColor: '#ffffff', curvature: 1, vinylOriginal: false, vinylColor: '#c9a646', flockOriginal: true, flockColor: '#151617' };
+// Zonas: cada una con su logo, acabado, tama\xF1o y posici\xF3n. Izquierdo/derecho = como la trae puesta quien la usa.
+const ZONES = {
+  front: { label: 'Frente', view: 'front', place: { width: 9, x: 0, y: 6.2 } },
+  left: { label: 'Costado izquierdo', view: 'left', place: { width: 5, x: 0, y: 4.8 } },
+  right: { label: 'Costado derecho', view: 'right', place: { width: 5, x: 0, y: 4.8 } }
+};
+const zones = {};
+for (const [k, z] of Object.entries(ZONES)) zones[k] = { state: { ...baseState, ...z.place }, logo: null, design: null, flat: null, plate: null, name: 'Sin logo', info: '' };
+let zoneKey = 'front', state = zones.front.state, logo = null, design = null, plate = null;
 const noise = sharedTextures.noiseBump(256, 90); noise.repeat.set(6, 6);
 
 let flat = null; // geometr\xEDa plana y materiales del dise\xF1o actual (se reutilizan al mover)
+function saveZone() { Object.assign(zones[zoneKey], { state, logo, design, flat, info: $('detectInfo').textContent }); }
+function loadZone(k) { zoneKey = k; ({ state, logo, design, flat, plate } = zones[k]); }
+const allDesigns = () => { saveZone(); return Object.values(zones).map(z => z.design).filter(Boolean); };
+/** Corre fn con cada zona activa (para reconstruir todas al cambiar de gorra) y regresa a la zona actual. */
+function eachZone(fn) { saveZone(); const keep = zoneKey; for (const k of Object.keys(zones)) { loadZone(k); try { fn(k); } catch (e) { console.error(e); } saveZone(); } loadZone(keep); }
+const zoneSurface = () => zoneKey === 'front' ? cap.surface : cap.sides?.[zoneKey];
 // Materiales de la placa: se crean una sola vez y solo se redibuja su textura (evita que la placa salga negra en algunas tarjetas de video).
 // La imagen se sube como p\xEDxeles (DataTexture) y no como lienzo: en algunas tarjetas de video con Chrome,
 // volver a subir un lienzo deja la placa negra.
-const PLATE_TEX = 2048, plateCanvas = document.createElement('canvas'); plateCanvas.width = plateCanvas.height = PLATE_TEX;
-const plateCtx = plateCanvas.getContext('2d', { willReadFrequently: true });
-const plateTex = new THREE.DataTexture(new Uint8Array(PLATE_TEX * PLATE_TEX * 4), PLATE_TEX, PLATE_TEX);
-plateTex.colorSpace = THREE.SRGBColorSpace; plateTex.anisotropy = 8; plateTex.generateMipmaps = true;
-plateTex.minFilter = THREE.LinearMipmapLinearFilter; plateTex.magFilter = THREE.LinearFilter;
-/** Copia el lienzo a la textura volteando filas (fila 0 de la textura = parte de abajo). */
-function uploadPlate() {
-  const src = plateCtx.getImageData(0, 0, PLATE_TEX, PLATE_TEX).data, dst = plateTex.image.data, row = PLATE_TEX * 4;
-  for (let y = 0; y < PLATE_TEX; y++) dst.set(src.subarray((PLATE_TEX - 1 - y) * row, (PLATE_TEX - y) * row), y * row);
-  plateTex.needsUpdate = true;
+const PLATE_TEX = 2048;
+/** Placa de una zona: lienzo + textura en p\xEDxeles (DataTexture) + materiales de cara y canto.
+ *  La imagen se sube como p\xEDxeles y no como lienzo: en algunas tarjetas de video con Chrome, volver a subir un lienzo deja la placa negra. */
+function makePlate() {
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = PLATE_TEX;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const tex = new THREE.DataTexture(new Uint8Array(PLATE_TEX * PLATE_TEX * 4), PLATE_TEX, PLATE_TEX);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
+  const face = new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.2, metalness: 0 });
+  const edge = new THREE.MeshPhysicalMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.35 });
+  return { canvas, ctx, tex, face, edge, upload() {   // fila 0 de la textura = parte de abajo
+    const src = ctx.getImageData(0, 0, PLATE_TEX, PLATE_TEX).data, dst = tex.image.data, row = PLATE_TEX * 4;
+    for (let y = 0; y < PLATE_TEX; y++) dst.set(src.subarray((PLATE_TEX - 1 - y) * row, (PLATE_TEX - y) * row), y * row);
+    tex.needsUpdate = true;
+  } };
 }
-const plateFace = new THREE.MeshPhysicalMaterial({ map: plateTex, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.2, metalness: 0 });
-const plateEdge = new THREE.MeshPhysicalMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.35 });
-function disposeFlat() { if (!flat) return; flat.geo.dispose(); for (const m of [].concat(flat.material)) { if (m === plateFace || m === plateEdge) continue; m.map?.dispose(); m.dispose(); } flat = null; }
+for (const z of Object.values(zones)) z.plate = makePlate();
+plate = zones.front.plate;
+function disposeFlat() { if (!flat) return; flat.geo.dispose(); for (const m of [].concat(flat.material)) { if (m === plate.face || m === plate.edge) continue; m.map?.dispose(); m.dispose(); } flat = null; }
 function disposeDesign() {
   if (!design) return; cap.group.remove(design); design.geometry.dispose(); design = null;
 }
-const wrapDesign = (g, o) => cap.surface ? wrapOnSurface(g, cap.surface, o) : wrapOnCrown(g, o);
+const wrapDesign = (g, o) => { const surf = zoneSurface(); return surf ? wrapOnSurface(g, surf, o) : wrapOnCrown(g, o); };
 function placement() { return { x: state.x, y: state.y, rotation: -state.rotation * Math.PI / 180, curvature: state.curvature }; }
 function flatKey() { return JSON.stringify([logo?.id, state.finish, state.width, state.thickness, state.border, state.borderColor, state.vinylOriginal, state.vinylColor, state.flockOriginal, state.flockColor]); }
 function buildFlat() {
@@ -17574,9 +17613,9 @@ function buildFlat() {
   if (state.finish === 'plate') {
     const t = state.thickness / 10, outline = patchOutline(logo, state.width, state.border / 10);
     if (!outline.loops.length) { status('No se pudo trazar el contorno de la placa. Prueba con un borde mayor.', true); return false; }
-    patchTexture(logo, outline, state.borderColor, { canvas: plateCanvas, texture: plateTex }); uploadPlate();
-    plateEdge.color.set(state.borderColor === 'none' ? '#e4e7ea' : state.borderColor).multiplyScalar(0.86);   // canto un poco m\xE1s oscuro que la cara: se lee el grosor
-    flat = { geo: patchGeometry(outline, t), material: [plateFace, plateEdge], gap: 0.03, width: state.width };
+    patchTexture(logo, outline, state.borderColor, { canvas: plate.canvas, texture: plate.tex }); plate.upload();
+    plate.edge.color.set(state.borderColor === 'none' ? '#e4e7ea' : state.borderColor).multiplyScalar(0.86);   // canto un poco m\xE1s oscuro que la cara: se lee el grosor
+    flat = { geo: patchGeometry(outline, t), material: [plate.face, plate.edge], gap: 0.03, width: state.width };
     const pts = outline.loops.flat(), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     $('detectInfo').textContent = \`Placa: \${outline.loops.length === 1 ? '1 pieza' : outline.loops.length + ' piezas'} \xB7 \${(Math.max(...xs) - Math.min(...xs)).toFixed(1)} \xD7 \${(Math.max(...ys) - Math.min(...ys)).toFixed(1)} cm con borde\`;
   } else {
@@ -17616,27 +17655,43 @@ async function useFile(file) {
   status('Detectando el logo\u2026');
   try {
     logo = await loadLogo(file, { removeBackground: $('removeBg').checked ? 'auto' : false }); logo.id = Date.now();
-    $('designName').textContent = file.name; $('clearDesign').hidden = false;
-    const thumb = $('logoThumb'); thumb.hidden = false; const tg = thumb.getContext('2d'); const k = Math.min(thumb.width / logo.canvas.width, thumb.height / logo.canvas.height);
-    tg.clearRect(0, 0, thumb.width, thumb.height); tg.drawImage(logo.canvas, (thumb.width - logo.canvas.width * k) / 2, (thumb.height - logo.canvas.height * k) / 2, logo.canvas.width * k, logo.canvas.height * k);
-    buildDesign();
+    zones[zoneKey].name = file.name; buildDesign(); syncZoneUI(false);
     status(logo.bgRemoved > 0.02 ? 'Logo detectado: se quit\xF3 el fondo s\xF3lido autom\xE1ticamente.' : logo.hasAlpha ? 'Logo detectado con transparencia. Gira la gorra para revisarla.' : 'Logo cargado.');
   } catch (e) { console.error(e); status(e.message || 'No se pudo leer el archivo.', true); }
 }
 $('designFile').onchange = e => { useFile(e.target.files[0]); e.target.value = ''; };
 $('removeBg').onchange = () => status('Vuelve a cargar el logo para aplicar este cambio.');
-$('clearDesign').onclick = () => { logo = null; disposeDesign(); disposeFlat(); $('designName').textContent = 'Sin logo'; $('clearDesign').hidden = true; $('logoThumb').hidden = true; $('detectInfo').textContent = ''; status('Logo quitado.'); };
+$('clearDesign').onclick = () => { logo = null; disposeDesign(); disposeFlat(); zones[zoneKey].name = 'Sin logo'; $('detectInfo').textContent = ''; syncZoneUI(false); status(\`Logo quitado del \${ZONES[zoneKey].label.toLowerCase()}.\`); };
+function drawThumb() {
+  const thumb = $('logoThumb'); thumb.hidden = !logo; if (!logo) return;
+  const tg = thumb.getContext('2d'), k = Math.min(thumb.width / logo.canvas.width, thumb.height / logo.canvas.height);
+  tg.clearRect(0, 0, thumb.width, thumb.height); tg.drawImage(logo.canvas, (thumb.width - logo.canvas.width * k) / 2, (thumb.height - logo.canvas.height * k) / 2, logo.canvas.width * k, logo.canvas.height * k);
+}
+/** Pone los controles con los datos de la zona activa. */
+function syncZoneUI(moveCamera = true) {
+  for (const b of document.querySelectorAll('[data-zone]')) {
+    const k = b.dataset.zone, on = k === zoneKey; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on));
+    b.classList.toggle('has-logo', k === zoneKey ? !!logo : !!zones[k].logo); b.disabled = k !== 'front' && !cap.sides;
+  }
+  $('zoneHint').textContent = zoneKey === 'front' ? 'Logo principal al frente.' : \`Logo del \${ZONES[zoneKey].label.toLowerCase()} (como la trae puesta quien la usa).\`;
+  $('designName').textContent = zones[zoneKey].name; $('clearDesign').hidden = !logo; drawThumb();
+  if (!logo) $('detectInfo').textContent = ''; else if (zones[zoneKey].info && moveCamera) $('detectInfo').textContent = zones[zoneKey].info;
+  setFinishUI(state.finish); $('borderColor').value = state.borderColor; syncSliders();
+  $('designY').max = String(Math.max(8, Math.floor((zoneSurface()?.maxY || 11) - 1)));
+  if (moveCamera) goView(ZONES[zoneKey].view);
+}
+function switchZone(k, moveCamera = true) { if (k === zoneKey && !moveCamera) return; saveZone(); loadZone(k); syncZoneUI(moveCamera); }
+for (const b of document.querySelectorAll('[data-zone]')) b.onclick = () => { switchZone(b.dataset.zone); status(zones[b.dataset.zone].logo ? \`Editando el \${ZONES[b.dataset.zone].label.toLowerCase()}.\` : \`\${ZONES[b.dataset.zone].label}: carga el logo para esta zona.\`); };
 for (const ev of ['dragover', 'drop']) wrap.addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop') useFile(e.dataTransfer.files[0]); });
 
-function setFinish(f) {
-  state.finish = f;
+function setFinish(f) { state.finish = f; setFinishUI(f); rebuild(0); }
+function setFinishUI(f) {
   for (const b of document.querySelectorAll('[data-finish]')) { const on = b.dataset.finish === f; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); }
   $('plateOptions').hidden = f !== 'plate'; $('vinylOptions').hidden = f === 'plate';
   $('vinylTitle').textContent = f === 'flock' ? 'Color del flock' : 'Color del met\xE1lico';
   $('vinylOriginal').checked = f === 'flock' ? state.flockOriginal : state.vinylOriginal;
   $('vinylColor').value = f === 'flock' ? state.flockColor : state.vinylColor;
   $('metalSwatches').hidden = f !== 'metal'; $('flockSwatches').hidden = f !== 'flock';
-  rebuild(0);
 }
 for (const b of document.querySelectorAll('[data-finish]')) b.onclick = () => setFinish(b.dataset.finish);
 
@@ -17646,7 +17701,7 @@ $('borderColor').onchange = e => { state.borderColor = e.target.value; rebuild(0
 $('vinylOriginal').onchange = e => { state[state.finish === 'flock' ? 'flockOriginal' : 'vinylOriginal'] = e.target.checked; rebuild(0); };
 $('vinylColor').oninput = e => { const k = state.finish === 'flock' ? 'flockColor' : 'vinylColor'; state[k] = e.target.value; state[state.finish === 'flock' ? 'flockOriginal' : 'vinylOriginal'] = false; $('vinylOriginal').checked = false; rebuild(); };
 for (const b of document.querySelectorAll('[data-vinyl]')) { b.style.background = b.dataset.vinyl; b.onclick = () => { $('vinylColor').value = b.dataset.vinyl; $('vinylColor').dispatchEvent(new Event('input')); }; }
-$('centerDesign').onclick = () => { Object.assign(state, { x: 0, y: 6.2, rotation: 0 }); for (const [id, k, fmt] of ranges) { $(id).value = state[k]; $(id + 'Out').textContent = fmt(state[k]); } rebuild(0); };
+$('centerDesign').onclick = () => { Object.assign(state, { x: ZONES[zoneKey].place.x, y: ZONES[zoneKey].place.y, rotation: 0 }); for (const [id, k, fmt] of ranges) { $(id).value = state[k]; $(id + 'Out').textContent = fmt(state[k]); } rebuild(0); };
 
 // Colores de la gorra
 const parts = [['front', 'Frente'], ['mesh', 'Malla'], ['visor', 'Visera'], ['under', 'Bajo visera'], ['thread', 'Costuras'], ['button', 'Bot\xF3n'], ['snap', 'Broche']];
@@ -17662,9 +17717,9 @@ syncParts();
 const backgrounds = { studio: ['#e6e8ea', '#c9cdd1'], white: ['#ffffff', '#f1f2f3'], dark: ['#26292d', '#0d0f11'], transparent: null };
 function setBackground(v) { const b = backgrounds[v]; wrap.dataset.bg = v; wrap.style.background = b ? \`radial-gradient(120% 90% at 50% 30%, \${b[0]}, \${b[1]})\` : ''; ground.material.opacity = v === 'dark' ? 0.45 : 0.22; }
 $('capBackground').onchange = e => setBackground(e.target.value); setBackground('studio');
-const views = { front: [0, 2, 52], three: [34, 10, 40], side: [52, 3, -1], back: [0, 7, -52], top: [0, 50, 10] };
+const views = { front: [0, 2, 52], three: [34, 10, 40], side: [52, 3, -1], back: [0, 7, -52], top: [0, 50, 10], left: [50, 6, 6], right: [-50, 6, 6] };
 let tween = null;
-function goView(v) { const to = new THREE.Vector3(...views[v]).add(controls.target); tween = { from: camera.position.clone(), to, t: 0 }; for (const b of document.querySelectorAll('[data-view]')) b.classList.toggle('active', b.dataset.view === v); }
+function goView(v) { const to = new THREE.Vector3(...views[v]).add(controls.target); tween = { from: camera.position.clone(), to, t: 0 }; for (const b of document.querySelectorAll('[data-view]')) b.classList.toggle('active', b.dataset.view === v || (v === 'left' && b.dataset.view === 'side')); }
 for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => goView(b.dataset.view);
 $('autoRotate').onchange = e => { controls.autoRotate = e.target.checked; controls.autoRotateSpeed = 2.2; };
 camera.position.set(...views.three).add(controls.target);
@@ -17676,25 +17731,26 @@ function hit(ev, objects) {
   const r = renderer.domElement.getBoundingClientRect(); ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, camera); return ray.intersectObjects(objects, true)[0] || null;
 }
-const capObjects = () => cap.meshes || cap.group.children.filter(o => o !== design);
+const capObjects = () => { const mine = new Set(allDesigns()); return cap.meshes || cap.group.children.filter(o => !mine.has(o)); };
 function syncSliders() { for (const [id, k, fmt] of ranges) { $(id).value = state[k]; $(id + 'Out').textContent = fmt(state[k]); } }
 function queuePlace(scale = 1) { if (placeQueued) { placeQueued = scale; return; } placeQueued = scale; requestAnimationFrame(() => { const sc = placeQueued; placeQueued = false; placeDesign(sc === true ? 1 : sc); }); }
 function moveTo(ev) {
-  const h = hit(ev, capObjects()); if (!h || !cap.surface?.arcAt) return;
-  const p = cap.group.worldToLocal(h.point.clone()), a = cap.surface.arcAt(p.x, p.y);
+  const surf = zoneSurface(), h = hit(ev, capObjects()); if (!h || !surf?.arcAt) return;
+  const p = cap.group.worldToLocal(h.point.clone()), a = surf.arcAt(p.x, p.y, p.z);
   state.x = Math.max(-8, Math.min(8, a.X - gesture.offX)); state.y = Math.max(1.5, Math.min(Number($('designY').max), a.Y - gesture.offY));
   queuePlace();
 }
 wrap.addEventListener('pointerdown', ev => {
-  if (!design) return;
+  if (!allDesigns().length) return;
   pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
   if (gesture) { // segundo dedo: pellizcar para escalar y girar
     if (pointers.size === 2) { const [a, b] = [...pointers.values()]; gesture.pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x), width: state.width, rot: state.rotation }; }
     ev.stopPropagation(); return;
   }
-  const h = hit(ev, [design]); if (!h) { pointers.delete(ev.pointerId); return; }
+  const h = hit(ev, allDesigns()); if (!h) { pointers.delete(ev.pointerId); return; }
+  const owner = Object.keys(zones).find(k => zones[k].design === h.object); if (owner && owner !== zoneKey) switchZone(owner, false);
   ev.stopPropagation(); ev.preventDefault(); controls.enabled = false; wrap.setPointerCapture?.(ev.pointerId);
-  const p = cap.group.worldToLocal(h.point.clone()), a = cap.surface?.arcAt ? cap.surface.arcAt(p.x, p.y) : { X: state.x, Y: state.y };
+  const p = cap.group.worldToLocal(h.point.clone()), surf = zoneSurface(), a = surf?.arcAt ? surf.arcAt(p.x, p.y, p.z) : { X: state.x, Y: state.y };
   gesture = { offX: a.X - state.x, offY: a.Y - state.y }; wrap.classList.add('dragging');
 }, true);
 wrap.addEventListener('pointermove', ev => {
@@ -17716,7 +17772,8 @@ function endGesture(ev) {
 }
 wrap.addEventListener('pointerup', endGesture, true); wrap.addEventListener('pointercancel', endGesture, true);
 wrap.addEventListener('wheel', ev => {
-  if (!design || !hit(ev, [design])) return;
+  const wh = design || allDesigns().length ? hit(ev, allDesigns()) : null; if (!wh) return;
+  const owner = Object.keys(zones).find(k => zones[k].design === wh.object); if (owner && owner !== zoneKey) switchZone(owner, false);
   ev.preventDefault(); ev.stopPropagation();
   if (ev.shiftKey || ev.altKey) state.rotation = Math.max(-45, Math.min(45, state.rotation + Math.sign(ev.deltaY) * 2));
   else state.width = Math.max(3, Math.min(14, state.width * (ev.deltaY > 0 ? 0.96 : 1.04)));
@@ -17840,7 +17897,7 @@ if (arLink.relList?.supports?.('ar')) {
 if (new URLSearchParams(location.search).has('debug')) window.__cap3d = { THREE, scene, get cap() { return cap; }, camera, renderer, get design() { return design; } };
 // Si el navegador pierde el contexto 3D (poca memoria de video), se recupera y se vuelve a armar la placa.
 renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); status('Recuperando la vista 3D\u2026'); });
-renderer.domElement.addEventListener('webglcontextrestored', () => { plateTex.needsUpdate = true; disposeFlat(); rebuild(0); status(logo ? 'Vista 3D recuperada.' : 'Modelo listo. Carga tu logo.'); });
+renderer.domElement.addEventListener('webglcontextrestored', () => { eachZone(() => { plate.tex.needsUpdate = true; disposeFlat(); buildDesign(); }); status('Vista 3D recuperada.'); });
 $('capModel').innerHTML = '';
 for (const c of GLTF_CAPS) { const o = document.createElement('option'); o.value = c.id; o.textContent = c.name; $('capModel').append(o); }
 if (!GLTF_CAPS.length) { const o = document.createElement('option'); o.value = 'basica'; o.textContent = 'Trucker b\xE1sica'; $('capModel').append(o); }
@@ -19343,7 +19400,9 @@ bindMarkControls($('markOn'), $('markText'));
 
     <section class="panel"><h2><span class="number">01</span> Elige la gorra</h2><select id="capModel" class="cap-model" aria-label="Modelo de gorra"></select><p class="hint">Modelos 3D de tus gorras, con su textura original.</p></section>
 
-    <section class="panel"><h2><span class="number">02</span> Carga tu logo</h2>
+    <section class="panel"><h2><span class="number">02</span> Logos por zona</h2>
+      <div class="cap-zones" role="group" aria-label="Zona del logo"><button type="button" data-zone="front" class="active" aria-pressed="true">Frente</button><button type="button" data-zone="left" aria-pressed="false">Costado izq.</button><button type="button" data-zone="right" aria-pressed="false">Costado der.</button></div>
+      <p id="zoneHint" class="hint">Logo principal al frente.</p>
       <label class="upload compact-upload" for="designFile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg><strong>Cargar logo</strong><span>PNG transparente, SVG, JPG o WebP</span></label><input id="designFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" hidden>
       <div class="cap-logo-row"><canvas id="logoThumb" width="96" height="96" hidden></canvas><div class="design-info"><span id="designName">Sin logo</span><button id="clearDesign" class="text-button" hidden>Quitar</button></div></div>
       <label class="cap-check"><input id="removeBg" type="checkbox" checked> Quitar fondo liso autom\xE1ticamente (JPG)</label>
@@ -34039,4 +34098,4 @@ export function setupViewport({wrap,controls,editable=false,canPan=()=>false,isP
 }
 `,type:"text/javascript; charset=utf-8",public:!1},"/worker.js":{body:`import {processPixels} from './processor.js';
 self.onmessage=({data:m})=>{try{const pixels=new Uint8ClampedArray(m.buffer);processPixels(pixels,m.width,m.height,m.params,m.pixelsPerCm,m.offsetX||0,m.offsetY||0);self.postMessage({buffer:pixels.buffer},[pixels.buffer]);}catch(e){self.postMessage({error:e.message});}};
-`,type:"text/javascript; charset=utf-8",public:!1}};var p=Object.freeze({supabaseUrl:"https://mmqqfeywxvlwzmxsbxic.supabase.co",publishableKey:"sb_publishable_2Tp3tasLtQze6B2Ac9IQCw_zRwueNWd",googleEnabled:!1,enforceToolAccess:!0});async function x(n,{fetchUpstream:r,verify:h,token:u}){let t=(a,i=200)=>Response.json(a,{status:i,headers:{"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"}});if(n.method!=="POST")return t({message:"Metodo no permitido."},405);if(n.headers.get("Origin")!==new URL(n.url).origin)return t({message:"Solicitud no permitida."},403);if(!n.headers.get("Content-Type")?.startsWith("application/json"))return t({message:"Solicitud invalida."},415);if(Number(n.headers.get("Content-Length")||0)>4e4)return t({message:"Solicitud demasiado grande."},413);let s=await n.text();if(s.length>4e4)return t({message:"Solicitud demasiado grande."},413);let e;try{e=JSON.parse(s)}catch{return t({message:"Solicitud invalida."},400)}if(!e||!["create","poll","remove","offer","answer"].includes(e.action)||typeof e.session!="string"||!/^[0-9a-f-]{36}$/i.test(e.session))return t({message:"Emparejamiento invalido."},400);let l=["create","poll","remove"].includes(e.action);if(l){let a=await h(u);if(!a||a.blocked)return t({message:"Inicia sesion para emparejar."},401)}if((!l||e.action==="create")&&(typeof e.secret!="string"||!/^[a-f0-9]{64}$/.test(e.secret)))return t({message:"QR invalido."},400);if(["create","answer"].includes(e.action)&&(typeof e.sdp!="string"||!e.sdp.length||new TextEncoder().encode(e.sdp).length>3e4))return t({message:"Enlace invalido."},400);if(!l&&(typeof e.claim!="string"||!/^[0-9a-f-]{36}$/i.test(e.claim)))return t({message:"Celular invalido."},400);let o=await r(p.supabaseUrl+"/rest/v1/rpc/lz_box_pair_exchange",{method:"POST",headers:{apikey:p.publishableKey,...l?{Authorization:"Bearer "+u}:{},"Content-Type":"application/json"},body:JSON.stringify({p_action:e.action,p_id:e.session,p_secret:e.secret||null,p_sdp:e.sdp||null,p_claim:e.claim||null})});if(!o.ok){let a;try{a=await o.json()}catch{}return t({message:a?.message?.match(/^(El QR|Emparejamiento|Este QR|Respuesta de enlace|Espera dos|Inicia sesion)/)?a.message:"No se pudo completar el emparejamiento. Genera otro QR."},o.status===401||o.status===403?403:409)}return t(await o.json())}var w=38e5;async function _(n,{fetchUpstream:r,verify:h,token:u}){let t=(c,f=200)=>Response.json(c,{status:f,headers:{"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"}});if(n.method!=="POST")return t({message:"Metodo no permitido."},405);if(n.headers.get("Origin")!==new URL(n.url).origin)return t({message:"Solicitud no permitida."},403);if(!n.headers.get("Content-Type")?.startsWith("application/json"))return t({message:"Solicitud invalida."},415);if(Number(n.headers.get("Content-Length")||0)>w)return t({message:"El trabajo es demasiado grande para la biblioteca de la cuenta (m\xE1x. 3.5 MB). Se conserva en esta computadora."},413);let s=await n.text();if(s.length>w)return t({message:"El trabajo es demasiado grande para la biblioteca de la cuenta (m\xE1x. 3.5 MB). Se conserva en esta computadora."},413);let e;try{e=JSON.parse(s)}catch{return t({message:"Solicitud invalida."},400)}if(!e||!["list","get","put","rename","delete","restore","purge"].includes(e.action))return t({message:"Accion invalida."},400);if(e.action!=="list"&&(typeof e.id!="string"||!/^[0-9a-f-]{36}$/i.test(e.id)))return t({message:"Elemento invalido."},400);if(e.action==="put"&&(!e.item||typeof e.item!="object"||!["file","prepared","template"].includes(e.item.kind)||typeof e.item.name!="string"||!Number.isInteger(e.item.format)))return t({message:"Elemento invalido."},400);let o=await h(u);if(!o||o.blocked)return t({message:"Inicia sesi\xF3n para sincronizar la biblioteca con tu cuenta."},401);let a=e.action==="put"?e.item:e.action==="rename"?{name:String(e.name||"")}:null,i=await r(p.supabaseUrl+"/rest/v1/rpc/lz_box_library",{method:"POST",headers:{apikey:p.publishableKey,Authorization:"Bearer "+u,"Content-Type":"application/json"},body:JSON.stringify({p_action:e.action,p_id:e.id||null,p_item:a})});if(!i.ok){let c;try{c=await i.json()}catch{}return i.status===404||c?.code==="PGRST202"?t({message:"La biblioteca de la cuenta a\xFAn no est\xE1 activada en el servidor. Los trabajos se guardan en esta computadora.",code:"not-enabled"},503):t({message:c?.message?.match(/^(Inicia sesion|Elemento|El elemento|Este trabajo|La biblioteca|Nombre|Primero|Accion)/)?c.message:"No se pudo completar la operaci\xF3n en la biblioteca de la cuenta."},i.status===401||i.status===403?403:409)}return t(await i.json())}var v="__Host-lz_session",m={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Cross-Origin-Opener-Policy":"same-origin","Cross-Origin-Embedder-Policy":"credentialless"},d=(n,r=200,h={})=>new Response(JSON.stringify(n),{status:r,headers:{...m,"Content-Type":"application/json",...h}});function g(n,r){return`${v}=${n||""}; Path=/; HttpOnly; Secure; SameSite=Lax; ${r===null?"":"Max-Age="+r}`}function b(n){return n.headers.get("Cookie")?.split(";").map(r=>r.trim()).find(r=>r.startsWith(v+"="))?.slice(v.length+1)||null}var S={crop:"/crop.html",editor:"/editor.html",recolor:"/editor.html?tool=recolor",opacity:"/opacity.html",thickness:"/thickness.html",texture:"/textures.html",text:"/text-creator.html",mockups:"/mockups.html",vectorize:"/vectorize.html",analyzer:"/analyzer.html",sheet:"/gang-sheet.html",color:"/color-enhance.html",upscale:"/upscale.html",extract:"/extract.html"};function E(n){return n.pathname==="/premium.html"?"editor":n.pathname==="/editor.html"?n.searchParams.get("tool")==="recolor"?"recolor":"editor":Object.keys(S).find(r=>S[r]===n.pathname)}function T(n,r){let h=new Set(r.filter(t=>t.enabled).map(t=>t.id)),u=t=>{let s=E(new URL(t,"https://local.test"));return!s||h.has(s)};return n.replace(/<article\b[^>]*class="tool-card"[^>]*>[\s\S]*?<\/article>/g,t=>{let s=t.match(/class="open-tool" href="([^"]+)"/);return s&&!u(s[1])?"":t}).replace(/<a\b[^>]*href="([^"]+)"[^>]*>[\s\S]*?<\/a>/g,(t,s)=>u(s)?t:"")}function C({assets:n,fetchUpstream:r=fetch}={}){async function h(){let t=await r(p.supabaseUrl+"/rest/v1/lz_tools?select=id,name,enabled",{headers:{apikey:p.publishableKey,Authorization:"Bearer "+p.publishableKey}});if(!t.ok)throw new Error("No se pudo consultar las herramientas.");return t.json()}async function u(t,s=!1){if(!t||t.length>8192||!/^[A-Za-z0-9_.-]+$/.test(t))return null;let e=p.supabaseUrl,l={apikey:p.publishableKey,Authorization:"Bearer "+t},o=await r(e+"/auth/v1/user",{headers:l});if(o.status===401||o.status===403)return null;if(!o.ok)throw new Error("No se pudo verificar la sesi\xF3n.");let a=await o.json();if(!a.id)return null;if(s&&!(await r(e+"/rest/v1/rpc/lz_ensure_profile",{method:"POST",headers:{...l,"Content-Type":"application/json"},body:"{}"})).ok)throw new Error("No se pudo crear tu perfil.");let i=await r(e+"/rest/v1/lz_profiles?id=eq."+encodeURIComponent(a.id)+"&select=id,blocked",{headers:l});if(!i.ok)throw new Error("No se pudo verificar tu cuenta.");let c=await i.json();return c[0]?{user:a,blocked:c[0].blocked}:null}return{async fetch(t){let s=new URL(t.url),e;try{e=decodeURIComponent(s.pathname)}catch{return d({message:"Ruta inv\xE1lida."},400)}if(e.includes("\\")||e.includes("\0")||e.split("/").some(l=>l===".."))return d({message:"Ruta inv\xE1lida."},400);e==="/"&&(e="/index.html");try{if(e==="/api/box/pair")return await x(t,{fetchUpstream:r,verify:u,token:b(t)});if(e==="/api/box/library")return await _(t,{fetchUpstream:r,verify:u,token:b(t)});if(e==="/api/account/session"){if(t.method!=="POST")return d({message:"M\xE9todo no permitido."},405);if(t.headers.get("Origin")!==s.origin)return d({message:"Solicitud no permitida."},403);if(!t.headers.get("Content-Type")?.startsWith("application/json"))return d({message:"Solicitud inv\xE1lida."},415);if(Number(t.headers.get("Content-Length")||0)>1e4)return d({message:"Solicitud demasiado grande."},413);let a=await t.text();if(a.length>1e4)return d({message:"Solicitud demasiado grande."},413);let i;try{i=JSON.parse(a)}catch{return d({message:"Solicitud inv\xE1lida."},400)}if(i.access_token===null)return d({ok:!0},200,{"Set-Cookie":g(null,0)});let c=typeof i.access_token=="string"?i.access_token:null,f=await u(c,!0);return f?f.blocked?d({message:"Tu cuenta est\xE1 suspendida. Comun\xEDcate con el administrador."},403,{"Set-Cookie":g(null,0)}):d({ok:!0},200,{"Set-Cookie":g(c,i.remember===!1?null:3600)}):d({message:"Inicia sesi\xF3n para continuar."},401,{"Set-Cookie":g(null,0)})}if(e==="/box"||e==="/box/")return["GET","HEAD"].includes(t.method)?new Response(null,{status:307,headers:{...m,Location:"/box/index.html"+s.search}}):d({message:"M\xE9todo no permitido."},405);let l=n[e];if(!l)return new Response("No encontrado",{status:404,headers:m});if(!["GET","HEAD"].includes(t.method))return d({message:"M\xE9todo no permitido."},405);if(!l.public){let a=await u(b(t));if(!a||a.blocked){if(l.type.startsWith("text/html")){let i=e.slice(1)+s.search;return new Response(null,{status:303,headers:{...m,Location:"/account.html?return="+encodeURIComponent(i),"Set-Cookie":g(null,0)}})}return d({message:a?.blocked?"Cuenta suspendida.":"Inicia sesi\xF3n para usar las herramientas."},a?.blocked?403:401)}}let o=l.body;if(l.type.startsWith("text/html")&&e!=="/account.html"){let a=await h(),i=E(s);if(i&&!a.some(c=>c.id===i&&c.enabled))return new Response('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Herramienta desactivada</title><link rel="stylesheet" href="account.css"><body class="account-body"><main class="account-main"><h1>Herramienta desactivada</h1><p>El administrador ha desactivado esta herramienta.</p><a class="account-primary" href="/index.html">Ver herramientas disponibles</a></main></body></html>',{status:403,headers:{...m,"Content-Type":"text/html; charset=utf-8"}});o=T(o,a),e==="/editor.html"&&!a.some(c=>c.id==="recolor"&&c.enabled)&&(o=o.replace("<body",'<body data-recolor-disabled="true"'))}return new Response(t.method==="HEAD"?null:o,{headers:{...m,"Content-Type":l.type}})}catch{return d({message:"No pudimos verificar el acceso. Intenta de nuevo en unos momentos."},503)}}}}var B=C({assets:y});export{B as default};
+`,type:"text/javascript; charset=utf-8",public:!1}};var p=Object.freeze({supabaseUrl:"https://mmqqfeywxvlwzmxsbxic.supabase.co",publishableKey:"sb_publishable_2Tp3tasLtQze6B2Ac9IQCw_zRwueNWd",googleEnabled:!1,enforceToolAccess:!0});async function x(n,{fetchUpstream:r,verify:h,token:u}){let t=(a,i=200)=>Response.json(a,{status:i,headers:{"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"}});if(n.method!=="POST")return t({message:"Metodo no permitido."},405);if(n.headers.get("Origin")!==new URL(n.url).origin)return t({message:"Solicitud no permitida."},403);if(!n.headers.get("Content-Type")?.startsWith("application/json"))return t({message:"Solicitud invalida."},415);if(Number(n.headers.get("Content-Length")||0)>4e4)return t({message:"Solicitud demasiado grande."},413);let s=await n.text();if(s.length>4e4)return t({message:"Solicitud demasiado grande."},413);let e;try{e=JSON.parse(s)}catch{return t({message:"Solicitud invalida."},400)}if(!e||!["create","poll","remove","offer","answer"].includes(e.action)||typeof e.session!="string"||!/^[0-9a-f-]{36}$/i.test(e.session))return t({message:"Emparejamiento invalido."},400);let l=["create","poll","remove"].includes(e.action);if(l){let a=await h(u);if(!a||a.blocked)return t({message:"Inicia sesion para emparejar."},401)}if((!l||e.action==="create")&&(typeof e.secret!="string"||!/^[a-f0-9]{64}$/.test(e.secret)))return t({message:"QR invalido."},400);if(["create","answer"].includes(e.action)&&(typeof e.sdp!="string"||!e.sdp.length||new TextEncoder().encode(e.sdp).length>3e4))return t({message:"Enlace invalido."},400);if(!l&&(typeof e.claim!="string"||!/^[0-9a-f-]{36}$/i.test(e.claim)))return t({message:"Celular invalido."},400);let o=await r(p.supabaseUrl+"/rest/v1/rpc/lz_box_pair_exchange",{method:"POST",headers:{apikey:p.publishableKey,...l?{Authorization:"Bearer "+u}:{},"Content-Type":"application/json"},body:JSON.stringify({p_action:e.action,p_id:e.session,p_secret:e.secret||null,p_sdp:e.sdp||null,p_claim:e.claim||null})});if(!o.ok){let a;try{a=await o.json()}catch{}return t({message:a?.message?.match(/^(El QR|Emparejamiento|Este QR|Respuesta de enlace|Espera dos|Inicia sesion)/)?a.message:"No se pudo completar el emparejamiento. Genera otro QR."},o.status===401||o.status===403?403:409)}return t(await o.json())}var w=38e5;async function _(n,{fetchUpstream:r,verify:h,token:u}){let t=(c,f=200)=>Response.json(c,{status:f,headers:{"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"}});if(n.method!=="POST")return t({message:"Metodo no permitido."},405);if(n.headers.get("Origin")!==new URL(n.url).origin)return t({message:"Solicitud no permitida."},403);if(!n.headers.get("Content-Type")?.startsWith("application/json"))return t({message:"Solicitud invalida."},415);if(Number(n.headers.get("Content-Length")||0)>w)return t({message:"El trabajo es demasiado grande para la biblioteca de la cuenta (m\xE1x. 3.5 MB). Se conserva en esta computadora."},413);let s=await n.text();if(s.length>w)return t({message:"El trabajo es demasiado grande para la biblioteca de la cuenta (m\xE1x. 3.5 MB). Se conserva en esta computadora."},413);let e;try{e=JSON.parse(s)}catch{return t({message:"Solicitud invalida."},400)}if(!e||!["list","get","put","rename","delete","restore","purge"].includes(e.action))return t({message:"Accion invalida."},400);if(e.action!=="list"&&(typeof e.id!="string"||!/^[0-9a-f-]{36}$/i.test(e.id)))return t({message:"Elemento invalido."},400);if(e.action==="put"&&(!e.item||typeof e.item!="object"||!["file","prepared","template"].includes(e.item.kind)||typeof e.item.name!="string"||!Number.isInteger(e.item.format)))return t({message:"Elemento invalido."},400);let o=await h(u);if(!o||o.blocked)return t({message:"Inicia sesi\xF3n para sincronizar la biblioteca con tu cuenta."},401);let a=e.action==="put"?e.item:e.action==="rename"?{name:String(e.name||"")}:null,i=await r(p.supabaseUrl+"/rest/v1/rpc/lz_box_library",{method:"POST",headers:{apikey:p.publishableKey,Authorization:"Bearer "+u,"Content-Type":"application/json"},body:JSON.stringify({p_action:e.action,p_id:e.id||null,p_item:a})});if(!i.ok){let c;try{c=await i.json()}catch{}return i.status===404||c?.code==="PGRST202"?t({message:"La biblioteca de la cuenta a\xFAn no est\xE1 activada en el servidor. Los trabajos se guardan en esta computadora.",code:"not-enabled"},503):t({message:c?.message?.match(/^(Inicia sesion|Elemento|El elemento|Este trabajo|La biblioteca|Nombre|Primero|Accion)/)?c.message:"No se pudo completar la operaci\xF3n en la biblioteca de la cuenta."},i.status===401||i.status===403?403:409)}return t(await i.json())}var v="__Host-lz_session",m={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Cross-Origin-Opener-Policy":"same-origin","Cross-Origin-Embedder-Policy":"credentialless"},d=(n,r=200,h={})=>new Response(JSON.stringify(n),{status:r,headers:{...m,"Content-Type":"application/json",...h}});function g(n,r){return`${v}=${n||""}; Path=/; HttpOnly; Secure; SameSite=Lax; ${r===null?"":"Max-Age="+r}`}function b(n){return n.headers.get("Cookie")?.split(";").map(r=>r.trim()).find(r=>r.startsWith(v+"="))?.slice(v.length+1)||null}var S={crop:"/crop.html",editor:"/editor.html",recolor:"/editor.html?tool=recolor",opacity:"/opacity.html",thickness:"/thickness.html",texture:"/textures.html",text:"/text-creator.html",mockups:"/mockups.html",vectorize:"/vectorize.html",analyzer:"/analyzer.html",sheet:"/gang-sheet.html",color:"/color-enhance.html",upscale:"/upscale.html",extract:"/extract.html"};function E(n){return n.pathname==="/premium.html"?"editor":n.pathname==="/editor.html"?n.searchParams.get("tool")==="recolor"?"recolor":"editor":Object.keys(S).find(r=>S[r]===n.pathname)}function k(n,r){let h=new Set(r.filter(t=>t.enabled).map(t=>t.id)),u=t=>{let s=E(new URL(t,"https://local.test"));return!s||h.has(s)};return n.replace(/<article\b[^>]*class="tool-card"[^>]*>[\s\S]*?<\/article>/g,t=>{let s=t.match(/class="open-tool" href="([^"]+)"/);return s&&!u(s[1])?"":t}).replace(/<a\b[^>]*href="([^"]+)"[^>]*>[\s\S]*?<\/a>/g,(t,s)=>u(s)?t:"")}function C({assets:n,fetchUpstream:r=fetch}={}){async function h(){let t=await r(p.supabaseUrl+"/rest/v1/lz_tools?select=id,name,enabled",{headers:{apikey:p.publishableKey,Authorization:"Bearer "+p.publishableKey}});if(!t.ok)throw new Error("No se pudo consultar las herramientas.");return t.json()}async function u(t,s=!1){if(!t||t.length>8192||!/^[A-Za-z0-9_.-]+$/.test(t))return null;let e=p.supabaseUrl,l={apikey:p.publishableKey,Authorization:"Bearer "+t},o=await r(e+"/auth/v1/user",{headers:l});if(o.status===401||o.status===403)return null;if(!o.ok)throw new Error("No se pudo verificar la sesi\xF3n.");let a=await o.json();if(!a.id)return null;if(s&&!(await r(e+"/rest/v1/rpc/lz_ensure_profile",{method:"POST",headers:{...l,"Content-Type":"application/json"},body:"{}"})).ok)throw new Error("No se pudo crear tu perfil.");let i=await r(e+"/rest/v1/lz_profiles?id=eq."+encodeURIComponent(a.id)+"&select=id,blocked",{headers:l});if(!i.ok)throw new Error("No se pudo verificar tu cuenta.");let c=await i.json();return c[0]?{user:a,blocked:c[0].blocked}:null}return{async fetch(t){let s=new URL(t.url),e;try{e=decodeURIComponent(s.pathname)}catch{return d({message:"Ruta inv\xE1lida."},400)}if(e.includes("\\")||e.includes("\0")||e.split("/").some(l=>l===".."))return d({message:"Ruta inv\xE1lida."},400);e==="/"&&(e="/index.html");try{if(e==="/api/box/pair")return await x(t,{fetchUpstream:r,verify:u,token:b(t)});if(e==="/api/box/library")return await _(t,{fetchUpstream:r,verify:u,token:b(t)});if(e==="/api/account/session"){if(t.method!=="POST")return d({message:"M\xE9todo no permitido."},405);if(t.headers.get("Origin")!==s.origin)return d({message:"Solicitud no permitida."},403);if(!t.headers.get("Content-Type")?.startsWith("application/json"))return d({message:"Solicitud inv\xE1lida."},415);if(Number(t.headers.get("Content-Length")||0)>1e4)return d({message:"Solicitud demasiado grande."},413);let a=await t.text();if(a.length>1e4)return d({message:"Solicitud demasiado grande."},413);let i;try{i=JSON.parse(a)}catch{return d({message:"Solicitud inv\xE1lida."},400)}if(i.access_token===null)return d({ok:!0},200,{"Set-Cookie":g(null,0)});let c=typeof i.access_token=="string"?i.access_token:null,f=await u(c,!0);return f?f.blocked?d({message:"Tu cuenta est\xE1 suspendida. Comun\xEDcate con el administrador."},403,{"Set-Cookie":g(null,0)}):d({ok:!0},200,{"Set-Cookie":g(c,i.remember===!1?null:3600)}):d({message:"Inicia sesi\xF3n para continuar."},401,{"Set-Cookie":g(null,0)})}if(e==="/box"||e==="/box/")return["GET","HEAD"].includes(t.method)?new Response(null,{status:307,headers:{...m,Location:"/box/index.html"+s.search}}):d({message:"M\xE9todo no permitido."},405);let l=n[e];if(!l)return new Response("No encontrado",{status:404,headers:m});if(!["GET","HEAD"].includes(t.method))return d({message:"M\xE9todo no permitido."},405);if(!l.public){let a=await u(b(t));if(!a||a.blocked){if(l.type.startsWith("text/html")){let i=e.slice(1)+s.search;return new Response(null,{status:303,headers:{...m,Location:"/account.html?return="+encodeURIComponent(i),"Set-Cookie":g(null,0)}})}return d({message:a?.blocked?"Cuenta suspendida.":"Inicia sesi\xF3n para usar las herramientas."},a?.blocked?403:401)}}let o=l.body;if(l.type.startsWith("text/html")&&e!=="/account.html"){let a=await h(),i=E(s);if(i&&!a.some(c=>c.id===i&&c.enabled))return new Response('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Herramienta desactivada</title><link rel="stylesheet" href="account.css"><body class="account-body"><main class="account-main"><h1>Herramienta desactivada</h1><p>El administrador ha desactivado esta herramienta.</p><a class="account-primary" href="/index.html">Ver herramientas disponibles</a></main></body></html>',{status:403,headers:{...m,"Content-Type":"text/html; charset=utf-8"}});o=k(o,a),e==="/editor.html"&&!a.some(c=>c.id==="recolor"&&c.enabled)&&(o=o.replace("<body",'<body data-recolor-disabled="true"'))}return new Response(t.method==="HEAD"?null:o,{headers:{...m,"Content-Type":l.type}})}catch{return d({message:"No pudimos verificar el acceso. Intenta de nuevo en unos momentos."},503)}}}}var B=C({assets:y});export{B as default};

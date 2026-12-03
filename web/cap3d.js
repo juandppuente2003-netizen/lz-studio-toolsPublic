@@ -52,8 +52,9 @@ let loadingModel = 0;
 /** Libera la memoria de video de un modelo que ya no se ve (se vuelve a subir solo si regresas a él).
  *  Cada gorra de Meshy trae texturas 4K: tenerlas todas en la GPU puede dejar sin memoria a la placa. */
 function releaseGpu(group) {
+  const mine = new Set(allDesigns());
   group.traverse(o => {
-    if (!o.isMesh || o === design) return;
+    if (!o.isMesh || mine.has(o)) return;
     o.geometry?.dispose();
     for (const m of [].concat(o.material || [])) { for (const v of Object.values(m)) if (v?.isTexture) v.dispose(); m.dispose(); }
   });
@@ -68,44 +69,63 @@ async function setModel(id) {
   }
   if (ticket !== loadingModel) return;
   $('capLoading').hidden = true;
-  if (design) cap.group.remove(design);
+  const placed = allDesigns(); for (const d of placed) cap.group.remove(d);
   const prev = cap; scene.remove(cap.group); cap = next; if (prev !== next && prev.textured) releaseGpu(prev.group); scene.add(cap.group); cap.setColors(colors);
   const box = new THREE.Box3().setFromObject(cap.group); ground.position.y = box.min.y - 0.02;
   controls.target.set(0, (box.min.y + box.max.y) / 2 - 0.5, (box.min.z + box.max.z) / 2 + 1);
   $('capColorsPanel').hidden = !!cap.textured;
-  $('designY').max = String(Math.max(8, Math.floor((cap.surface?.maxY || 11) - 1)));
   $('capModelName').textContent = $('capModel').selectedOptions[0]?.textContent || 'Gorra';
-  if (design) cap.group.add(design);
-  buildDesign(); status(logo ? 'Modelo listo. Arrastra el logo para moverlo.' : 'Modelo listo. Carga tu logo.');
+  for (const d of placed) cap.group.add(d);
+  if (!cap.sides && zoneKey !== 'front') { saveZone(); loadZone('front'); }
+  eachZone(() => buildDesign()); syncZoneUI(false); status(logo ? 'Modelo listo. Arrastra el logo para moverlo.' : 'Modelo listo. Carga tu logo.');
 }
 
 // ------------------------------- Estado del diseño -------------------------------
-const state = { finish: 'plate', width: 9, x: 0, y: 6.2, rotation: 0, thickness: 3, border: 1.5, borderColor: '#ffffff', curvature: 1, vinylOriginal: false, vinylColor: '#c9a646', flockOriginal: true, flockColor: '#151617' };
-let logo = null, design = null;
+const baseState = { finish: 'plate', width: 9, x: 0, y: 6.2, rotation: 0, thickness: 3, border: 1.5, borderColor: '#ffffff', curvature: 1, vinylOriginal: false, vinylColor: '#c9a646', flockOriginal: true, flockColor: '#151617' };
+// Zonas: cada una con su logo, acabado, tamaño y posición. Izquierdo/derecho = como la trae puesta quien la usa.
+const ZONES = {
+  front: { label: 'Frente', view: 'front', place: { width: 9, x: 0, y: 6.2 } },
+  left: { label: 'Costado izquierdo', view: 'left', place: { width: 5, x: 0, y: 4.8 } },
+  right: { label: 'Costado derecho', view: 'right', place: { width: 5, x: 0, y: 4.8 } }
+};
+const zones = {};
+for (const [k, z] of Object.entries(ZONES)) zones[k] = { state: { ...baseState, ...z.place }, logo: null, design: null, flat: null, plate: null, name: 'Sin logo', info: '' };
+let zoneKey = 'front', state = zones.front.state, logo = null, design = null, plate = null;
 const noise = sharedTextures.noiseBump(256, 90); noise.repeat.set(6, 6);
 
 let flat = null; // geometría plana y materiales del diseño actual (se reutilizan al mover)
+function saveZone() { Object.assign(zones[zoneKey], { state, logo, design, flat, info: $('detectInfo').textContent }); }
+function loadZone(k) { zoneKey = k; ({ state, logo, design, flat, plate } = zones[k]); }
+const allDesigns = () => { saveZone(); return Object.values(zones).map(z => z.design).filter(Boolean); };
+/** Corre fn con cada zona activa (para reconstruir todas al cambiar de gorra) y regresa a la zona actual. */
+function eachZone(fn) { saveZone(); const keep = zoneKey; for (const k of Object.keys(zones)) { loadZone(k); try { fn(k); } catch (e) { console.error(e); } saveZone(); } loadZone(keep); }
+const zoneSurface = () => zoneKey === 'front' ? cap.surface : cap.sides?.[zoneKey];
 // Materiales de la placa: se crean una sola vez y solo se redibuja su textura (evita que la placa salga negra en algunas tarjetas de video).
 // La imagen se sube como píxeles (DataTexture) y no como lienzo: en algunas tarjetas de video con Chrome,
 // volver a subir un lienzo deja la placa negra.
-const PLATE_TEX = 2048, plateCanvas = document.createElement('canvas'); plateCanvas.width = plateCanvas.height = PLATE_TEX;
-const plateCtx = plateCanvas.getContext('2d', { willReadFrequently: true });
-const plateTex = new THREE.DataTexture(new Uint8Array(PLATE_TEX * PLATE_TEX * 4), PLATE_TEX, PLATE_TEX);
-plateTex.colorSpace = THREE.SRGBColorSpace; plateTex.anisotropy = 8; plateTex.generateMipmaps = true;
-plateTex.minFilter = THREE.LinearMipmapLinearFilter; plateTex.magFilter = THREE.LinearFilter;
-/** Copia el lienzo a la textura volteando filas (fila 0 de la textura = parte de abajo). */
-function uploadPlate() {
-  const src = plateCtx.getImageData(0, 0, PLATE_TEX, PLATE_TEX).data, dst = plateTex.image.data, row = PLATE_TEX * 4;
-  for (let y = 0; y < PLATE_TEX; y++) dst.set(src.subarray((PLATE_TEX - 1 - y) * row, (PLATE_TEX - y) * row), y * row);
-  plateTex.needsUpdate = true;
+const PLATE_TEX = 2048;
+/** Placa de una zona: lienzo + textura en píxeles (DataTexture) + materiales de cara y canto.
+ *  La imagen se sube como píxeles y no como lienzo: en algunas tarjetas de video con Chrome, volver a subir un lienzo deja la placa negra. */
+function makePlate() {
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = PLATE_TEX;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const tex = new THREE.DataTexture(new Uint8Array(PLATE_TEX * PLATE_TEX * 4), PLATE_TEX, PLATE_TEX);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
+  const face = new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.2, metalness: 0 });
+  const edge = new THREE.MeshPhysicalMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.35 });
+  return { canvas, ctx, tex, face, edge, upload() {   // fila 0 de la textura = parte de abajo
+    const src = ctx.getImageData(0, 0, PLATE_TEX, PLATE_TEX).data, dst = tex.image.data, row = PLATE_TEX * 4;
+    for (let y = 0; y < PLATE_TEX; y++) dst.set(src.subarray((PLATE_TEX - 1 - y) * row, (PLATE_TEX - y) * row), y * row);
+    tex.needsUpdate = true;
+  } };
 }
-const plateFace = new THREE.MeshPhysicalMaterial({ map: plateTex, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.2, metalness: 0 });
-const plateEdge = new THREE.MeshPhysicalMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.35 });
-function disposeFlat() { if (!flat) return; flat.geo.dispose(); for (const m of [].concat(flat.material)) { if (m === plateFace || m === plateEdge) continue; m.map?.dispose(); m.dispose(); } flat = null; }
+for (const z of Object.values(zones)) z.plate = makePlate();
+plate = zones.front.plate;
+function disposeFlat() { if (!flat) return; flat.geo.dispose(); for (const m of [].concat(flat.material)) { if (m === plate.face || m === plate.edge) continue; m.map?.dispose(); m.dispose(); } flat = null; }
 function disposeDesign() {
   if (!design) return; cap.group.remove(design); design.geometry.dispose(); design = null;
 }
-const wrapDesign = (g, o) => cap.surface ? wrapOnSurface(g, cap.surface, o) : wrapOnCrown(g, o);
+const wrapDesign = (g, o) => { const surf = zoneSurface(); return surf ? wrapOnSurface(g, surf, o) : wrapOnCrown(g, o); };
 function placement() { return { x: state.x, y: state.y, rotation: -state.rotation * Math.PI / 180, curvature: state.curvature }; }
 function flatKey() { return JSON.stringify([logo?.id, state.finish, state.width, state.thickness, state.border, state.borderColor, state.vinylOriginal, state.vinylColor, state.flockOriginal, state.flockColor]); }
 function buildFlat() {
@@ -113,9 +133,9 @@ function buildFlat() {
   if (state.finish === 'plate') {
     const t = state.thickness / 10, outline = patchOutline(logo, state.width, state.border / 10);
     if (!outline.loops.length) { status('No se pudo trazar el contorno de la placa. Prueba con un borde mayor.', true); return false; }
-    patchTexture(logo, outline, state.borderColor, { canvas: plateCanvas, texture: plateTex }); uploadPlate();
-    plateEdge.color.set(state.borderColor === 'none' ? '#e4e7ea' : state.borderColor).multiplyScalar(0.86);   // canto un poco más oscuro que la cara: se lee el grosor
-    flat = { geo: patchGeometry(outline, t), material: [plateFace, plateEdge], gap: 0.03, width: state.width };
+    patchTexture(logo, outline, state.borderColor, { canvas: plate.canvas, texture: plate.tex }); plate.upload();
+    plate.edge.color.set(state.borderColor === 'none' ? '#e4e7ea' : state.borderColor).multiplyScalar(0.86);   // canto un poco más oscuro que la cara: se lee el grosor
+    flat = { geo: patchGeometry(outline, t), material: [plate.face, plate.edge], gap: 0.03, width: state.width };
     const pts = outline.loops.flat(), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     $('detectInfo').textContent = `Placa: ${outline.loops.length === 1 ? '1 pieza' : outline.loops.length + ' piezas'} · ${(Math.max(...xs) - Math.min(...xs)).toFixed(1)} × ${(Math.max(...ys) - Math.min(...ys)).toFixed(1)} cm con borde`;
   } else {
@@ -155,27 +175,43 @@ async function useFile(file) {
   status('Detectando el logo…');
   try {
     logo = await loadLogo(file, { removeBackground: $('removeBg').checked ? 'auto' : false }); logo.id = Date.now();
-    $('designName').textContent = file.name; $('clearDesign').hidden = false;
-    const thumb = $('logoThumb'); thumb.hidden = false; const tg = thumb.getContext('2d'); const k = Math.min(thumb.width / logo.canvas.width, thumb.height / logo.canvas.height);
-    tg.clearRect(0, 0, thumb.width, thumb.height); tg.drawImage(logo.canvas, (thumb.width - logo.canvas.width * k) / 2, (thumb.height - logo.canvas.height * k) / 2, logo.canvas.width * k, logo.canvas.height * k);
-    buildDesign();
+    zones[zoneKey].name = file.name; buildDesign(); syncZoneUI(false);
     status(logo.bgRemoved > 0.02 ? 'Logo detectado: se quitó el fondo sólido automáticamente.' : logo.hasAlpha ? 'Logo detectado con transparencia. Gira la gorra para revisarla.' : 'Logo cargado.');
   } catch (e) { console.error(e); status(e.message || 'No se pudo leer el archivo.', true); }
 }
 $('designFile').onchange = e => { useFile(e.target.files[0]); e.target.value = ''; };
 $('removeBg').onchange = () => status('Vuelve a cargar el logo para aplicar este cambio.');
-$('clearDesign').onclick = () => { logo = null; disposeDesign(); disposeFlat(); $('designName').textContent = 'Sin logo'; $('clearDesign').hidden = true; $('logoThumb').hidden = true; $('detectInfo').textContent = ''; status('Logo quitado.'); };
+$('clearDesign').onclick = () => { logo = null; disposeDesign(); disposeFlat(); zones[zoneKey].name = 'Sin logo'; $('detectInfo').textContent = ''; syncZoneUI(false); status(`Logo quitado del ${ZONES[zoneKey].label.toLowerCase()}.`); };
+function drawThumb() {
+  const thumb = $('logoThumb'); thumb.hidden = !logo; if (!logo) return;
+  const tg = thumb.getContext('2d'), k = Math.min(thumb.width / logo.canvas.width, thumb.height / logo.canvas.height);
+  tg.clearRect(0, 0, thumb.width, thumb.height); tg.drawImage(logo.canvas, (thumb.width - logo.canvas.width * k) / 2, (thumb.height - logo.canvas.height * k) / 2, logo.canvas.width * k, logo.canvas.height * k);
+}
+/** Pone los controles con los datos de la zona activa. */
+function syncZoneUI(moveCamera = true) {
+  for (const b of document.querySelectorAll('[data-zone]')) {
+    const k = b.dataset.zone, on = k === zoneKey; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on));
+    b.classList.toggle('has-logo', k === zoneKey ? !!logo : !!zones[k].logo); b.disabled = k !== 'front' && !cap.sides;
+  }
+  $('zoneHint').textContent = zoneKey === 'front' ? 'Logo principal al frente.' : `Logo del ${ZONES[zoneKey].label.toLowerCase()} (como la trae puesta quien la usa).`;
+  $('designName').textContent = zones[zoneKey].name; $('clearDesign').hidden = !logo; drawThumb();
+  if (!logo) $('detectInfo').textContent = ''; else if (zones[zoneKey].info && moveCamera) $('detectInfo').textContent = zones[zoneKey].info;
+  setFinishUI(state.finish); $('borderColor').value = state.borderColor; syncSliders();
+  $('designY').max = String(Math.max(8, Math.floor((zoneSurface()?.maxY || 11) - 1)));
+  if (moveCamera) goView(ZONES[zoneKey].view);
+}
+function switchZone(k, moveCamera = true) { if (k === zoneKey && !moveCamera) return; saveZone(); loadZone(k); syncZoneUI(moveCamera); }
+for (const b of document.querySelectorAll('[data-zone]')) b.onclick = () => { switchZone(b.dataset.zone); status(zones[b.dataset.zone].logo ? `Editando el ${ZONES[b.dataset.zone].label.toLowerCase()}.` : `${ZONES[b.dataset.zone].label}: carga el logo para esta zona.`); };
 for (const ev of ['dragover', 'drop']) wrap.addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop') useFile(e.dataTransfer.files[0]); });
 
-function setFinish(f) {
-  state.finish = f;
+function setFinish(f) { state.finish = f; setFinishUI(f); rebuild(0); }
+function setFinishUI(f) {
   for (const b of document.querySelectorAll('[data-finish]')) { const on = b.dataset.finish === f; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); }
   $('plateOptions').hidden = f !== 'plate'; $('vinylOptions').hidden = f === 'plate';
   $('vinylTitle').textContent = f === 'flock' ? 'Color del flock' : 'Color del metálico';
   $('vinylOriginal').checked = f === 'flock' ? state.flockOriginal : state.vinylOriginal;
   $('vinylColor').value = f === 'flock' ? state.flockColor : state.vinylColor;
   $('metalSwatches').hidden = f !== 'metal'; $('flockSwatches').hidden = f !== 'flock';
-  rebuild(0);
 }
 for (const b of document.querySelectorAll('[data-finish]')) b.onclick = () => setFinish(b.dataset.finish);
 
@@ -185,7 +221,7 @@ $('borderColor').onchange = e => { state.borderColor = e.target.value; rebuild(0
 $('vinylOriginal').onchange = e => { state[state.finish === 'flock' ? 'flockOriginal' : 'vinylOriginal'] = e.target.checked; rebuild(0); };
 $('vinylColor').oninput = e => { const k = state.finish === 'flock' ? 'flockColor' : 'vinylColor'; state[k] = e.target.value; state[state.finish === 'flock' ? 'flockOriginal' : 'vinylOriginal'] = false; $('vinylOriginal').checked = false; rebuild(); };
 for (const b of document.querySelectorAll('[data-vinyl]')) { b.style.background = b.dataset.vinyl; b.onclick = () => { $('vinylColor').value = b.dataset.vinyl; $('vinylColor').dispatchEvent(new Event('input')); }; }
-$('centerDesign').onclick = () => { Object.assign(state, { x: 0, y: 6.2, rotation: 0 }); for (const [id, k, fmt] of ranges) { $(id).value = state[k]; $(id + 'Out').textContent = fmt(state[k]); } rebuild(0); };
+$('centerDesign').onclick = () => { Object.assign(state, { x: ZONES[zoneKey].place.x, y: ZONES[zoneKey].place.y, rotation: 0 }); for (const [id, k, fmt] of ranges) { $(id).value = state[k]; $(id + 'Out').textContent = fmt(state[k]); } rebuild(0); };
 
 // Colores de la gorra
 const parts = [['front', 'Frente'], ['mesh', 'Malla'], ['visor', 'Visera'], ['under', 'Bajo visera'], ['thread', 'Costuras'], ['button', 'Botón'], ['snap', 'Broche']];
@@ -201,9 +237,9 @@ syncParts();
 const backgrounds = { studio: ['#e6e8ea', '#c9cdd1'], white: ['#ffffff', '#f1f2f3'], dark: ['#26292d', '#0d0f11'], transparent: null };
 function setBackground(v) { const b = backgrounds[v]; wrap.dataset.bg = v; wrap.style.background = b ? `radial-gradient(120% 90% at 50% 30%, ${b[0]}, ${b[1]})` : ''; ground.material.opacity = v === 'dark' ? 0.45 : 0.22; }
 $('capBackground').onchange = e => setBackground(e.target.value); setBackground('studio');
-const views = { front: [0, 2, 52], three: [34, 10, 40], side: [52, 3, -1], back: [0, 7, -52], top: [0, 50, 10] };
+const views = { front: [0, 2, 52], three: [34, 10, 40], side: [52, 3, -1], back: [0, 7, -52], top: [0, 50, 10], left: [50, 6, 6], right: [-50, 6, 6] };
 let tween = null;
-function goView(v) { const to = new THREE.Vector3(...views[v]).add(controls.target); tween = { from: camera.position.clone(), to, t: 0 }; for (const b of document.querySelectorAll('[data-view]')) b.classList.toggle('active', b.dataset.view === v); }
+function goView(v) { const to = new THREE.Vector3(...views[v]).add(controls.target); tween = { from: camera.position.clone(), to, t: 0 }; for (const b of document.querySelectorAll('[data-view]')) b.classList.toggle('active', b.dataset.view === v || (v === 'left' && b.dataset.view === 'side')); }
 for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => goView(b.dataset.view);
 $('autoRotate').onchange = e => { controls.autoRotate = e.target.checked; controls.autoRotateSpeed = 2.2; };
 camera.position.set(...views.three).add(controls.target);
@@ -215,25 +251,26 @@ function hit(ev, objects) {
   const r = renderer.domElement.getBoundingClientRect(); ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, camera); return ray.intersectObjects(objects, true)[0] || null;
 }
-const capObjects = () => cap.meshes || cap.group.children.filter(o => o !== design);
+const capObjects = () => { const mine = new Set(allDesigns()); return cap.meshes || cap.group.children.filter(o => !mine.has(o)); };
 function syncSliders() { for (const [id, k, fmt] of ranges) { $(id).value = state[k]; $(id + 'Out').textContent = fmt(state[k]); } }
 function queuePlace(scale = 1) { if (placeQueued) { placeQueued = scale; return; } placeQueued = scale; requestAnimationFrame(() => { const sc = placeQueued; placeQueued = false; placeDesign(sc === true ? 1 : sc); }); }
 function moveTo(ev) {
-  const h = hit(ev, capObjects()); if (!h || !cap.surface?.arcAt) return;
-  const p = cap.group.worldToLocal(h.point.clone()), a = cap.surface.arcAt(p.x, p.y);
+  const surf = zoneSurface(), h = hit(ev, capObjects()); if (!h || !surf?.arcAt) return;
+  const p = cap.group.worldToLocal(h.point.clone()), a = surf.arcAt(p.x, p.y, p.z);
   state.x = Math.max(-8, Math.min(8, a.X - gesture.offX)); state.y = Math.max(1.5, Math.min(Number($('designY').max), a.Y - gesture.offY));
   queuePlace();
 }
 wrap.addEventListener('pointerdown', ev => {
-  if (!design) return;
+  if (!allDesigns().length) return;
   pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
   if (gesture) { // segundo dedo: pellizcar para escalar y girar
     if (pointers.size === 2) { const [a, b] = [...pointers.values()]; gesture.pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x), width: state.width, rot: state.rotation }; }
     ev.stopPropagation(); return;
   }
-  const h = hit(ev, [design]); if (!h) { pointers.delete(ev.pointerId); return; }
+  const h = hit(ev, allDesigns()); if (!h) { pointers.delete(ev.pointerId); return; }
+  const owner = Object.keys(zones).find(k => zones[k].design === h.object); if (owner && owner !== zoneKey) switchZone(owner, false);
   ev.stopPropagation(); ev.preventDefault(); controls.enabled = false; wrap.setPointerCapture?.(ev.pointerId);
-  const p = cap.group.worldToLocal(h.point.clone()), a = cap.surface?.arcAt ? cap.surface.arcAt(p.x, p.y) : { X: state.x, Y: state.y };
+  const p = cap.group.worldToLocal(h.point.clone()), surf = zoneSurface(), a = surf?.arcAt ? surf.arcAt(p.x, p.y, p.z) : { X: state.x, Y: state.y };
   gesture = { offX: a.X - state.x, offY: a.Y - state.y }; wrap.classList.add('dragging');
 }, true);
 wrap.addEventListener('pointermove', ev => {
@@ -255,7 +292,8 @@ function endGesture(ev) {
 }
 wrap.addEventListener('pointerup', endGesture, true); wrap.addEventListener('pointercancel', endGesture, true);
 wrap.addEventListener('wheel', ev => {
-  if (!design || !hit(ev, [design])) return;
+  const wh = design || allDesigns().length ? hit(ev, allDesigns()) : null; if (!wh) return;
+  const owner = Object.keys(zones).find(k => zones[k].design === wh.object); if (owner && owner !== zoneKey) switchZone(owner, false);
   ev.preventDefault(); ev.stopPropagation();
   if (ev.shiftKey || ev.altKey) state.rotation = Math.max(-45, Math.min(45, state.rotation + Math.sign(ev.deltaY) * 2));
   else state.width = Math.max(3, Math.min(14, state.width * (ev.deltaY > 0 ? 0.96 : 1.04)));
@@ -379,7 +417,7 @@ if (arLink.relList?.supports?.('ar')) {
 if (new URLSearchParams(location.search).has('debug')) window.__cap3d = { THREE, scene, get cap() { return cap; }, camera, renderer, get design() { return design; } };
 // Si el navegador pierde el contexto 3D (poca memoria de video), se recupera y se vuelve a armar la placa.
 renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); status('Recuperando la vista 3D…'); });
-renderer.domElement.addEventListener('webglcontextrestored', () => { plateTex.needsUpdate = true; disposeFlat(); rebuild(0); status(logo ? 'Vista 3D recuperada.' : 'Modelo listo. Carga tu logo.'); });
+renderer.domElement.addEventListener('webglcontextrestored', () => { eachZone(() => { plate.tex.needsUpdate = true; disposeFlat(); buildDesign(); }); status('Vista 3D recuperada.'); });
 $('capModel').innerHTML = '';
 for (const c of GLTF_CAPS) { const o = document.createElement('option'); o.value = c.id; o.textContent = c.name; $('capModel').append(o); }
 if (!GLTF_CAPS.length) { const o = document.createElement('option'); o.value = 'basica'; o.textContent = 'Trucker básica'; $('capModel').append(o); }
