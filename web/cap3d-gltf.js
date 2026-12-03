@@ -6,7 +6,7 @@ import { MeshoptDecoder } from './vendor/three-addons/meshopt_decoder.module.js'
 
 export const GLTF_CAPS = [
   { id: 'trucker-545', name: 'Trucker 545 · azul rey / blanco', url: 'assets/caps/trucker-545.glb?v=2', widthCm: 18 },
-  { id: 'trucker-negra', name: 'Trucker · negra', url: 'assets/caps/trucker-negra.glb?v=1', widthCm: 18 },
+  { id: 'trucker-negra', name: 'Trucker · negra', url: 'assets/caps/trucker-negra.glb?v=2', widthCm: 18 },
   { id: 'trucker-verde', name: 'Trucker · verde', url: 'assets/caps/trucker-verde.glb?v=1', widthCm: 18 },
   { id: 'beisbol-negra', name: 'Beisbolera · negra', url: 'assets/caps/beisbol-negra.glb?v=1', widthCm: 18 },
   { id: 'trucker-roja-negra', name: 'Trucker · roja / malla negra', url: 'assets/caps/trucker-roja-negra.glb?v=1', widthCm: 18 },

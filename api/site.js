@@ -16726,7 +16726,7 @@ import { MeshoptDecoder } from './vendor/three-addons/meshopt_decoder.module.js'
 
 export const GLTF_CAPS = [
   { id: 'trucker-545', name: 'Trucker 545 \xB7 azul rey / blanco', url: 'assets/caps/trucker-545.glb?v=2', widthCm: 18 },
-  { id: 'trucker-negra', name: 'Trucker \xB7 negra', url: 'assets/caps/trucker-negra.glb?v=1', widthCm: 18 },
+  { id: 'trucker-negra', name: 'Trucker \xB7 negra', url: 'assets/caps/trucker-negra.glb?v=2', widthCm: 18 },
   { id: 'trucker-verde', name: 'Trucker \xB7 verde', url: 'assets/caps/trucker-verde.glb?v=1', widthCm: 18 },
   { id: 'beisbol-negra', name: 'Beisbolera \xB7 negra', url: 'assets/caps/beisbol-negra.glb?v=1', widthCm: 18 },
   { id: 'trucker-roja-negra', name: 'Trucker \xB7 roja / malla negra', url: 'assets/caps/trucker-roja-negra.glb?v=1', widthCm: 18 },
@@ -17018,7 +17018,7 @@ function distToLoop(p, loop) { let best = Infinity; for (let i = 0; i < loop.len
  */
 export function patchGeometry(outline, thicknessCm, step = 0) {
   if (!step) { const ar = outline.loops.reduce((s, l) => s + Math.abs(area(l)), 0); step = Math.max(0.22, Math.sqrt(ar / 2200)); }
-  const pos = [], uv = [], idx = [], { x0, y0, w, h } = outline.texRect;
+  const pos = [], uv = [], idx = [], col = [], { x0, y0, w, h } = outline.texRect;
   let frontCount = 0;
   const loops = outline.loops.map(l => densify(l, step));
   const bevel = Math.min(0.05, thicknessCm * 0.3);
@@ -17039,7 +17039,7 @@ export function patchGeometry(outline, thicknessCm, step = 0) {
   for (const pass of ['front', 'back']) {
     for (const f of faces) {
       const base = pos.length / 3, z = pass === 'front' ? thicknessCm : 0;
-      for (const [x, y] of f.all) { pos.push(x, y, z); uv.push((x - x0) / w, (y - y0) / h); }
+      for (const [x, y] of f.all) { pos.push(x, y, z); uv.push((x - x0) / w, (y - y0) / h); col.push(1, 1, 1); }
       for (const [a, b, c] of f.tris) {
         const A = f.all[a], Bp = f.all[b], C = f.all[c];
         if (Math.abs((Bp[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (Bp[1] - A[1])) < 1e-7) continue; // tri\xE1ngulos degenerados: normales NaN
@@ -17053,12 +17053,15 @@ export function patchGeometry(outline, thicknessCm, step = 0) {
     const n = loop.length, rings = [[0, 0], [thicknessCm - bevel, 0], [thicknessCm, bevel]], base = pos.length / 3;
     for (let i = 0; i < n; i++) {
       const a = loop[(i - 1 + n) % n], b = loop[(i + 1) % n]; let nx = b[1] - a[1], ny = -(b[0] - a[0]); const L = Math.hypot(nx, ny) || 1; nx /= L; ny /= L;
-      for (const [z, inset] of rings) { pos.push(loop[i][0] - nx * inset, loop[i][1] - ny * inset, z); uv.push((loop[i][0] - x0) / w, (loop[i][1] - y0) / h); }
+      for (const [z, inset] of rings) {
+        pos.push(loop[i][0] - nx * inset, loop[i][1] - ny * inset, z); uv.push((loop[i][0] - x0) / w, (loop[i][1] - y0) / h);
+        const k = z === 0 ? 0.58 : 1; col.push(k, k, k);   // el canto se oscurece hacia la gorra: se ve el grosor y que est\xE1 pegada
+      }
     }
-    for (let i = 0; i < n; i++) { const j = (i + 1) % n; for (let r = 0; r < 2; r++) { const a = base + i * 3 + r, b = base + j * 3 + r, c = a + 1, d = b + 1; idx.push(a, b, d, a, d, c); } }
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; for (let r = 0; r < 2; r++) { const a = base + i * 3 + r, b = base + j * 3 + r, c = a + 1, d = b + 1; idx.push(a, d, b, a, c, d); } }   // canto hacia afuera (antes quedaba al rev\xE9s y se ve\xEDa transparente)
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
   g.addGroup(0, frontCount, 0); g.addGroup(frontCount, idx.length - frontCount, 1);
   return g;
 }
@@ -17558,7 +17561,7 @@ function uploadPlate() {
   plateTex.needsUpdate = true;
 }
 const plateFace = new THREE.MeshPhysicalMaterial({ map: plateTex, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.2, metalness: 0 });
-const plateEdge = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.1 });
+const plateEdge = new THREE.MeshPhysicalMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.35 });
 function disposeFlat() { if (!flat) return; flat.geo.dispose(); for (const m of [].concat(flat.material)) { if (m === plateFace || m === plateEdge) continue; m.map?.dispose(); m.dispose(); } flat = null; }
 function disposeDesign() {
   if (!design) return; cap.group.remove(design); design.geometry.dispose(); design = null;
@@ -17572,7 +17575,7 @@ function buildFlat() {
     const t = state.thickness / 10, outline = patchOutline(logo, state.width, state.border / 10);
     if (!outline.loops.length) { status('No se pudo trazar el contorno de la placa. Prueba con un borde mayor.', true); return false; }
     patchTexture(logo, outline, state.borderColor, { canvas: plateCanvas, texture: plateTex }); uploadPlate();
-    plateEdge.color.set(state.borderColor === 'none' ? '#f5f7f6' : state.borderColor);
+    plateEdge.color.set(state.borderColor === 'none' ? '#e4e7ea' : state.borderColor).multiplyScalar(0.86);   // canto un poco m\xE1s oscuro que la cara: se lee el grosor
     flat = { geo: patchGeometry(outline, t), material: [plateFace, plateEdge], gap: 0.03, width: state.width };
     const pts = outline.loops.flat(), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     $('detectInfo').textContent = \`Placa: \${outline.loops.length === 1 ? '1 pieza' : outline.loops.length + ' piezas'} \xB7 \${(Math.max(...xs) - Math.min(...xs)).toFixed(1)} \xD7 \${(Math.max(...ys) - Math.min(...ys)).toFixed(1)} cm con borde\`;
@@ -17834,7 +17837,7 @@ if (arLink.relList?.supports?.('ar')) {
     } catch (e) { console.error(e); status('No se pudo preparar la vista AR en este dispositivo.', true); }
   };
 }
-if (new URLSearchParams(location.search).has('debug')) window.__cap3d = { scene, get cap() { return cap; }, camera, renderer, get design() { return design; } };
+if (new URLSearchParams(location.search).has('debug')) window.__cap3d = { THREE, scene, get cap() { return cap; }, camera, renderer, get design() { return design; } };
 // Si el navegador pierde el contexto 3D (poca memoria de video), se recupera y se vuelve a armar la placa.
 renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); status('Recuperando la vista 3D\u2026'); });
 renderer.domElement.addEventListener('webglcontextrestored', () => { plateTex.needsUpdate = true; disposeFlat(); rebuild(0); status(logo ? 'Vista 3D recuperada.' : 'Modelo listo. Carga tu logo.'); });

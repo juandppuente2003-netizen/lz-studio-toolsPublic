@@ -100,7 +100,7 @@ function uploadPlate() {
   plateTex.needsUpdate = true;
 }
 const plateFace = new THREE.MeshPhysicalMaterial({ map: plateTex, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.2, metalness: 0 });
-const plateEdge = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.1 });
+const plateEdge = new THREE.MeshPhysicalMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.35 });
 function disposeFlat() { if (!flat) return; flat.geo.dispose(); for (const m of [].concat(flat.material)) { if (m === plateFace || m === plateEdge) continue; m.map?.dispose(); m.dispose(); } flat = null; }
 function disposeDesign() {
   if (!design) return; cap.group.remove(design); design.geometry.dispose(); design = null;
@@ -114,7 +114,7 @@ function buildFlat() {
     const t = state.thickness / 10, outline = patchOutline(logo, state.width, state.border / 10);
     if (!outline.loops.length) { status('No se pudo trazar el contorno de la placa. Prueba con un borde mayor.', true); return false; }
     patchTexture(logo, outline, state.borderColor, { canvas: plateCanvas, texture: plateTex }); uploadPlate();
-    plateEdge.color.set(state.borderColor === 'none' ? '#f5f7f6' : state.borderColor);
+    plateEdge.color.set(state.borderColor === 'none' ? '#e4e7ea' : state.borderColor).multiplyScalar(0.86);   // canto un poco más oscuro que la cara: se lee el grosor
     flat = { geo: patchGeometry(outline, t), material: [plateFace, plateEdge], gap: 0.03, width: state.width };
     const pts = outline.loops.flat(), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     $('detectInfo').textContent = `Placa: ${outline.loops.length === 1 ? '1 pieza' : outline.loops.length + ' piezas'} · ${(Math.max(...xs) - Math.min(...xs)).toFixed(1)} × ${(Math.max(...ys) - Math.min(...ys)).toFixed(1)} cm con borde`;
@@ -376,7 +376,7 @@ if (arLink.relList?.supports?.('ar')) {
     } catch (e) { console.error(e); status('No se pudo preparar la vista AR en este dispositivo.', true); }
   };
 }
-if (new URLSearchParams(location.search).has('debug')) window.__cap3d = { scene, get cap() { return cap; }, camera, renderer, get design() { return design; } };
+if (new URLSearchParams(location.search).has('debug')) window.__cap3d = { THREE, scene, get cap() { return cap; }, camera, renderer, get design() { return design; } };
 // Si el navegador pierde el contexto 3D (poca memoria de video), se recupera y se vuelve a armar la placa.
 renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); status('Recuperando la vista 3D…'); });
 renderer.domElement.addEventListener('webglcontextrestored', () => { plateTex.needsUpdate = true; disposeFlat(); rebuild(0); status(logo ? 'Vista 3D recuperada.' : 'Modelo listo. Carga tu logo.'); });

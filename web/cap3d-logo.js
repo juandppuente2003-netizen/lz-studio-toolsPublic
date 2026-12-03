@@ -203,7 +203,7 @@ function distToLoop(p, loop) { let best = Infinity; for (let i = 0; i < loop.len
  */
 export function patchGeometry(outline, thicknessCm, step = 0) {
   if (!step) { const ar = outline.loops.reduce((s, l) => s + Math.abs(area(l)), 0); step = Math.max(0.22, Math.sqrt(ar / 2200)); }
-  const pos = [], uv = [], idx = [], { x0, y0, w, h } = outline.texRect;
+  const pos = [], uv = [], idx = [], col = [], { x0, y0, w, h } = outline.texRect;
   let frontCount = 0;
   const loops = outline.loops.map(l => densify(l, step));
   const bevel = Math.min(0.05, thicknessCm * 0.3);
@@ -224,7 +224,7 @@ export function patchGeometry(outline, thicknessCm, step = 0) {
   for (const pass of ['front', 'back']) {
     for (const f of faces) {
       const base = pos.length / 3, z = pass === 'front' ? thicknessCm : 0;
-      for (const [x, y] of f.all) { pos.push(x, y, z); uv.push((x - x0) / w, (y - y0) / h); }
+      for (const [x, y] of f.all) { pos.push(x, y, z); uv.push((x - x0) / w, (y - y0) / h); col.push(1, 1, 1); }
       for (const [a, b, c] of f.tris) {
         const A = f.all[a], Bp = f.all[b], C = f.all[c];
         if (Math.abs((Bp[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (Bp[1] - A[1])) < 1e-7) continue; // triángulos degenerados: normales NaN
@@ -238,12 +238,15 @@ export function patchGeometry(outline, thicknessCm, step = 0) {
     const n = loop.length, rings = [[0, 0], [thicknessCm - bevel, 0], [thicknessCm, bevel]], base = pos.length / 3;
     for (let i = 0; i < n; i++) {
       const a = loop[(i - 1 + n) % n], b = loop[(i + 1) % n]; let nx = b[1] - a[1], ny = -(b[0] - a[0]); const L = Math.hypot(nx, ny) || 1; nx /= L; ny /= L;
-      for (const [z, inset] of rings) { pos.push(loop[i][0] - nx * inset, loop[i][1] - ny * inset, z); uv.push((loop[i][0] - x0) / w, (loop[i][1] - y0) / h); }
+      for (const [z, inset] of rings) {
+        pos.push(loop[i][0] - nx * inset, loop[i][1] - ny * inset, z); uv.push((loop[i][0] - x0) / w, (loop[i][1] - y0) / h);
+        const k = z === 0 ? 0.58 : 1; col.push(k, k, k);   // el canto se oscurece hacia la gorra: se ve el grosor y que está pegada
+      }
     }
-    for (let i = 0; i < n; i++) { const j = (i + 1) % n; for (let r = 0; r < 2; r++) { const a = base + i * 3 + r, b = base + j * 3 + r, c = a + 1, d = b + 1; idx.push(a, b, d, a, d, c); } }
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; for (let r = 0; r < 2; r++) { const a = base + i * 3 + r, b = base + j * 3 + r, c = a + 1, d = b + 1; idx.push(a, d, b, a, c, d); } }   // canto hacia afuera (antes quedaba al revés y se veía transparente)
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
   g.addGroup(0, frontCount, 0); g.addGroup(frontCount, idx.length - frontCount, 1);
   return g;
 }
