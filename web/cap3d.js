@@ -255,9 +255,27 @@ function hit(ev, objects) {
 const capObjects = () => { const mine = new Set(allDesigns()); return cap.meshes || cap.group.children.filter(o => !mine.has(o)); };
 function syncSliders() { for (const [id, k, fmt] of ranges) { $(id).value = state[k]; $(id + 'Out').textContent = fmt(state[k]); } }
 function queuePlace(scale = 1) { if (placeQueued) { placeQueued = scale; return; } placeQueued = scale; requestAnimationFrame(() => { const sc = placeQueued; placeQueued = false; placeDesign(sc === true ? 1 : sc); }); }
+/** Malla ligera de la zona (rejilla sobre la superficie medida) para arrastrar: su uv guarda la posición (X, Y) en cm.
+ *  Así no se revisa la gorra completa en cada movimiento (con millones de triángulos el arrastre se trababa). */
+function zoneProxy() {
+  const surf = zoneSurface(); if (!surf) return null;
+  const cache = cap.proxies || (cap.proxies = {}); if (cache[zoneKey]) return cache[zoneKey];
+  const step = 0.35, X0 = -12, X1 = 12, Y0 = -1, Y1 = (surf.maxY || 12) + 0.5, nx = Math.round((X1 - X0) / step) + 1, ny = Math.round((Y1 - Y0) / step) + 1;
+  const pos = new Float32Array(nx * ny * 3), uv = new Float32Array(nx * ny * 2), idx = [], v = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const k = j * nx + i, X = X0 + i * step, Y = Y0 + j * step; surf.point(X, Y, v, n);
+    pos.set([v.x, v.y, v.z], k * 3); uv.set([X, Y], k * 2);
+    if (i && j) idx.push(k - nx - 1, k - nx, k, k - nx - 1, k, k - 1);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); m.matrixAutoUpdate = false;
+  return (cache[zoneKey] = m);
+}
 function moveTo(ev) {
-  const surf = zoneSurface(), h = hit(ev, capObjects()); if (!h || !surf?.arcAt) return;
-  const p = cap.group.worldToLocal(h.point.clone()), a = surf.arcAt(p.x, p.y, p.z);
+  const surf = zoneSurface(); if (!surf?.arcAt) return;
+  const proxy = zoneProxy(); let a;
+  if (proxy) { proxy.matrixWorld.copy(cap.group.matrixWorld); const h = hit(ev, [proxy]); if (!h?.uv) return; a = { X: h.uv.x, Y: h.uv.y }; }
+  else { const h = hit(ev, capObjects()); if (!h) return; const p = cap.group.worldToLocal(h.point.clone()); a = surf.arcAt(p.x, p.y, p.z); }
   state.x = Math.max(-8, Math.min(8, a.X - gesture.offX)); state.y = Math.max(1.5, Math.min(Number($('designY').max), a.Y - gesture.offY));
   queuePlace();
 }
