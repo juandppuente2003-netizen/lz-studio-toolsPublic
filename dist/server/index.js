@@ -16726,7 +16726,7 @@ import { MeshoptDecoder } from './vendor/three-addons/meshopt_decoder.module.js'
 
 export const GLTF_CAPS = [
   { id: 'trucker-545', name: 'Trucker 545 \xB7 azul rey / blanco', url: 'assets/caps/trucker-545.glb?v=2', widthCm: 18 },
-  { id: 'trucker-negra', name: 'Trucker \xB7 negra', url: 'assets/caps/trucker-negra.glb?v=2', widthCm: 18 },
+  { id: 'trucker-negra', name: 'Trucker \xB7 negra (m\xE1xima calidad)', url: 'assets/caps/trucker-negra-max/trucker-negra.gltf', widthCm: 18, heavyMB: 128 },
   { id: 'trucker-verde', name: 'Trucker \xB7 verde', url: 'assets/caps/trucker-verde.glb?v=1', widthCm: 18 },
   { id: 'beisbol-negra', name: 'Beisbolera \xB7 negra', url: 'assets/caps/beisbol-negra.glb?v=1', widthCm: 18 },
   { id: 'trucker-roja-negra', name: 'Trucker \xB7 roja / malla negra', url: 'assets/caps/trucker-roja-negra.glb?v=1', widthCm: 18 },
@@ -17544,7 +17544,8 @@ async function setModel(id) {
   if (!next) {
     const info = GLTF_CAPS.find(c => c.id === id); if (!info) return;
     $('capLoading').hidden = false; $('capLoading').textContent = 'Cargando gorra\u2026 0 %';
-    try { next = await loadGltfCap(info, f => { $('capLoading').textContent = \`Cargando gorra\u2026 \${Math.round(f * 100)} %\`; }, renderer); next.textured = true; capCache.set(id, next); }
+    if (info.heavyMB) $('capLoading').textContent = \`Cargando gorra en m\xE1xima calidad (\${info.heavyMB} MB)\u2026 puede tardar\`;
+    try { next = await loadGltfCap(info, f => { if (!info.heavyMB) $('capLoading').textContent = \`Cargando gorra\u2026 \${Math.round(f * 100)} %\`; }, renderer); next.textured = true; capCache.set(id, next); }
     catch (e) { console.error(e); $('capLoading').hidden = true; status('No se pudo cargar el modelo. Revisa tu conexi\xF3n e intenta de nuevo.', true); return; }
   }
   if (ticket !== loadingModel) return;

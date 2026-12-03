@@ -64,7 +64,8 @@ async function setModel(id) {
   if (!next) {
     const info = GLTF_CAPS.find(c => c.id === id); if (!info) return;
     $('capLoading').hidden = false; $('capLoading').textContent = 'Cargando gorra… 0 %';
-    try { next = await loadGltfCap(info, f => { $('capLoading').textContent = `Cargando gorra… ${Math.round(f * 100)} %`; }, renderer); next.textured = true; capCache.set(id, next); }
+    if (info.heavyMB) $('capLoading').textContent = `Cargando gorra en máxima calidad (${info.heavyMB} MB)… puede tardar`;
+    try { next = await loadGltfCap(info, f => { if (!info.heavyMB) $('capLoading').textContent = `Cargando gorra… ${Math.round(f * 100)} %`; }, renderer); next.textured = true; capCache.set(id, next); }
     catch (e) { console.error(e); $('capLoading').hidden = true; status('No se pudo cargar el modelo. Revisa tu conexión e intenta de nuevo.', true); return; }
   }
   if (ticket !== loadingModel) return;
