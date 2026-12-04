@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"><meta name="theme-color" content="#030405"><style>html,body{background:#030405;color:#f3f7fc}</style><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>LZ_STUDIO_TOOLS · Termos 3D</title>
+  <meta name="description" content="Visualiza uno o más diseños en un termo 3D: grabado láser o DTF UV a color.">
+  <link rel="icon" type="image/svg+xml" href="assets/lz-studio-green.svg">
+  <link rel="stylesheet" href="mockups.css?v=60"><link rel="stylesheet" href="theme.css?v=60"><link rel="stylesheet" href="preview-space.css?v=60">
+<link rel="stylesheet" href="interface-polish.css?v=60"><link rel="stylesheet" href="account.css?v=60"><link rel="stylesheet" href="lz-system.css?v=60"><link rel="stylesheet" href="lz-neo.css?v=60"><link rel="stylesheet" href="lz-appbar.css?v=60"><link rel="stylesheet" href="cap3d.css?v=2">
+<script type="module" src="lz-neo.js"></script><script type="module" src="termo3d.js?v=1"></script></head>
+<body>
+<header class="topbar lz-appbar"><a class="brand" href="index.html" aria-label="LZ Studio Tools inicio"><span class="brand-name"><b>LZ</b> STUDIO TOOLS</span></a><div class="lz-tool-context"><span>MESA DE TRABAJO</span><strong>Termos 3D</strong></div><nav class="lz-mainnav" aria-label="Secciones de LZ Studio Tools"><a href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/></svg><span>Inicio</span></a><a class="active" aria-current="page" href="dtf.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span>Herramientas DTF</span></a><a href="box/index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg><span>LZ Box Studio</span></a></nav><button id="menuButton" class="menu-button" aria-expanded="false" aria-controls="moduleMenu"><span aria-hidden="true">☰</span> Módulos</button><span class="version">ESTUDIO / TERMOS 3D</span><button id="downloadPng" class="primary">Descargar PNG <span aria-hidden="true">↧</span></button><a class="lz-help" href="#ayuda" data-lz-help><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17h.01"/></svg><span>Ayuda</span></a><button type="button" class="account-link" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="lz-acc-label">Mi cuenta</span></button></header>
+<div id="menuBackdrop" class="menu-backdrop" hidden></div><nav id="moduleMenu" class="module-menu" aria-label="Módulos de LZ Studio Tools" hidden><div class="menu-head"><span class="eyebrow">LZ_STUDIO_TOOLS</span><button id="menuClose" aria-label="Cerrar menú">×</button></div><h2>Herramientas del taller</h2><a class="module" href="index.html"><span>00</span><strong>Inicio</strong><small>Todas las herramientas</small></a><a class="module" href="editor.html"><span>01</span><strong>Semitonos</strong><small>Tramas físicas y resolución ×2</small></a><a class="module" href="premium.html"><span>★</span><strong>Semitonos Premium</strong><small>Vívido, IA y correcciones automáticas</small></a><a class="module" href="editor.html?tool=remove"><span>02</span><strong>Quitar fondo color</strong><small>Eliminar un color del original</small></a><a class="module" href="editor.html?tool=recolor"><span>03</span><strong>Reemplazar color</strong><small>Elegir color original y nuevo</small></a><a class="module" href="textures.html"><span>04</span><strong>Texturas</strong><small>Desgaste, grano y patrones</small></a><a class="module" href="text-creator.html"><span>05</span><strong>Textos</strong><small>Tipografía y efectos</small></a><a class="module" href="mockups.html"><span>06</span><strong>Gorras 3D</strong><small>Prendas y gorras</small></a><a class="module" href="gorras-3d.html"><span>3D</span><strong>Gorras 3D</strong><small>Placa acrílica, flock y metálico</small></a><a class="module" href="gorra-frente.html"><span>2D</span><strong>Gorra de frente</strong><small>Foto real con acabados por color</small></a><a class="module" href="vectorize.html"><span>07</span><strong>Vectorizar</strong><small>SVG de colores sólidos</small></a><a class="module" href="analyzer.html"><span>08</span><strong>Preparar para impresión</strong><small>Auditoría y corrección</small></a><a class="module" href="gang-sheet.html"><span>09</span><strong>Pliego DTF</strong><small>Acomodo a medida real</small></a><a class="module" href="color-enhance.html"><span>10</span><strong>Mejorar colores</strong><small>Luz, vibrancia y estilos rápidos</small></a><a class="module" href="upscale.html"><span>11</span><strong>Mejorar imágenes</strong><small>Aumento de resolución ×2 con IA</small></a><a class="module" href="opacity.html"><span>03</span><strong>Semitransparencias</strong><small>Trama de alfa o transparencia sólida</small></a><a class="module" href="thickness.html"><span>12</span><strong>Auditor de grosor</strong><small>Puntos pequeños y corrección automática</small></a><a class="module" href="extract.html"><span>β</span><strong>Extraer diseño · Beta</strong><small>Selección manual desde una foto</small></a><a class="module" href="crop.html"><span>✂</span><strong>Recortar imagen</strong><small>Quitar espacio sobrante</small></a></nav>
+
+<main class="mockup-studio cap3d-studio termo-studio">
+  <aside class="mockup-tools" aria-label="Controles del termo 3D">
+    <div class="tool-intro"><span class="eyebrow">PRESENTAR EN 3D</span><h1>Tus diseños en un termo real.</h1><p>Agrega uno o más diseños, elige grabado láser o DTF UV a color y acomódalos alrededor del termo.</p></div>
+
+    <section class="panel"><h2><span class="number">01</span> Elige el termo</h2><select id="tumblerModel" class="cap-model" aria-label="Modelo de termo"></select>
+      <label class="range-label" for="tumblerHeight">Alto real del termo (cm)</label><input id="tumblerHeight" class="mark-text" type="number" min="8" max="40" step="0.5" value="21">
+      <p class="hint">Con el alto real, el tamaño de cada diseño sale en centímetros reales.</p></section>
+
+    <section class="panel"><h2><span class="number">02</span> Diseños</h2>
+      <label class="upload compact-upload" for="designFile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg><strong>Agregar diseños</strong><span>Uno o varios: PNG, SVG, JPG o WebP</span></label><input id="designFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" multiple hidden>
+      <label class="cap-check"><input id="removeBg" type="checkbox" checked> Quitar fondo liso automáticamente (JPG)</label>
+      <label class="range-label" for="defaultFinish">Acabado de los nuevos</label><select id="defaultFinish" class="cap-model"><option value="laser">Grabado láser</option><option value="dtf">DTF UV a color</option></select>
+      <ul id="layerList" class="layer-list" aria-label="Diseños en el termo"></ul>
+      <p id="layerEmpty" class="hint">Aún no hay diseños. Puedes subir varios a la vez.</p>
+    </section>
+
+    <div id="layerPanels" hidden>
+    <section class="panel"><h2><span class="number">03</span> Acabado · <span id="activeName" class="active-name"></span></h2>
+      <div class="cap-finish two" role="group" aria-label="Acabado del diseño">
+        <button type="button" data-finish="laser" aria-pressed="true"><b>Grabado láser</b><small>Quita la pintura, sale el acero</small></button>
+        <button type="button" data-finish="dtf" aria-pressed="false"><b>DTF UV a color</b><small>Calcomanía brillante a todo color</small></button>
+      </div>
+      <div id="laserOptions">
+        <label class="range-label" for="laserMode">Qué se graba</label><select id="laserMode" class="cap-model"><option value="dark">Partes oscuras del diseño</option><option value="light">Partes claras del diseño</option><option value="all">Toda la silueta</option></select>
+        <div id="laserThresholdRow"><label class="range-label" for="laserThreshold">Nivel de corte <output id="laserThresholdOut"></output></label><input id="laserThreshold" type="range" min="0.1" max="0.9" step="0.01"></div>
+        <label class="range-label" for="laserColor">Color del grabado</label><select id="laserColor" class="cap-model"><option value="steel">Acero (termo pintado)</option><option value="white">Blanco (grabado con relleno)</option><option value="gold">Dorado (termo con base dorada)</option></select>
+      </div>
+      <p id="dtfOptions" class="hint" hidden>Se imprime con los colores originales del diseño, con barniz brillante.</p>
+    </section>
+
+    <section class="panel"><h2><span class="number">04</span> Tamaño y posición</h2>
+      <label class="range-label" for="designWidth">Ancho <output id="designWidthOut"></output></label><input id="designWidth" type="range" min="1" max="24" step="0.1">
+      <label class="range-label" for="designY">Altura desde la base <output id="designYOut"></output></label><input id="designY" type="range" min="0.5" max="21" step="0.1">
+      <label class="range-label" for="designAngle">Alrededor del termo <output id="designAngleOut"></output></label><input id="designAngle" type="range" min="-180" max="180" step="1">
+      <div class="rot-buttons four" role="group" aria-label="Lado del termo"><button type="button" data-angle="0">Frente</button><button type="button" data-angle="90">Lado der.</button><button type="button" data-angle="180">Atrás</button><button type="button" data-angle="-90">Lado izq.</button></div>
+      <label class="range-label" for="designRotation">Rotación <output id="designRotationOut"></output></label><input id="designRotation" type="range" min="-180" max="180" step="1">
+      <div class="rot-buttons" role="group" aria-label="Girar rápido"><button type="button" data-rot="-90">↺ 90°</button><button type="button" data-rot="-15">↺ 15°</button><button type="button" data-rot="0">0°</button><button type="button" data-rot="15">↻ 15°</button><button type="button" data-rot="90">↻ 90°</button></div>
+      <p class="hint">También directo en el termo: arrastra cada diseño para moverlo alrededor; rueda del mouse o dos dedos para el tamaño; Shift + rueda para girarlo.</p>
+    </section>
+    </div>
+
+    <section class="panel"><h2><span class="number">05</span> Marca en descargas</h2><label class="cap-check"><input id="markOn" type="checkbox" checked> Poner mi logo LZ Studio</label><input id="markText" type="text" class="mark-text" maxlength="60" placeholder="Texto opcional: cliente, precio, @usuario"><p class="hint">Sale en las imágenes y los videos.</p></section>
+  </aside>
+
+  <section class="mockup-workspace" aria-label="Vista 3D">
+    <div class="mockup-toolbar"><div><span class="eyebrow">VISTA 3D</span><strong id="capModelName">Termo</strong></div><div class="toolbar-controls"><div class="cap-views" role="group" aria-label="Vistas"><button type="button" data-view="front">Frente</button><button type="button" data-view="three" class="active">3/4</button><button type="button" data-view="side">Lado</button><button type="button" data-view="back">Atrás</button><button type="button" data-view="top">Arriba</button></div><label class="cap-check"><input id="autoRotate" type="checkbox"> Girar</label><label>Fondo<select id="capBackground"><option value="studio">Estudio gris</option><option value="white">Blanco</option><option value="dark">Oscuro</option><option value="transparent">Transparente</option></select></label></div></div>
+    <div id="capViewport" class="cap-viewport"><div id="capLoading" class="cap-loading" hidden>Cargando termo…</div></div>
+    <div class="mockup-footer"><div><span class="eyebrow">ARCHIVO DE SALIDA</span><label class="cap-export">PNG <select id="exportSize"><option value="1600">1600 px</option><option value="2048" selected>2048 px</option><option value="3000">3000 px</option></select></label></div><label class="cap-export">Video <select id="videoFormat" aria-label="Formato del video"><option value="horizontal">Horizontal</option><option value="vertical">Vertical 9:16</option></select><select id="videoSeconds" aria-label="Duración"><option value="3">3 s</option><option value="4">4 s</option><option value="5" selected>5 s</option><option value="6">6 s</option></select><select id="videoSpeed" aria-label="Velocidad de giro"><option value="lenta">Lenta · ½ vuelta</option><option value="normal" selected>Normal · 1 vuelta</option><option value="rapida">Rápida · 2 vueltas</option><option value="vaiven">Vaivén</option></select></label><button id="recordVideo" type="button" class="secondary">Grabar video girando</button><p>Arrastra para girar · pellizca o usa la rueda para acercar.</p></div>
+    <div id="capStatus" class="status" role="status" aria-live="polite">Preparando el termo…</div>
+  </section>
+</main>
+</body>
+</html>

@@ -66,3 +66,15 @@
 .cap-dialog footer{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .cap-dialog footer label{display:flex;gap:8px;align-items:center;font-size:13px}
 @media (max-width:520px){.delivery-views{grid-template-columns:1fr 1fr}.delivery-grid{grid-template-columns:1fr}}
+.cap-finish.two{grid-template-columns:1fr 1fr}
+.rot-buttons.four{grid-template-columns:repeat(4,1fr)}
+.layer-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.layer{display:grid;grid-template-columns:56px 1fr auto;gap:10px;align-items:center;padding:6px 8px;border:1px solid var(--lz-line,#222831);border-radius:10px;cursor:pointer;background:var(--lz-surface,#0a0d12)}
+.layer canvas{width:56px;height:56px;border-radius:8px;background:repeating-conic-gradient(#2a2f36 0 25%,#1b1f25 0 50%) 0 0/12px 12px}
+.layer.active{border-color:var(--lz-cyan,#2ee6ff);background:#0c2630}
+.layer-text{min-width:0;display:grid}
+.layer-text strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.layer-text small{font-size:11px;color:#9aa6b2}
+.layer-del{background:none;border:0;color:#9aa6b2;font-size:22px;line-height:1;cursor:pointer;padding:0 6px}
+.layer-del:hover{color:#ff6b6b}
+.active-name{font-weight:500;color:#9aa6b2;font-size:13px;max-width:150px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
