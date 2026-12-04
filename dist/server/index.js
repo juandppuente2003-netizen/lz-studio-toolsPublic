@@ -16723,14 +16723,14 @@ import { GLTFLoader } from './vendor/three-addons/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/three-addons/meshopt_decoder.module.js';
 
 export const GLTF_CAPS = [
-  { id: 'trucker-545', name: 'Trucker 545 \xB7 azul rey / blanco', url: 'assets/caps/trucker-545.glb?v=2', widthCm: 18 },
-  { id: 'trucker-negra', name: 'Trucker \xB7 negra', url: 'assets/caps/trucker-negra.glb?v=4', widthCm: 18 },
-  { id: 'trucker-verde', name: 'Trucker \xB7 verde', url: 'assets/caps/trucker-verde.glb?v=1', widthCm: 18 },
-  { id: 'beisbol-negra', name: 'Beisbolera \xB7 negra', url: 'assets/caps/beisbol-negra.glb?v=1', widthCm: 18 },
-  { id: 'trucker-roja-negra', name: 'Trucker \xB7 roja / malla negra', url: 'assets/caps/trucker-roja-negra.glb?v=1', widthCm: 18 },
-  { id: 'trucker-blanca-vino', name: 'Trucker \xB7 vino / blanco', url: 'assets/caps/trucker-blanca-vino.glb?v=1', widthCm: 18 },
-  { id: 'beisbol-blanca', name: 'Beisbolera \xB7 blanca / visera marino', url: 'assets/caps/beisbol-blanca.glb?v=1', widthCm: 18 },
-  { id: 'beisbol-roja-negra', name: 'Beisbolera \xB7 roja / visera negra', url: 'assets/caps/beisbol-roja-negra.glb?v=1', widthCm: 18 }
+  { id: 'trucker-545', name: 'Trucker 545 \xB7 azul rey / blanco', url: 'assets/caps/trucker-545.glb?v=2', lite: 'assets/caps/lite/trucker-545.glb', widthCm: 18 },
+  { id: 'trucker-negra', name: 'Trucker \xB7 negra', url: 'assets/caps/trucker-negra.glb?v=4', lite: 'assets/caps/lite/trucker-negra.glb', widthCm: 18 },
+  { id: 'trucker-verde', name: 'Trucker \xB7 verde', url: 'assets/caps/trucker-verde.glb?v=1', lite: 'assets/caps/lite/trucker-verde.glb', widthCm: 18 },
+  { id: 'beisbol-negra', name: 'Beisbolera \xB7 negra', url: 'assets/caps/beisbol-negra.glb?v=1', lite: 'assets/caps/lite/beisbol-negra.glb', widthCm: 18 },
+  { id: 'trucker-roja-negra', name: 'Trucker \xB7 roja / malla negra', url: 'assets/caps/trucker-roja-negra.glb?v=1', lite: 'assets/caps/lite/trucker-roja-negra.glb', widthCm: 18 },
+  { id: 'trucker-blanca-vino', name: 'Trucker \xB7 vino / blanco', url: 'assets/caps/trucker-blanca-vino.glb?v=1', lite: 'assets/caps/lite/trucker-blanca-vino.glb', widthCm: 18 },
+  { id: 'beisbol-blanca', name: 'Beisbolera \xB7 blanca / visera marino', url: 'assets/caps/beisbol-blanca.glb?v=1', lite: 'assets/caps/lite/beisbol-blanca.glb', widthCm: 18 },
+  { id: 'beisbol-roja-negra', name: 'Beisbolera \xB7 roja / visera negra', url: 'assets/caps/beisbol-roja-negra.glb?v=1', lite: 'assets/caps/lite/beisbol-roja-negra.glb', widthCm: 18 }
 ];
 
 /**
@@ -17539,13 +17539,23 @@ async function setModel(id) {
   let next = capCache.get(id); const ticket = ++loadingModel;
   if (!next) {
     const info = GLTF_CAPS.find(c => c.id === id); if (!info) return;
-    $('capLoading').hidden = false; $('capLoading').textContent = 'Cargando gorra\u2026 0 %';
-    if (info.heavyMB) $('capLoading').textContent = \`Cargando gorra en m\xE1xima calidad (\${info.heavyMB} MB)\u2026 puede tardar\`;
-    try { next = await loadGltfCap(info, f => { if (!info.heavyMB) $('capLoading').textContent = \`Cargando gorra\u2026 \${Math.round(f * 100)} %\`; }, renderer); next.textured = true; capCache.set(id, next); }
-    catch (e) { console.error(e); $('capLoading').hidden = true; status('No se pudo cargar el modelo. Revisa tu conexi\xF3n e intenta de nuevo.', true); return; }
+    const pct = f => \`\${Math.round(f * 100)} %\`;
+    $('capLoading').hidden = false; $('capLoading').textContent = 'Cargando gorra\u2026';
+    // 1) Versi\xF3n ligera (menos de 4 MB) para ver y acomodar el logo de inmediato.
+    if (info.lite) {
+      try { const lite = await loadGltfCap({ ...info, url: info.lite }, f => { $('capLoading').textContent = \`Cargando vista r\xE1pida\u2026 \${pct(f)}\`; }, renderer); lite.textured = true; lite.lite = true; if (ticket !== loadingModel) return; showCap(lite); status('Vista r\xE1pida lista. Cargando la gorra en calidad completa\u2026'); }
+      catch (e) { console.warn('Vista r\xE1pida no disponible', e); }
+    }
+    // 2) Calidad completa: reemplaza a la ligera en cuanto termina, sin mover el logo.
+    try { next = await loadGltfCap(info, f => { $('capLoading').textContent = \`\${info.lite ? 'Calidad completa' : 'Cargando gorra'}\u2026 \${pct(f)}\`; }, renderer); next.textured = true; capCache.set(id, next); }
+    catch (e) { console.error(e); $('capLoading').hidden = true; status(cap.lite ? 'No se pudo cargar la calidad completa; sigues con la vista r\xE1pida.' : 'No se pudo cargar el modelo. Revisa tu conexi\xF3n e intenta de nuevo.', true); return; }
   }
   if (ticket !== loadingModel) return;
   $('capLoading').hidden = true;
+  showCap(next);
+}
+/** Pone una gorra en la escena y vuelve a pegar los logos de las tres zonas. */
+function showCap(next) {
   const placed = allDesigns(); for (const d of placed) cap.group.remove(d);
   const prev = cap; scene.remove(cap.group); cap = next; if (prev !== next && prev.textured) releaseGpu(prev.group); scene.add(cap.group); cap.setColors(colors);
   const box = new THREE.Box3().setFromObject(cap.group); ground.position.y = box.min.y - 0.02;
@@ -17554,7 +17564,8 @@ async function setModel(id) {
   $('capModelName').textContent = $('capModel').selectedOptions[0]?.textContent || 'Gorra';
   for (const d of placed) cap.group.add(d);
   if (!cap.sides && zoneKey !== 'front') { saveZone(); loadZone('front'); }
-  eachZone(() => buildDesign()); syncZoneUI(false); status(logo ? 'Modelo listo. Arrastra el logo para moverlo.' : 'Modelo listo. Carga tu logo.');
+  eachZone(() => buildDesign()); syncZoneUI(false);
+  if (!next.lite) status(logo ? 'Modelo listo. Arrastra el logo para moverlo.' : 'Modelo listo. Carga tu logo.');
 }
 
 // ------------------------------- Estado del dise\xF1o -------------------------------

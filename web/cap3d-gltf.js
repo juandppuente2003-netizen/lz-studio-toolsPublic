@@ -5,14 +5,14 @@ import { GLTFLoader } from './vendor/three-addons/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/three-addons/meshopt_decoder.module.js';
 
 export const GLTF_CAPS = [
-  { id: 'trucker-545', name: 'Trucker 545 · azul rey / blanco', url: 'assets/caps/trucker-545.glb?v=2', widthCm: 18 },
-  { id: 'trucker-negra', name: 'Trucker · negra', url: 'assets/caps/trucker-negra.glb?v=4', widthCm: 18 },
-  { id: 'trucker-verde', name: 'Trucker · verde', url: 'assets/caps/trucker-verde.glb?v=1', widthCm: 18 },
-  { id: 'beisbol-negra', name: 'Beisbolera · negra', url: 'assets/caps/beisbol-negra.glb?v=1', widthCm: 18 },
-  { id: 'trucker-roja-negra', name: 'Trucker · roja / malla negra', url: 'assets/caps/trucker-roja-negra.glb?v=1', widthCm: 18 },
-  { id: 'trucker-blanca-vino', name: 'Trucker · vino / blanco', url: 'assets/caps/trucker-blanca-vino.glb?v=1', widthCm: 18 },
-  { id: 'beisbol-blanca', name: 'Beisbolera · blanca / visera marino', url: 'assets/caps/beisbol-blanca.glb?v=1', widthCm: 18 },
-  { id: 'beisbol-roja-negra', name: 'Beisbolera · roja / visera negra', url: 'assets/caps/beisbol-roja-negra.glb?v=1', widthCm: 18 }
+  { id: 'trucker-545', name: 'Trucker 545 · azul rey / blanco', url: 'assets/caps/trucker-545.glb?v=2', lite: 'assets/caps/lite/trucker-545.glb', widthCm: 18 },
+  { id: 'trucker-negra', name: 'Trucker · negra', url: 'assets/caps/trucker-negra.glb?v=4', lite: 'assets/caps/lite/trucker-negra.glb', widthCm: 18 },
+  { id: 'trucker-verde', name: 'Trucker · verde', url: 'assets/caps/trucker-verde.glb?v=1', lite: 'assets/caps/lite/trucker-verde.glb', widthCm: 18 },
+  { id: 'beisbol-negra', name: 'Beisbolera · negra', url: 'assets/caps/beisbol-negra.glb?v=1', lite: 'assets/caps/lite/beisbol-negra.glb', widthCm: 18 },
+  { id: 'trucker-roja-negra', name: 'Trucker · roja / malla negra', url: 'assets/caps/trucker-roja-negra.glb?v=1', lite: 'assets/caps/lite/trucker-roja-negra.glb', widthCm: 18 },
+  { id: 'trucker-blanca-vino', name: 'Trucker · vino / blanco', url: 'assets/caps/trucker-blanca-vino.glb?v=1', lite: 'assets/caps/lite/trucker-blanca-vino.glb', widthCm: 18 },
+  { id: 'beisbol-blanca', name: 'Beisbolera · blanca / visera marino', url: 'assets/caps/beisbol-blanca.glb?v=1', lite: 'assets/caps/lite/beisbol-blanca.glb', widthCm: 18 },
+  { id: 'beisbol-roja-negra', name: 'Beisbolera · roja / visera negra', url: 'assets/caps/beisbol-roja-negra.glb?v=1', lite: 'assets/caps/lite/beisbol-roja-negra.glb', widthCm: 18 }
 ];
 
 /**

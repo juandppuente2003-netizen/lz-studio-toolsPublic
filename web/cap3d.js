@@ -61,13 +61,23 @@ async function setModel(id) {
   let next = capCache.get(id); const ticket = ++loadingModel;
   if (!next) {
     const info = GLTF_CAPS.find(c => c.id === id); if (!info) return;
-    $('capLoading').hidden = false; $('capLoading').textContent = 'Cargando gorra… 0 %';
-    if (info.heavyMB) $('capLoading').textContent = `Cargando gorra en máxima calidad (${info.heavyMB} MB)… puede tardar`;
-    try { next = await loadGltfCap(info, f => { if (!info.heavyMB) $('capLoading').textContent = `Cargando gorra… ${Math.round(f * 100)} %`; }, renderer); next.textured = true; capCache.set(id, next); }
-    catch (e) { console.error(e); $('capLoading').hidden = true; status('No se pudo cargar el modelo. Revisa tu conexión e intenta de nuevo.', true); return; }
+    const pct = f => `${Math.round(f * 100)} %`;
+    $('capLoading').hidden = false; $('capLoading').textContent = 'Cargando gorra…';
+    // 1) Versión ligera (menos de 4 MB) para ver y acomodar el logo de inmediato.
+    if (info.lite) {
+      try { const lite = await loadGltfCap({ ...info, url: info.lite }, f => { $('capLoading').textContent = `Cargando vista rápida… ${pct(f)}`; }, renderer); lite.textured = true; lite.lite = true; if (ticket !== loadingModel) return; showCap(lite); status('Vista rápida lista. Cargando la gorra en calidad completa…'); }
+      catch (e) { console.warn('Vista rápida no disponible', e); }
+    }
+    // 2) Calidad completa: reemplaza a la ligera en cuanto termina, sin mover el logo.
+    try { next = await loadGltfCap(info, f => { $('capLoading').textContent = `${info.lite ? 'Calidad completa' : 'Cargando gorra'}… ${pct(f)}`; }, renderer); next.textured = true; capCache.set(id, next); }
+    catch (e) { console.error(e); $('capLoading').hidden = true; status(cap.lite ? 'No se pudo cargar la calidad completa; sigues con la vista rápida.' : 'No se pudo cargar el modelo. Revisa tu conexión e intenta de nuevo.', true); return; }
   }
   if (ticket !== loadingModel) return;
   $('capLoading').hidden = true;
+  showCap(next);
+}
+/** Pone una gorra en la escena y vuelve a pegar los logos de las tres zonas. */
+function showCap(next) {
   const placed = allDesigns(); for (const d of placed) cap.group.remove(d);
   const prev = cap; scene.remove(cap.group); cap = next; if (prev !== next && prev.textured) releaseGpu(prev.group); scene.add(cap.group); cap.setColors(colors);
   const box = new THREE.Box3().setFromObject(cap.group); ground.position.y = box.min.y - 0.02;
@@ -76,7 +86,8 @@ async function setModel(id) {
   $('capModelName').textContent = $('capModel').selectedOptions[0]?.textContent || 'Gorra';
   for (const d of placed) cap.group.add(d);
   if (!cap.sides && zoneKey !== 'front') { saveZone(); loadZone('front'); }
-  eachZone(() => buildDesign()); syncZoneUI(false); status(logo ? 'Modelo listo. Arrastra el logo para moverlo.' : 'Modelo listo. Carga tu logo.');
+  eachZone(() => buildDesign()); syncZoneUI(false);
+  if (!next.lite) status(logo ? 'Modelo listo. Arrastra el logo para moverlo.' : 'Modelo listo. Carga tu logo.');
 }
 
 // ------------------------------- Estado del diseño -------------------------------
