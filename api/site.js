@@ -21225,7 +21225,7 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.Shado
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 
 // ------------------------------- Termos -------------------------------
-const TUMBLERS = [{ id: 'termo-1', name: 'Termo t\xE9rmico \xB7 negro', url: 'assets/termos/termo-1.glb?v=3', heightCm: 21 }];
+const TUMBLERS = [{ id: 'termo-1', name: 'Termo t\xE9rmico \xB7 negro', url: 'assets/termos/termo-1.glb?v=4', heightCm: 21 }];
 for (const t of TUMBLERS) $('tumblerModel').append(new Option(t.name, t.id));
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
 let tumbler = null; // { group, profile, proxy, height }
