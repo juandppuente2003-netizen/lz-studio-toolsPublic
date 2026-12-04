@@ -51,9 +51,10 @@
       <label class="range-label" for="designWidth">Ancho del logo <output id="designWidthOut"></output></label><input id="designWidth" type="range" min="3" max="14" step="0.1">
       <label class="range-label" for="designY">Altura desde la visera <output id="designYOut"></output></label><input id="designY" type="range" min="2.5" max="11" step="0.1">
       <label class="range-label" for="designX">Horizontal <output id="designXOut"></output></label><input id="designX" type="range" min="-6" max="6" step="0.1">
-      <label class="range-label" for="designRotation">Rotación <output id="designRotationOut"></output></label><input id="designRotation" type="range" min="-30" max="30" step="1">
+      <label class="range-label" for="designRotation">Rotación <output id="designRotationOut"></output></label><input id="designRotation" type="range" min="-180" max="180" step="1">
+      <div class="rot-buttons" role="group" aria-label="Girar rápido"><button type="button" data-rot="-90" aria-label="Girar 90 grados a la izquierda">↺ 90°</button><button type="button" data-rot="-15" aria-label="Girar 15 grados a la izquierda">↺ 15°</button><button type="button" data-rot="0" aria-label="Enderezar">0°</button><button type="button" data-rot="15" aria-label="Girar 15 grados a la derecha">↻ 15°</button><button type="button" data-rot="90" aria-label="Girar 90 grados a la derecha">↻ 90°</button></div>
       <button id="centerDesign" type="button" class="secondary full">Centrar logo</button>
-      <p class="hint">También directo en la gorra: arrastra el logo para moverlo; con dos dedos (o la rueda del mouse) cambias el tamaño y lo giras. Con Shift + rueda lo giras en la compu.</p>
+      <p class="hint">También directo en la gorra: arrastra el logo para moverlo; con dos dedos (o la rueda del mouse) cambias el tamaño y lo giras. Con Shift + rueda lo giras en la compu (vuelta completa).</p>
     </section>
 
     <section class="panel" id="capColorsPanel"><h2><span class="number">06</span> Colores de la gorra</h2>
@@ -67,9 +68,35 @@
   <section class="mockup-workspace" aria-label="Vista 3D">
     <div class="mockup-toolbar"><div><span class="eyebrow">VISTA 3D</span><strong id="capModelName">Gorra trucker</strong></div><div class="toolbar-controls"><div class="cap-views" role="group" aria-label="Vistas"><button type="button" data-view="front">Frente</button><button type="button" data-view="three" class="active">3/4</button><button type="button" data-view="side">Lado</button><button type="button" data-view="back">Atrás</button><button type="button" data-view="top">Arriba</button></div><label class="cap-check"><input id="autoRotate" type="checkbox"> Girar</label><label>Fondo<select id="capBackground"><option value="studio">Estudio gris</option><option value="white">Blanco</option><option value="dark">Oscuro</option><option value="transparent">Transparente</option></select></label></div></div>
     <div id="capViewport" class="cap-viewport"><div id="capLoading" class="cap-loading" hidden>Cargando gorra…</div></div>
-    <div class="mockup-footer"><div><span class="eyebrow">ARCHIVO DE SALIDA</span><label class="cap-export">PNG <select id="exportSize"><option value="1600">1600 px</option><option value="2048" selected>2048 px</option><option value="3000">3000 px</option></select></label></div><button id="downloadSheet" type="button" class="secondary">Hoja de vistas</button><label class="cap-export">Video <select id="videoFormat" aria-label="Formato del video"><option value="horizontal">Horizontal</option><option value="vertical">Vertical 9:16</option></select><select id="videoSeconds" aria-label="Duración"><option value="3">3 s</option><option value="4">4 s</option><option value="5" selected>5 s</option><option value="6">6 s</option></select><select id="videoSpeed" aria-label="Velocidad de giro"><option value="lenta">Lenta · ½ vuelta</option><option value="normal" selected>Normal · 1 vuelta</option><option value="rapida">Rápida · 2 vueltas</option><option value="vaiven">Vaivén</option></select></label><button id="recordVideo" type="button" class="secondary">Grabar video girando</button><button id="arButton" type="button" class="secondary" hidden>Ver en realidad aumentada</button><p>Arrastra para girar · pellizca o usa la rueda para acercar.</p></div>
+    <div class="mockup-footer"><div><span class="eyebrow">ARCHIVO DE SALIDA</span><label class="cap-export">PNG <select id="exportSize"><option value="1600">1600 px</option><option value="2048" selected>2048 px</option><option value="3000">3000 px</option></select></label></div><button id="openDelivery" type="button" class="primary">Entrega PDF</button><label class="cap-export">Video <select id="videoFormat" aria-label="Formato del video"><option value="horizontal">Horizontal</option><option value="vertical">Vertical 9:16</option></select><select id="videoSeconds" aria-label="Duración"><option value="3">3 s</option><option value="4">4 s</option><option value="5" selected>5 s</option><option value="6">6 s</option></select><select id="videoSpeed" aria-label="Velocidad de giro"><option value="lenta">Lenta · ½ vuelta</option><option value="normal" selected>Normal · 1 vuelta</option><option value="rapida">Rápida · 2 vueltas</option><option value="vaiven">Vaivén</option></select></label><button id="recordVideo" type="button" class="secondary">Grabar video girando</button><button id="arButton" type="button" class="secondary" hidden>Ver en realidad aumentada</button><p>Arrastra para girar · pellizca o usa la rueda para acercar.</p></div>
     <div id="capStatus" class="status" role="status" aria-live="polite">Preparando la gorra…</div>
   </section>
 </main>
+<dialog id="deliveryDialog" class="cap-dialog" aria-labelledby="deliveryTitle">
+  <form method="dialog" id="deliveryForm">
+    <header><h2 id="deliveryTitle">Entrega para el cliente</h2><button type="button" class="dialog-close" id="deliveryClose" aria-label="Cerrar">×</button></header>
+    <fieldset><legend>Vistas que van en la hoja</legend>
+      <div class="delivery-views">
+        <label><input type="checkbox" name="view" value="front"> Frente</label>
+        <label><input type="checkbox" name="view" value="three"> 3/4</label>
+        <label><input type="checkbox" name="view" value="left"> Costado izq.</label>
+        <label><input type="checkbox" name="view" value="right"> Costado der.</label>
+        <label><input type="checkbox" name="view" value="back"> Atrás</label>
+        <label><input type="checkbox" name="view" value="top"> Arriba</label>
+      </div>
+      <div class="delivery-quick"><button type="button" data-preset="front">Solo frente</button><button type="button" data-preset="front,three">Frente + 3/4</button><button type="button" data-preset="all">Todas</button></div>
+    </fieldset>
+    <fieldset><legend>Datos (opcionales)</legend>
+      <div class="delivery-grid">
+        <label>Cliente<input name="client" maxlength="60" placeholder="Ej. Sharks FC"></label>
+        <label>Pedido / folio<input name="order" maxlength="30" placeholder="Ej. 1042"></label>
+        <label>Cantidad<input name="qty" maxlength="20" placeholder="Ej. 50 piezas"></label>
+        <label>Precio<input name="price" maxlength="30" placeholder="Ej. $180 c/u"></label>
+      </div>
+      <label class="delivery-notes">Notas<textarea name="notes" rows="2" maxlength="300" placeholder="Ej. Entrega el viernes · placa con borde blanco"></textarea></label>
+    </fieldset>
+    <footer><label>Formato <select name="format"><option value="pdf">PDF carta</option><option value="png">Imagen PNG</option></select></label><button type="submit" class="primary" id="deliveryGo">Descargar entrega</button></footer>
+  </form>
+</dialog>
 </body>
 </html>

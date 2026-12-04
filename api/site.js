@@ -17702,6 +17702,12 @@ $('borderColor').onchange = e => { state.borderColor = e.target.value; rebuild(0
 $('vinylOriginal').onchange = e => { state[state.finish === 'flock' ? 'flockOriginal' : 'vinylOriginal'] = e.target.checked; rebuild(0); };
 $('vinylColor').oninput = e => { const k = state.finish === 'flock' ? 'flockColor' : 'vinylColor'; state[k] = e.target.value; state[state.finish === 'flock' ? 'flockOriginal' : 'vinylOriginal'] = false; $('vinylOriginal').checked = false; rebuild(); };
 for (const b of document.querySelectorAll('[data-vinyl]')) { b.style.background = b.dataset.vinyl; b.onclick = () => { $('vinylColor').value = b.dataset.vinyl; $('vinylColor').dispatchEvent(new Event('input')); }; }
+/** \xC1ngulo entre -180 y 180 (vuelta completa). */
+function wrapDeg(a) { return ((a + 180) % 360 + 360) % 360 - 180; }
+for (const b of document.querySelectorAll('[data-rot]')) b.onclick = () => {
+  const d = Number(b.dataset.rot); state.rotation = d === 0 ? 0 : wrapDeg(Math.round(state.rotation + d));
+  $('designRotation').value = state.rotation; $('designRotationOut').textContent = Math.round(state.rotation) + '\xB0'; queuePlace();
+};
 $('centerDesign').onclick = () => { Object.assign(state, { x: ZONES[zoneKey].place.x, y: ZONES[zoneKey].place.y, rotation: 0 }); for (const [id, k, fmt] of ranges) { $(id).value = state[k]; $(id + 'Out').textContent = fmt(state[k]); } rebuild(0); };
 
 // Colores de la gorra
@@ -17778,7 +17784,7 @@ wrap.addEventListener('pointermove', ev => {
   if (gesture.pinch && pointers.size >= 2) {
     const [a, b] = [...pointers.values()], d = Math.hypot(a.x - b.x, a.y - b.y), ang = Math.atan2(b.y - a.y, b.x - a.x);
     state.width = Math.max(3, Math.min(14, gesture.pinch.width * d / gesture.pinch.dist));
-    state.rotation = Math.max(-45, Math.min(45, gesture.pinch.rot + (ang - gesture.pinch.ang) * 180 / Math.PI));
+    state.rotation = wrapDeg(gesture.pinch.rot + (ang - gesture.pinch.ang) * 180 / Math.PI);
     queuePlace(state.width / flat.width);
   } else if (!gesture.pinch) moveTo(ev);
 }, true);
@@ -17794,7 +17800,7 @@ wrap.addEventListener('wheel', ev => {
   const wh = design || allDesigns().length ? hit(ev, allDesigns()) : null; if (!wh) return;
   const owner = Object.keys(zones).find(k => zones[k].design === wh.object); if (owner && owner !== zoneKey) switchZone(owner, false);
   ev.preventDefault(); ev.stopPropagation();
-  if (ev.shiftKey || ev.altKey) state.rotation = Math.max(-45, Math.min(45, state.rotation + Math.sign(ev.deltaY) * 2));
+  if (ev.shiftKey || ev.altKey) state.rotation = wrapDeg(state.rotation + Math.sign(ev.deltaY || ev.deltaX) * 3);
   else state.width = Math.max(3, Math.min(14, state.width * (ev.deltaY > 0 ? 0.96 : 1.04)));
   syncSliders(); rebuild(120); queuePlace(state.width / flat.width);
 }, { capture: true, passive: false });
@@ -17847,26 +17853,143 @@ $('downloadPng').onclick = async () => {
   status(\`Mockup descargado \xB7 \${w} \xD7 \${h} px.\`);
 };
 
-// Hoja con frente, 3/4, lado y atr\xE1s en una sola imagen.
-$('downloadSheet').onclick = async () => {
-  const cell = 1024, gap = 0, W = cell * 2, H = cell * 2, out = document.createElement('canvas'); out.width = W; out.height = H; const og = out.getContext('2d');
-  const bgc = backgrounds[wrap.dataset.bg]; if (bgc) { const gr = og.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, bgc[0]); gr.addColorStop(1, bgc[1]); og.fillStyle = gr; og.fillRect(0, 0, W, H); }
-  const keep = camera.position.clone(), restore = renderSize(cell, cell);
-  // Encuadre por vista: centro de la gorra y distancia seg\xFAn su tama\xF1o.
+// ------------------------------- Entrega (PDF / PNG) -------------------------------
+const VIEW_LABELS = { front: 'Frente', three: '3/4', left: 'Costado izquierdo', right: 'Costado derecho', back: 'Atr\xE1s', top: 'Arriba' };
+const FINISH_LABELS = { plate: 'Placa acr\xEDlica DTF UV', flock: 'Vinil flock (afelpado)', metal: 'Vinil met\xE1lico' };
+const DELIVERY_KEY = 'lz-entrega-v1';
+const dlg = $('deliveryDialog'), dform = $('deliveryForm');
+function loadDelivery() { try { return JSON.parse(localStorage.getItem(DELIVERY_KEY)) || {}; } catch { return {}; } }
+function deliveryData() {
+  const f = new FormData(dform);
+  return { views: f.getAll('view'), client: (f.get('client') || '').trim(), order: (f.get('order') || '').trim(), qty: (f.get('qty') || '').trim(), price: (f.get('price') || '').trim(), notes: (f.get('notes') || '').trim(), format: f.get('format') || 'pdf' };
+}
+function setViews(list) { for (const c of dform.querySelectorAll('[name=view]')) c.checked = list.includes(c.value); }
+$('openDelivery').onclick = () => {
+  saveZone(); const saved = loadDelivery();
+  for (const k of ['client', 'order', 'qty', 'price', 'notes', 'format']) if (saved[k] != null && dform.elements[k]) dform.elements[k].value = saved[k];
+  // por defecto: frente y 3/4, m\xE1s cada costado que tenga logo
+  const auto = ['front', 'three', ...['left', 'right'].filter(k => zones[k].logo)];
+  setViews(saved.views?.length ? saved.views.filter(v => v !== 'left' && v !== 'right').concat(['left', 'right'].filter(k => zones[k].logo)) : auto);
+  dlg.showModal();
+};
+$('deliveryClose').onclick = () => dlg.close();
+for (const b of dlg.querySelectorAll('[data-preset]')) b.onclick = () => setViews(b.dataset.preset === 'all' ? Object.keys(VIEW_LABELS) : b.dataset.preset.split(','));
+dform.onsubmit = async ev => {
+  ev.preventDefault();
+  const d = deliveryData(); if (!d.views.length) { status('Elige al menos una vista para la entrega.', true); return; }
+  localStorage.setItem(DELIVERY_KEY, JSON.stringify(d)); dlg.close();
+  status('Armando la hoja de entrega\u2026');
+  try {
+    const sheet = await buildDeliverySheet(d), stamp = new Date().toLocaleDateString('en-CA'), base = \`entrega\${d.client ? '_' + d.client.replace(/[^\\w\\-]+/g, '-') : ''}_\${stamp}\`;
+    if (d.format === 'png') saveBlob(await canvasBlob(sheet), base + '.png');
+    else saveBlob(await sheetPdf(sheet, \`Prueba de dise\xF1o\${d.client ? ' \xB7 ' + d.client : ''}\`), base + '.pdf');
+    status(\`Entrega descargada \xB7 \${d.views.length} \${d.views.length === 1 ? 'vista' : 'vistas'} en \${d.format === 'png' ? 'PNG' : 'PDF carta'}.\`);
+  } catch (e) { console.error(e); status('No se pudo armar la entrega: ' + e.message, true); }
+};
+
+/** Renderiza una vista de la gorra (fondo transparente) del tama\xF1o pedido, encuadrada a su tama\xF1o. */
+function renderView(v, w, h) {
   const box = new THREE.Box3().setFromObject(cap.group), sph = box.getBoundingSphere(new THREE.Sphere());
-  const dist = sph.radius / Math.sin(THREE.MathUtils.degToRad(camera.fov) / 2) * 0.98;
-  const list = [['front', 'Frente'], ['three', '3/4'], ['side', 'Lado'], ['back', 'Atr\xE1s']];
-  list.forEach(([v, label], i) => {
-    const d = new THREE.Vector3(...views[v]); d.y *= 0.6; d.setLength(dist); camera.position.copy(sph.center).add(d); camera.lookAt(sph.center);
-    renderer.render(scene, camera);
-    const x = (i % 2) * (cell + gap), y = Math.floor(i / 2) * (cell + gap); og.drawImage(renderer.domElement, x, y, cell, cell);
-    og.save(); og.font = '600 26px system-ui, Segoe UI, sans-serif'; og.fillStyle = bgc && wrap.dataset.bg === 'dark' ? 'rgba(255,255,255,.75)' : 'rgba(20,22,26,.7)'; og.fillText(label, x + 28, y + 48); og.restore();
+  const fitV = THREE.MathUtils.degToRad(camera.fov) / 2, fitH = Math.atan(Math.tan(fitV) * camera.aspect);
+  const dist = sph.radius / Math.sin(Math.min(fitV, fitH)) * 0.92;
+  const d = new THREE.Vector3(...views[v]); if (v !== 'top') d.y *= 0.55; d.setLength(dist);
+  camera.position.copy(sph.center).add(d); camera.lookAt(sph.center); renderer.render(scene, camera);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(renderer.domElement, 0, 0, w, h); return c;
+}
+function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function wrapText(g, text, maxW) {
+  const out = []; for (const para of String(text).split(/\\n/)) { let line = ''; for (const word of para.split(/\\s+/)) { const t = line ? line + ' ' + word : word; if (g.measureText(t).width > maxW && line) { out.push(line); line = word; } else line = t; } out.push(line); } return out;
+}
+const loadImg = src => new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+
+/** Hoja carta horizontal (300 dpi): encabezado con la marca, vistas elegidas, ficha del pedido y aprobaci\xF3n. */
+async function buildDeliverySheet(d) {
+  const W = 3300, H = 2550, M = 130, FONT = '"Inter LZ", system-ui, "Segoe UI", sans-serif';
+  try { await document.fonts.load(\`700 40px "Inter LZ"\`); } catch {}
+  const out = document.createElement('canvas'); out.width = W; out.height = H; const g = out.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+  const font = (wt, px) => { g.font = \`\${wt} \${px}px \${FONT}\`; };
+  // Encabezado
+  const HB = 300; g.fillStyle = '#0b0f14'; g.fillRect(0, 0, W, HB); g.fillStyle = '#2ee6ff'; g.fillRect(0, HB - 8, W, 8);
+  const logoImg = await loadImg('assets/lz-studio-white.svg'); let lx = M;
+  if (logoImg) { const lh = 170, lw = lh * (logoImg.naturalWidth / logoImg.naturalHeight || 1.46); g.drawImage(logoImg, M, (HB - lh) / 2 - 4, lw, lh); lx = M + lw + 70; }
+  g.fillStyle = '#ffffff'; font(800, 76); g.fillText('Prueba de dise\xF1o', lx, 140);
+  g.fillStyle = '#9aa6b2'; font(500, 40); g.fillText(\`Gorra personalizada \xB7 \${$('capModelName').textContent}\`, lx, 205);
+  const now = new Date(), fecha = now.toLocaleDateString('es-MX', { day: '2-digit', month: 'long', year: 'numeric' });
+  g.textAlign = 'right'; g.fillStyle = '#ffffff'; font(700, 44); g.fillText(d.order ? \`Pedido \${d.order}\` : 'Propuesta', W - M, 135);
+  g.fillStyle = '#9aa6b2'; font(500, 36); g.fillText(fecha, W - M, 195); g.textAlign = 'left';
+
+  // Ficha (columna derecha)
+  const PX = 2290, PW = W - M - PX, PY = HB + 90, PH = H - 230 - PY;
+  // Vistas
+  const AX = M, AY = HB + 90, AW = PX - 80 - M, AH = PH, n = d.views.length;
+  let best = { c: 1, r: n, s: 0 };
+  for (let c = 1; c <= n; c++) { const r = Math.ceil(n / c), s = Math.min(AW / c, AH / r); if (s > best.s) best = { c, r, s }; }
+  const gap = 36, cw = (AW - gap * (best.c - 1)) / best.c, ch = Math.min((AH - gap * (best.r - 1)) / best.r, cw * 1.05);
+  const keep = camera.position.clone(), restore = renderSize(Math.round(cw), Math.round(ch)); scene.background = null;
+  const gridH = ch * best.r + gap * (best.r - 1), oy = AY + (AH - gridH) / 2;
+  d.views.forEach((v, i) => {
+    const row = Math.floor(i / best.c), inRow = Math.min(best.c, n - row * best.c), rowW = inRow * cw + (inRow - 1) * gap;
+    const x = AX + (AW - rowW) / 2 + (i - row * best.c) * (cw + gap), y = oy + row * (ch + gap);
+    const gr = g.createLinearGradient(0, y, 0, y + ch); gr.addColorStop(0, '#f4f5f7'); gr.addColorStop(1, '#e4e7eb');
+    g.save(); roundRect(g, x, y, cw, ch, 28); g.fillStyle = gr; g.fill(); g.clip();
+    g.drawImage(renderView(v, Math.round(cw), Math.round(ch)), x, y, cw, ch); g.restore();
+    font(700, 30); const label = VIEW_LABELS[v].toUpperCase(), tw = g.measureText(label).width;
+    roundRect(g, x + 26, y + 26, tw + 44, 58, 29); g.fillStyle = '#0b0f14'; g.fill(); g.fillStyle = '#ffffff'; g.fillText(label, x + 48, y + 66);
   });
   restore(); camera.position.copy(keep); camera.lookAt(controls.target); controls.update();
-  drawMark(og, W, H);
-  saveBlob(await canvasBlob(out), \`gorra-3d_vistas_\${Date.now()}.png\`);
-  status('Hoja de vistas descargada \xB7 2048 \xD7 2048 px (frente, 3/4, lado y atr\xE1s).');
-};
+
+  g.save(); roundRect(g, PX, PY, PW, PH, 28); g.fillStyle = '#f7f8fa'; g.fill(); g.strokeStyle = '#e1e5ea'; g.lineWidth = 3; g.stroke(); g.restore();
+  let y = PY + 90; const ix = PX + 60, iw = PW - 120;
+  const head = t => { g.fillStyle = '#8a96a3'; font(700, 28); g.fillText(t.toUpperCase(), ix, y); y += 52; };
+  const field = (k, v) => { if (!v) return; g.fillStyle = '#6b7682'; font(500, 32); g.fillText(k, ix, y); g.fillStyle = '#111418'; font(700, 38); const lines = wrapText(g, v, iw - 300); g.textAlign = 'right'; lines.forEach((l, j) => g.fillText(l, ix + iw, y + j * 48)); g.textAlign = 'left'; y += 48 * lines.length + 16; };
+  head('Pedido');
+  field('Cliente', d.client || '\u2014'); field('Cantidad', d.qty); field('Precio', d.price); field('Gorra', $('capModelName').textContent);
+  y += 20; g.fillStyle = '#e1e5ea'; g.fillRect(ix, y - 30, iw, 3); y += 30;
+  head('Logos');
+  for (const [k, z] of Object.entries(zones)) {
+    if (!z.logo) continue;
+    const st = z.state, th = 130, lc = z.logo.canvas, sc = Math.min(th / lc.width, th / lc.height);
+    g.save(); roundRect(g, ix, y - 40, th + 20, th + 20, 16); g.fillStyle = '#ffffff'; g.fill(); g.strokeStyle = '#e1e5ea'; g.lineWidth = 2; g.stroke(); g.restore();
+    g.drawImage(lc, ix + 10 + (th - lc.width * sc) / 2, y - 30 + (th - lc.height * sc) / 2, lc.width * sc, lc.height * sc);
+    const tx = ix + th + 50; g.fillStyle = '#111418'; font(700, 36); g.fillText(ZONES[k].label, tx, y);
+    g.fillStyle = '#4a5560'; font(500, 30);
+    const size = z.info?.match(/[\\d.]+ \xD7 [\\d.]+ cm/)?.[0] || \`\${st.width.toFixed(1)} cm de ancho\`;
+    const extra = st.finish === 'plate' ? \`\${st.thickness.toFixed(1)} mm \xB7 borde \${st.borderColor === 'none' ? 'sin base' : (dform.ownerDocument.querySelector(\`#borderColor option[value="\${st.borderColor}"]\`)?.textContent || '').toLowerCase()}\` : '';
+    const lines = [FINISH_LABELS[st.finish] || st.finish, size + (st.finish === 'plate' ? ' con borde' : ''), extra, Math.round(st.rotation) ? \`Girado \${Math.round(st.rotation)}\xB0\` : ''].filter(Boolean);
+    lines.forEach((l, j) => g.fillText(l, tx, y + 46 + j * 40));
+    y += Math.max(th + 50, 46 + lines.length * 40 + 30);
+  }
+  if (d.notes) { y += 10; g.fillStyle = '#e1e5ea'; g.fillRect(ix, y - 30, iw, 3); y += 30; head('Notas'); g.fillStyle = '#26303a'; font(500, 32); for (const l of wrapText(g, d.notes, iw).slice(0, 5)) { g.fillText(l, ix, y); y += 44; } }
+  // Aprobaci\xF3n
+  const ay = PY + PH - 300; g.fillStyle = '#0b0f14'; font(700, 30); g.fillText('APROBACI\xD3N DEL CLIENTE', ix, ay);
+  g.strokeStyle = '#b8c0c9'; g.lineWidth = 3; g.fillStyle = '#6b7682'; font(500, 28);
+  [['Nombre', ay + 95], ['Firma', ay + 175], ['Fecha', ay + 255]].forEach(([t, ly]) => { g.fillText(t, ix, ly - 12); g.beginPath(); g.moveTo(ix + 130, ly); g.lineTo(ix + iw, ly); g.stroke(); });
+  // Pie
+  g.fillStyle = '#8a96a3'; font(500, 30);
+  g.fillText('Vista digital de referencia: el color puede variar un poco seg\xFAn la pantalla. Medidas aproximadas.', M, H - 110);
+  g.textAlign = 'right'; g.fillStyle = '#0b0f14'; font(700, 30); g.fillText('lzstudiotools.com', W - M, H - 110); g.textAlign = 'left';
+  return out;
+}
+
+/** PDF de una p\xE1gina carta horizontal con la hoja como imagen JPG (sin librer\xEDas). */
+async function sheetPdf(canvas, title) {
+  const jpg = new Uint8Array(await (await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.92))).arrayBuffer());
+  const enc = new TextEncoder(), parts = [], offs = []; let len = 0;
+  const push = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+  const obj = (n, body) => { offs[n] = len; push(\`\${n} 0 obj\\n\`); for (const b of [].concat(body)) push(b); push('\\nendobj\\n'); };
+  const pdfStr = t => '(' + [...t].map(ch => { const c = ch.charCodeAt(0); return c > 126 || c < 32 || '()\\\\'.includes(ch) ? '\\\\' + (c < 256 ? c.toString(8).padStart(3, '0') : '077') : ch; }).join('') + ')';
+  const content = 'q 792 0 0 612 0 0 cm /Im0 Do Q';
+  push('%PDF-1.4\\n%\\xE2\\xE3\\xCF\\xD3\\n');
+  obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  obj(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>');
+  obj(4, [\`<< /Type /XObject /Subtype /Image /Width \${canvas.width} /Height \${canvas.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length \${jpg.length} >>\\nstream\\n\`, jpg, '\\nendstream']);
+  obj(5, \`<< /Length \${content.length} >>\\nstream\\n\${content}\\nendstream\`);
+  obj(6, \`<< /Title \${pdfStr(title)} /Producer (LZ Studio Tools) /CreationDate (D:\${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)}) >>\`);
+  const xref = len; push(\`xref\\n0 7\\n0000000000 65535 f \\n\${offs.slice(1).map(o => String(o).padStart(10, '0') + ' 00000 n \\n').join('')}trailer\\n<< /Size 7 /Root 1 0 R /Info 6 0 R >>\\nstartxref\\n\${xref}\\n%%EOF\`);
+  return new Blob(parts, { type: 'application/pdf' });
+}
 
 // ------------------------------- Video girando -------------------------------
 $('recordVideo').onclick = () => {
@@ -19452,9 +19575,10 @@ bindMarkControls($('markOn'), $('markText'));
       <label class="range-label" for="designWidth">Ancho del logo <output id="designWidthOut"></output></label><input id="designWidth" type="range" min="3" max="14" step="0.1">
       <label class="range-label" for="designY">Altura desde la visera <output id="designYOut"></output></label><input id="designY" type="range" min="2.5" max="11" step="0.1">
       <label class="range-label" for="designX">Horizontal <output id="designXOut"></output></label><input id="designX" type="range" min="-6" max="6" step="0.1">
-      <label class="range-label" for="designRotation">Rotaci\xF3n <output id="designRotationOut"></output></label><input id="designRotation" type="range" min="-30" max="30" step="1">
+      <label class="range-label" for="designRotation">Rotaci\xF3n <output id="designRotationOut"></output></label><input id="designRotation" type="range" min="-180" max="180" step="1">
+      <div class="rot-buttons" role="group" aria-label="Girar r\xE1pido"><button type="button" data-rot="-90" aria-label="Girar 90 grados a la izquierda">\u21BA 90\xB0</button><button type="button" data-rot="-15" aria-label="Girar 15 grados a la izquierda">\u21BA 15\xB0</button><button type="button" data-rot="0" aria-label="Enderezar">0\xB0</button><button type="button" data-rot="15" aria-label="Girar 15 grados a la derecha">\u21BB 15\xB0</button><button type="button" data-rot="90" aria-label="Girar 90 grados a la derecha">\u21BB 90\xB0</button></div>
       <button id="centerDesign" type="button" class="secondary full">Centrar logo</button>
-      <p class="hint">Tambi\xE9n directo en la gorra: arrastra el logo para moverlo; con dos dedos (o la rueda del mouse) cambias el tama\xF1o y lo giras. Con Shift + rueda lo giras en la compu.</p>
+      <p class="hint">Tambi\xE9n directo en la gorra: arrastra el logo para moverlo; con dos dedos (o la rueda del mouse) cambias el tama\xF1o y lo giras. Con Shift + rueda lo giras en la compu (vuelta completa).</p>
     </section>
 
     <section class="panel" id="capColorsPanel"><h2><span class="number">06</span> Colores de la gorra</h2>
@@ -19468,10 +19592,36 @@ bindMarkControls($('markOn'), $('markText'));
   <section class="mockup-workspace" aria-label="Vista 3D">
     <div class="mockup-toolbar"><div><span class="eyebrow">VISTA 3D</span><strong id="capModelName">Gorra trucker</strong></div><div class="toolbar-controls"><div class="cap-views" role="group" aria-label="Vistas"><button type="button" data-view="front">Frente</button><button type="button" data-view="three" class="active">3/4</button><button type="button" data-view="side">Lado</button><button type="button" data-view="back">Atr\xE1s</button><button type="button" data-view="top">Arriba</button></div><label class="cap-check"><input id="autoRotate" type="checkbox"> Girar</label><label>Fondo<select id="capBackground"><option value="studio">Estudio gris</option><option value="white">Blanco</option><option value="dark">Oscuro</option><option value="transparent">Transparente</option></select></label></div></div>
     <div id="capViewport" class="cap-viewport"><div id="capLoading" class="cap-loading" hidden>Cargando gorra\u2026</div></div>
-    <div class="mockup-footer"><div><span class="eyebrow">ARCHIVO DE SALIDA</span><label class="cap-export">PNG <select id="exportSize"><option value="1600">1600 px</option><option value="2048" selected>2048 px</option><option value="3000">3000 px</option></select></label></div><button id="downloadSheet" type="button" class="secondary">Hoja de vistas</button><label class="cap-export">Video <select id="videoFormat" aria-label="Formato del video"><option value="horizontal">Horizontal</option><option value="vertical">Vertical 9:16</option></select><select id="videoSeconds" aria-label="Duraci\xF3n"><option value="3">3 s</option><option value="4">4 s</option><option value="5" selected>5 s</option><option value="6">6 s</option></select><select id="videoSpeed" aria-label="Velocidad de giro"><option value="lenta">Lenta \xB7 \xBD vuelta</option><option value="normal" selected>Normal \xB7 1 vuelta</option><option value="rapida">R\xE1pida \xB7 2 vueltas</option><option value="vaiven">Vaiv\xE9n</option></select></label><button id="recordVideo" type="button" class="secondary">Grabar video girando</button><button id="arButton" type="button" class="secondary" hidden>Ver en realidad aumentada</button><p>Arrastra para girar \xB7 pellizca o usa la rueda para acercar.</p></div>
+    <div class="mockup-footer"><div><span class="eyebrow">ARCHIVO DE SALIDA</span><label class="cap-export">PNG <select id="exportSize"><option value="1600">1600 px</option><option value="2048" selected>2048 px</option><option value="3000">3000 px</option></select></label></div><button id="openDelivery" type="button" class="primary">Entrega PDF</button><label class="cap-export">Video <select id="videoFormat" aria-label="Formato del video"><option value="horizontal">Horizontal</option><option value="vertical">Vertical 9:16</option></select><select id="videoSeconds" aria-label="Duraci\xF3n"><option value="3">3 s</option><option value="4">4 s</option><option value="5" selected>5 s</option><option value="6">6 s</option></select><select id="videoSpeed" aria-label="Velocidad de giro"><option value="lenta">Lenta \xB7 \xBD vuelta</option><option value="normal" selected>Normal \xB7 1 vuelta</option><option value="rapida">R\xE1pida \xB7 2 vueltas</option><option value="vaiven">Vaiv\xE9n</option></select></label><button id="recordVideo" type="button" class="secondary">Grabar video girando</button><button id="arButton" type="button" class="secondary" hidden>Ver en realidad aumentada</button><p>Arrastra para girar \xB7 pellizca o usa la rueda para acercar.</p></div>
     <div id="capStatus" class="status" role="status" aria-live="polite">Preparando la gorra\u2026</div>
   </section>
 </main>
+<dialog id="deliveryDialog" class="cap-dialog" aria-labelledby="deliveryTitle">
+  <form method="dialog" id="deliveryForm">
+    <header><h2 id="deliveryTitle">Entrega para el cliente</h2><button type="button" class="dialog-close" id="deliveryClose" aria-label="Cerrar">\xD7</button></header>
+    <fieldset><legend>Vistas que van en la hoja</legend>
+      <div class="delivery-views">
+        <label><input type="checkbox" name="view" value="front"> Frente</label>
+        <label><input type="checkbox" name="view" value="three"> 3/4</label>
+        <label><input type="checkbox" name="view" value="left"> Costado izq.</label>
+        <label><input type="checkbox" name="view" value="right"> Costado der.</label>
+        <label><input type="checkbox" name="view" value="back"> Atr\xE1s</label>
+        <label><input type="checkbox" name="view" value="top"> Arriba</label>
+      </div>
+      <div class="delivery-quick"><button type="button" data-preset="front">Solo frente</button><button type="button" data-preset="front,three">Frente + 3/4</button><button type="button" data-preset="all">Todas</button></div>
+    </fieldset>
+    <fieldset><legend>Datos (opcionales)</legend>
+      <div class="delivery-grid">
+        <label>Cliente<input name="client" maxlength="60" placeholder="Ej. Sharks FC"></label>
+        <label>Pedido / folio<input name="order" maxlength="30" placeholder="Ej. 1042"></label>
+        <label>Cantidad<input name="qty" maxlength="20" placeholder="Ej. 50 piezas"></label>
+        <label>Precio<input name="price" maxlength="30" placeholder="Ej. $180 c/u"></label>
+      </div>
+      <label class="delivery-notes">Notas<textarea name="notes" rows="2" maxlength="300" placeholder="Ej. Entrega el viernes \xB7 placa con borde blanco"></textarea></label>
+    </fieldset>
+    <footer><label>Formato <select name="format"><option value="pdf">PDF carta</option><option value="png">Imagen PNG</option></select></label><button type="submit" class="primary" id="deliveryGo">Descargar entrega</button></footer>
+  </form>
+</dialog>
 </body>
 </html>
 `,type:"text/html; charset=utf-8",public:!1},"/handoff-store.js":{body:`// One-shot, origin-local transfers. No image history or permanent projects.
