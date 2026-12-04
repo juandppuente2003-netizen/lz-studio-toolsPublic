@@ -17,7 +17,7 @@ export function setRememberSession(value){
  localStorage.setItem(preferenceKey,String(value));
 }
 export const client = configured ? createClient(AUTH_CONFIG.supabaseUrl,AUTH_CONFIG.publishableKey,{auth:{storage:sessionStorageAdapter,flowType:'pkce',autoRefreshToken:true,persistSession:true,detectSessionInUrl:true}}) : null;
-export const routes={premium:"premium.html",crop:'crop.html',editor:'editor.html',remove:'editor.html?tool=remove',recolor:'editor.html?tool=recolor',opacity:'opacity.html',thickness:'thickness.html',texture:'textures.html',text:'text-creator.html',mockups:'mockups.html',vectorize:'vectorize.html',analyzer:'analyzer.html',sheet:'gang-sheet.html',color:'color-enhance.html',upscale:'upscale.html',extract:'extract.html'};
+export const routes={premium:"premium.html",crop:'crop.html',editor:'editor.html',remove:'editor.html?tool=remove',recolor:'editor.html?tool=recolor',opacity:'opacity.html',thickness:'thickness.html',texture:'textures.html',text:'text-creator.html',mockups:'mockups.html',vectorize:'vectorize.html',analyzer:'analyzer.html',sheet:'gang-sheet.html',color:'color-enhance.html',upscale:'upscale.html',extract:'extract.html',caps3d:'gorras-3d.html',capphoto:'gorra-frente.html',tumbler3d:'termos-3d.html'};
 export async function rpc(name,args={}) {const {data,error}=await client.rpc(name,args);if(error)throw error;return data;}
 export async function rows(table) {let result=[];for(let offset=0;;offset+=1000){const {data,error}=await client.from(table).select('*').order('id').range(offset,offset+999);if(error)throw error;result.push(...data);if(data.length<1000)return result;}}
 export function safeReturn(value){return safeNavigationTarget(value,routes);}

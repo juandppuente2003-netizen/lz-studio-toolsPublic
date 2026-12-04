@@ -13,9 +13,7 @@ const $ = id => document.getElementById(id);
 const status = (text, error = false) => { const s = $('capStatus'); s.textContent = text; s.classList.toggle('error', error); };
 
 // ------------------------------- Menú -------------------------------
-function menu(open) { $('moduleMenu').hidden = !open; $('menuBackdrop').hidden = !open; $('menuButton').setAttribute('aria-expanded', String(open)); if (open) $('menuClose').focus(); }
-$('menuButton').onclick = () => menu($('moduleMenu').hidden); $('menuClose').onclick = () => menu(false); $('menuBackdrop').onclick = () => menu(false);
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('moduleMenu').hidden) menu(false); });
+function menu(open) { window.lzMenu?.(open); }
 try { groupStudioNavigation(); } catch { /* el menú sigue funcionando sin agrupar */ }
 
 // ------------------------------- Escena -------------------------------

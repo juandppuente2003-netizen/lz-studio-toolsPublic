@@ -4,7 +4,7 @@ import {canvasArtifact,processedArtifact,requireTransferImage} from './transfer-
 import {registerStudioModule} from './studio-shell.js';
 const $=id=>document.getElementById(id);let workingBlob=null,bitmap=null,original=null,working=null,fileName='diseno-dtf',showOriginal=false,lastReport=null,lastCorrection=null,analyzerZoom=1,analyzerFit=true;
 function status(message,error=false){$('analyzerStatus').textContent=message;$('analyzerStatus').classList.toggle('error',error)}
-function menu(open){$('moduleMenu').hidden=!open;$('menuBackdrop').hidden=!open;$('menuButton').setAttribute('aria-expanded',String(open))}$('menuButton').onclick=()=>menu($('moduleMenu').hidden);$('menuClose').onclick=()=>menu(false);$('menuBackdrop').onclick=()=>menu(false);document.addEventListener('keydown',e=>{if(e.key==='Escape')menu(false)});
+function menu(open) { window.lzMenu?.(open); }document.addEventListener('keydown',e=>{if(e.key==='Escape')menu(false)});
 function createCanvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
 function cloneCanvas(source){const c=createCanvas(source.width,source.height);c.getContext('2d').drawImage(source,0,0);return c}
 function layoutAnalyzer(){const c=$('analyzerCanvas');if(c.hidden||!c.width)return;const wrap=document.querySelector('.lab-canvas-wrap'),fit=Math.min((wrap.clientWidth-20)/c.width,(wrap.clientHeight-20)/c.height),scale=Math.max(.04,Math.min(5,analyzerFit?fit:analyzerZoom));c.style.width=c.width*scale+'px';c.style.height=c.height*scale+'px';$('analyzerZoomLabel').textContent=analyzerFit?'A pantalla':Math.round(scale*100)+' %';if(analyzerFit)analyzerZoom=scale}

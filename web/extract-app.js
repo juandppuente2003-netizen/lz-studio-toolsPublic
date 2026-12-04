@@ -118,8 +118,7 @@ $('downloadExtract').onclick=async()=>{
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error('No se pudo crear el PNG.');const final=new Blob([pngDensity(new Uint8Array(await blob.arrayBuffer()),Number($('extractDpi').value))],{type:'image/png'}),url=URL.createObjectURL(final),a=document.createElement('a');a.href=url;a.download=fileName.replace(/\.[^.]+$/,'').replace(/[^\p{L}\p{N}_-]/gu,'_')+'_extraido.png';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);status('PNG descargado. El fondo de vista previa no se incluye en el archivo.');
   }catch(error){status(error.message,true);}finally{exporting=false;sync();}
 };
-function menu(open){$('moduleMenu').hidden=!open;$('menuBackdrop').hidden=!open;$('menuButton').setAttribute('aria-expanded',String(open));if(open)$('menuClose').focus();else $('menuButton').focus();}
-$('menuButton').onclick=()=>menu($('moduleMenu').hidden);$('menuClose').onclick=()=>menu(false);$('menuBackdrop').onclick=()=>menu(false);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('moduleMenu').hidden)menu(false);});
+function menu(open) { window.lzMenu?.(open); }
 for(const box of [selectionBox,$('photoUpload')]){box.addEventListener('dragover',e=>e.preventDefault());box.addEventListener('drop',e=>{e.preventDefault();upload(e.dataTransfer.files[0]);});}
 document.addEventListener('paste',e=>{if(['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName))return;const item=[...(e.clipboardData?.items||[])].find(i=>i.type.startsWith('image/'));if(item){e.preventDefault();upload(item.getAsFile());}});
 window.addEventListener('resize',()=>{if(source)drawSelection();else layout();});

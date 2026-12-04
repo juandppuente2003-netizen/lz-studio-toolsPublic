@@ -16,8 +16,7 @@ const fmt=(value,digits=1)=>Number(value.toFixed(digits)).toLocaleString('es-MX'
 function sheetWidthCm(){const value=Number($('sheetWidth')?.value);return Number.isFinite(value)&&value>=MIN_SHEET_WIDTH_CM&&value<=MAX_SHEET_WIDTH_CM?value:DEFAULT_SHEET_WIDTH_CM}
 function drawArtwork(target,ppcm,offsetY=0,list=items){target.imageSmoothingEnabled=false;for(const item of list){target.save();target.translate(item.x*ppcm,item.y*ppcm-offsetY);target.rotate(item.rotation*Math.PI/180);target.drawImage(item.image,-item.widthCm*ppcm/2,-item.heightCm*ppcm/2,item.widthCm*ppcm,item.heightCm*ppcm);target.restore();}}
 function status(message,error=false){$('sheetStatus').textContent=message;$('sheetStatus').classList.toggle('error',error)}
-function menu(open){$('moduleMenu').hidden=!open;$('menuBackdrop').hidden=!open;$('menuButton').setAttribute('aria-expanded',String(open))}$('menuButton').onclick=()=>menu($('moduleMenu').hidden);$('menuClose').onclick=()=>menu(false);$('menuBackdrop').onclick=()=>menu(false);
-const typing=()=>['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)||document.activeElement?.isContentEditable;
+function menu(open) { window.lzMenu?.(open); }const typing=()=>['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)||document.activeElement?.isContentEditable;
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){menu(false);if(!document.querySelector('dialog[open]')&&!typing()&&selection.size>1){select(selected);status('Selección reducida al diseño principal.');}return}
  if(exporting||document.querySelector('dialog[open]')||typing())return;

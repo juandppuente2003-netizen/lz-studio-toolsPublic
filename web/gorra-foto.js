@@ -8,8 +8,7 @@ import './account/account-nav.js';
 
 const $ = id => document.getElementById(id);
 const status = (t, err = false) => { const s = $('fotoStatus'); s.textContent = t; s.classList.toggle('error', err); };
-function menu(open) { $('moduleMenu').hidden = !open; $('menuBackdrop').hidden = !open; $('menuButton').setAttribute('aria-expanded', String(open)); }
-$('menuButton').onclick = () => menu($('moduleMenu').hidden); $('menuClose').onclick = () => menu(false); $('menuBackdrop').onclick = () => menu(false);
+function menu(open) { window.lzMenu?.(open); }
 try { groupStudioNavigation(); } catch { /* menú sin agrupar */ }
 
 const P545 = 'assets/caps2d/trucker-545-partes.png', A = 'assets/caps2d/';

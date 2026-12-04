@@ -16,7 +16,7 @@ const MODULES={premium:{name:"Semitonos Premium",description:"Vívido, IA y corr
   recolor:{name:'Reemplazar color',description:'Cambiar un color del diseño.',steps:[['Carga','Sube el original y define su medida.'],['Cambia','Define el color nuevo y elige el color original en la imagen.'],['Descarga','Compara y elige la medida de descarga.']]},
   editor:{name:'Semitonos',description:'Tramas físicas a partir del color que elijas.',steps:[['Carga','Sube tu PNG, JPG o WebP sin modificarlo.'],['Prepara','Elige en la imagen el color que debe desaparecer; se aplicará el semitono.'],['Descarga','Define la medida final y descarga el PNG.']]},
   text:{name:'Textos',description:'Crear lettering y exportarlo en PNG o SVG.',steps:[['Escribe','Cambia el texto y elige un estilo.'],['Personaliza','Ajusta tipografía, color, borde y forma.'],['Descarga','Exporta PNG o SVG editable.']]},
-  mockups:{name:'Mockups',description:'Probar un diseño sobre prendas y gorras.',steps:[['Producto','Elige la prenda o gorra.'],['Diseño','Carga tu imagen, preferentemente PNG.'],['Acomoda','Mueve, escala y descarga el mockup.']]},
+  mockups:{name:'Mockups',description:'Probar un diseño sobre prendas.',steps:[['Producto','Elige la prenda.'],['Diseño','Carga tu imagen, preferentemente PNG.'],['Acomoda','Mueve, escala y descarga el mockup.']]},
   vectorize:{name:'Vectorizar',description:'Convertir imágenes de colores sólidos a SVG.',steps:[['Carga','Usa un logotipo o arte de colores sólidos.'],['Simplifica','Elige colores, detalle y tipo de trazado.'],['Vectoriza','Genera y descarga el SVG editable.']]},
   analyzer:{name:'Preparar para impresión',description:'Detectar y corregir problemas antes de imprimir.',steps:[['Carga','Sube el diseño que mandarás a producción.'],['Medida','Indica el ancho final de impresión.'],['Revisa','Analiza el original, elige las correcciones y compara.']]},
   sheet:{name:'Pliego DTF',description:'Acomodar diseños en un pliego de 58 cm.',steps:[['Pliego','Define el largo y la resolución.'],['Diseños','Selecciona una imagen y arrastra sus esquinas para cambiar el tamaño.'],['Exporta','Acomoda, revisa y descarga el PNG final.']]}
@@ -47,7 +47,7 @@ function moduleId(link){const full=link.getAttribute('href')||'';if(full.include
 
 function improveNavigation(){
   for(const link of document.querySelectorAll('.top-modules a')){const id=moduleId(link),module=MODULES[id];if(!module)continue;link.textContent=module.name;if(id===registration.id)link.setAttribute('aria-current','page')}
-  for(const link of document.querySelectorAll('.module-menu .module')){const id=moduleId(link),module=MODULES[id];if(!module)continue;const strong=link.querySelector('strong'),small=link.querySelector('small');link.classList.toggle('active',id===registration.id);if(id===registration.id)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');if(strong)strong.textContent=module.name;if(small)small.textContent=id===registration.id?'Módulo actual':module.description}
+  // El menú (nombres, grupos y enlace activo) ya viene listo desde site-menu.js.
 }
 
 function addQuickGuide(){

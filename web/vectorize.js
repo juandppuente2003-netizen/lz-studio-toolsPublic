@@ -3,7 +3,7 @@ import {canvasArtifact,processedArtifact,requireTransferImage} from './transfer-
 import {registerStudioModule} from './studio-shell.js';
 const $=id=>document.getElementById(id);let bitmap=null,svgText='',svgUrl='',fileName='vector-lz',sourceCanvas=null,vectorZoom=1,vectorFit=true,vectorMode=false;
 function status(message,error=false){$('vectorStatus').textContent=message;$('vectorStatus').classList.toggle('error',error)}
-function menu(open){$('moduleMenu').hidden=!open;$('menuBackdrop').hidden=!open;$('menuButton').setAttribute('aria-expanded',String(open))}$('menuButton').onclick=()=>menu($('moduleMenu').hidden);$('menuClose').onclick=()=>menu(false);$('menuBackdrop').onclick=()=>menu(false);document.addEventListener('keydown',e=>{if(e.key==='Escape')menu(false)});
+function menu(open) { window.lzMenu?.(open); }document.addEventListener('keydown',e=>{if(e.key==='Escape')menu(false)});
 $('vectorColors').oninput=()=>{$('vectorColorsOut').value=$('vectorColors').value};
 function canvasFor(image,maxSide){const scale=Math.min(1,maxSide/Math.max(image.width,image.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(image.width*scale));c.height=Math.max(1,Math.round(image.height*scale));c.getContext('2d',{willReadFrequently:true}).drawImage(image,0,0,c.width,c.height);return c}
 function vectorTarget(){return vectorMode&&svgText?$('vectorPreview'):sourceCanvas?$('rasterPreview'):null}

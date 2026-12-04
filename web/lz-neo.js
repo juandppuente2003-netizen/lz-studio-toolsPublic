@@ -1,5 +1,7 @@
 // LZ Studio Tools · comportamiento visual NEO. Solo presentación: no toca motores, rutas ni sesiones.
+import { setupMenu } from './site-menu.js';
 const doc = document;
+setupMenu();
 
 // Ayuda: abre la guía de la herramienta actual o una guía breve del sitio.
 function openSiteHelp() {

@@ -15,6 +15,6 @@ export function safeNavigationTarget(value,routes){
 }
 export function canReturnToTarget(target,state,routes){
  if(!state||state.profile?.blocked)return false;
- if(entryPages.includes(target)||extraToolPages.includes(target.split(/[?#]/)[0]))return true;
+ if(entryPages.includes(target))return true;
  return state.tools.some(t=>t.enabled!==false&&(routes[t.id]===target||(t.id==='editor'&&['editor.html?tool=remove','premium.html'].includes(target))));
 }

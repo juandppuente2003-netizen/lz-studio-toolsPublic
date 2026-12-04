@@ -5,7 +5,7 @@
 @font-face{font-family:'LZ Display';src:url('assets/fonts/lz-display.woff') format('woff');font-weight:700;font-style:normal;font-display:swap}
 .topbar a.brand{display:flex;align-items:center;gap:11px;flex:none;text-decoration:none;letter-spacing:0;min-width:0}
 .topbar .brandmark{display:none}
-.topbar .brand-name{font-family:'LZ Display','Space Grotesk',sans-serif;font-size:21px;font-weight:700;font-style:italic;line-height:1;letter-spacing:-1px;text-transform:uppercase;white-space:nowrap}
+.topbar .brand-name{font-family:'LZ Display','Inter LZ',sans-serif;font-size:21px;font-weight:700;font-style:italic;line-height:1;letter-spacing:-1px;text-transform:uppercase;white-space:nowrap}
 .topbar .brand-name .brand-studio{color:var(--lab-green)}
 @media(max-width:700px){.topbar a.brand{gap:6px}.topbar .brandmark{width:32px;height:32px}.topbar .brand-name{font-size:15px;letter-spacing:-.8px}}
 @media(max-width:360px){.topbar .brandmark{width:27px;height:27px}.topbar .brand-name{font-size:13px;letter-spacing:-.7px}.topbar a.brand{gap:4px}}
