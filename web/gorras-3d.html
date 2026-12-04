@@ -6,7 +6,7 @@
   <meta name="description" content="Visualiza tu logo en una gorra trucker 3D como placa acrílica DTF UV, vinil flock o vinil metálico.">
   <link rel="icon" type="image/svg+xml" href="assets/lz-studio-green.svg">
   <link rel="stylesheet" href="mockups.css?v=60"><link rel="stylesheet" href="theme.css?v=60"><link rel="stylesheet" href="preview-space.css?v=60">
-<link rel="stylesheet" href="interface-polish.css?v=60"><link rel="stylesheet" href="account.css?v=60"><link rel="stylesheet" href="lz-system.css?v=60"><link rel="stylesheet" href="lz-neo.css?v=60"><link rel="stylesheet" href="lz-appbar.css?v=60"><link rel="stylesheet" href="cap3d.css?v=2">
+<link rel="stylesheet" href="interface-polish.css?v=60"><link rel="stylesheet" href="account.css?v=60"><link rel="stylesheet" href="lz-system.css?v=60"><link rel="stylesheet" href="lz-neo.css?v=60"><link rel="stylesheet" href="lz-appbar.css?v=60"><link rel="stylesheet" href="cap3d.css?v=3">
 <script type="module" src="lz-neo.js"></script><script type="module" src="cap3d.js?v=1"></script></head>
 <body>
 <header class="topbar lz-appbar"><a class="brand" href="index.html" aria-label="LZ Studio Tools inicio"><span class="brand-name"><b>LZ</b> STUDIO TOOLS</span></a><div class="lz-tool-context"><span>MESA DE TRABAJO</span><strong>Gorras 3D</strong></div><nav class="lz-mainnav" aria-label="Secciones de LZ Studio Tools"><a href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/></svg><span>Inicio</span></a><a class="active" aria-current="page" href="dtf.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span>Herramientas DTF</span></a><a href="box/index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg><span>LZ Box Studio</span></a></nav><button id="menuButton" class="menu-button" aria-expanded="false" aria-controls="moduleMenu"><span aria-hidden="true">☰</span> Módulos</button><span class="version">ESTUDIO / GORRAS 3D</span><button id="downloadPng" class="primary">Descargar PNG <span aria-hidden="true">↧</span></button><a class="lz-help" href="#ayuda" data-lz-help><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17h.01"/></svg><span>Ayuda</span></a><button type="button" class="account-link" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="lz-acc-label">Mi cuenta</span></button></header>
@@ -68,34 +68,20 @@
   <section class="mockup-workspace" aria-label="Vista 3D">
     <div class="mockup-toolbar"><div><span class="eyebrow">VISTA 3D</span><strong id="capModelName">Gorra trucker</strong></div><div class="toolbar-controls"><div class="cap-views" role="group" aria-label="Vistas"><button type="button" data-view="front">Frente</button><button type="button" data-view="three" class="active">3/4</button><button type="button" data-view="side">Lado</button><button type="button" data-view="back">Atrás</button><button type="button" data-view="top">Arriba</button></div><label class="cap-check"><input id="autoRotate" type="checkbox"> Girar</label><label>Fondo<select id="capBackground"><option value="studio">Estudio gris</option><option value="white">Blanco</option><option value="dark">Oscuro</option><option value="transparent">Transparente</option></select></label></div></div>
     <div id="capViewport" class="cap-viewport"><div id="capLoading" class="cap-loading" hidden>Cargando gorra…</div></div>
-    <div class="mockup-footer"><div><span class="eyebrow">ARCHIVO DE SALIDA</span><label class="cap-export">PNG <select id="exportSize"><option value="1600">1600 px</option><option value="2048" selected>2048 px</option><option value="3000">3000 px</option></select></label></div><button id="openDelivery" type="button" class="primary">Entrega PDF</button><label class="cap-export">Video <select id="videoFormat" aria-label="Formato del video"><option value="horizontal">Horizontal</option><option value="vertical">Vertical 9:16</option></select><select id="videoSeconds" aria-label="Duración"><option value="3">3 s</option><option value="4">4 s</option><option value="5" selected>5 s</option><option value="6">6 s</option></select><select id="videoSpeed" aria-label="Velocidad de giro"><option value="lenta">Lenta · ½ vuelta</option><option value="normal" selected>Normal · 1 vuelta</option><option value="rapida">Rápida · 2 vueltas</option><option value="vaiven">Vaivén</option></select></label><button id="recordVideo" type="button" class="secondary">Grabar video girando</button><button id="arButton" type="button" class="secondary" hidden>Ver en realidad aumentada</button><p>Arrastra para girar · pellizca o usa la rueda para acercar.</p></div>
+    <div class="mockup-footer"><div><span class="eyebrow">ARCHIVO DE SALIDA</span><label class="cap-export">PNG <select id="exportSize"><option value="1600">1600 px</option><option value="2048" selected>2048 px</option><option value="3000">3000 px</option></select></label></div><button id="openDelivery" type="button" class="primary">Ficha de producto</button><label class="cap-export">Video <select id="videoFormat" aria-label="Formato del video"><option value="horizontal">Horizontal</option><option value="vertical">Vertical 9:16</option></select><select id="videoSeconds" aria-label="Duración"><option value="3">3 s</option><option value="4">4 s</option><option value="5" selected>5 s</option><option value="6">6 s</option></select><select id="videoSpeed" aria-label="Velocidad de giro"><option value="lenta">Lenta · ½ vuelta</option><option value="normal" selected>Normal · 1 vuelta</option><option value="rapida">Rápida · 2 vueltas</option><option value="vaiven">Vaivén</option></select></label><button id="recordVideo" type="button" class="secondary">Grabar video girando</button><button id="arButton" type="button" class="secondary" hidden>Ver en realidad aumentada</button><p>Arrastra para girar · pellizca o usa la rueda para acercar.</p></div>
     <div id="capStatus" class="status" role="status" aria-live="polite">Preparando la gorra…</div>
   </section>
 </main>
-<dialog id="deliveryDialog" class="cap-dialog" aria-labelledby="deliveryTitle">
+<dialog id="deliveryDialog" class="cap-dialog sheet-dialog" aria-labelledby="deliveryTitle">
   <form method="dialog" id="deliveryForm">
-    <header><h2 id="deliveryTitle">Entrega para el cliente</h2><button type="button" class="dialog-close" id="deliveryClose" aria-label="Cerrar">×</button></header>
-    <fieldset><legend>Vistas que van en la hoja</legend>
-      <div class="delivery-views">
-        <label><input type="checkbox" name="view" value="front"> Frente</label>
-        <label><input type="checkbox" name="view" value="three"> 3/4</label>
-        <label><input type="checkbox" name="view" value="left"> Costado izq.</label>
-        <label><input type="checkbox" name="view" value="right"> Costado der.</label>
-        <label><input type="checkbox" name="view" value="back"> Atrás</label>
-        <label><input type="checkbox" name="view" value="top"> Arriba</label>
-      </div>
-      <div class="delivery-quick"><button type="button" data-preset="front">Solo frente</button><button type="button" data-preset="front,three">Frente + 3/4</button><button type="button" data-preset="all">Todas</button></div>
-    </fieldset>
-    <fieldset><legend>Datos (opcionales)</legend>
-      <div class="delivery-grid">
-        <label>Cliente<input name="client" maxlength="60" placeholder="Ej. Sharks FC"></label>
-        <label>Pedido / folio<input name="order" maxlength="30" placeholder="Ej. 1042"></label>
-        <label>Cantidad<input name="qty" maxlength="20" placeholder="Ej. 50 piezas"></label>
-        <label>Precio<input name="price" maxlength="30" placeholder="Ej. $180 c/u"></label>
-      </div>
-      <label class="delivery-notes">Notas<textarea name="notes" rows="2" maxlength="300" placeholder="Ej. Entrega el viernes · placa con borde blanco"></textarea></label>
-    </fieldset>
-    <footer><label>Formato <select name="format"><option value="pdf">PDF carta</option><option value="png">Imagen PNG</option></select></label><button type="submit" class="primary" id="deliveryGo">Descargar entrega</button></footer>
+    <header><h2 id="deliveryTitle">Ficha de producto</h2><button type="button" class="dialog-close" id="deliveryClose" aria-label="Cerrar">×</button></header>
+    <figure class="sheet-preview"><canvas id="sheetPreview" width="1100" height="850" aria-label="Vista previa de la ficha"></canvas><figcaption id="sheetPreviewNote">Preparando vista previa…</figcaption></figure>
+    <div class="delivery-grid three">
+      <label>Modelo<input name="model" maxlength="40"></label>
+      <label>Cantidad<input name="qty" maxlength="12" inputmode="numeric" placeholder="Ej. 100"></label>
+      <label>Precio<input name="price" maxlength="14" placeholder="Ej. 210"></label>
+    </div>
+    <footer><label>Formato <select name="format"><option value="pdf">PDF carta horizontal</option><option value="png">Imagen PNG</option></select></label><button type="submit" class="primary" id="deliveryGo">Descargar ficha</button></footer>
   </form>
 </dialog>
 </body>

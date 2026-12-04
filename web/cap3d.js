@@ -373,124 +373,94 @@ $('downloadPng').onclick = async () => {
   status(`Mockup descargado · ${w} × ${h} px.`);
 };
 
-// ------------------------------- Entrega (PDF / PNG) -------------------------------
-const VIEW_LABELS = { front: 'Frente', three: '3/4', left: 'Costado izquierdo', right: 'Costado derecho', back: 'Atrás', top: 'Arriba' };
-const FINISH_LABELS = { plate: 'Placa acrílica DTF UV', flock: 'Vinil flock (afelpado)', metal: 'Vinil metálico' };
-const DELIVERY_KEY = 'lz-entrega-v1';
+// ------------------------------- Ficha de producto (PDF / PNG) -------------------------------
+// Encabezado: modelo a la izquierda, cantidad y precio a la derecha; abajo frente y 3/4 lado a lado.
+// La vista previa y la descarga salen de la misma función, así muestran exactamente lo mismo.
+const DELIVERY_KEY = 'lz-ficha-v1';
 const dlg = $('deliveryDialog'), dform = $('deliveryForm');
+const SHEET = { W: 3300, H: 2550, M: 150, bg: '#f8f6f3', card: '#eceef1', ink: '#0b0b0c', cyan: '#22e3f0' };
+let sheetShots = null; // renders de frente y 3/4 recortados, del pedido actual
 function loadDelivery() { try { return JSON.parse(localStorage.getItem(DELIVERY_KEY)) || {}; } catch { return {}; } }
+const modelName = () => ($('capModelName').textContent || 'Gorra').split(' · ')[0].trim();
 function deliveryData() {
   const f = new FormData(dform);
-  return { views: f.getAll('view'), client: (f.get('client') || '').trim(), order: (f.get('order') || '').trim(), qty: (f.get('qty') || '').trim(), price: (f.get('price') || '').trim(), notes: (f.get('notes') || '').trim(), format: f.get('format') || 'pdf' };
+  return { model: (f.get('model') || '').trim() || modelName(), qty: (f.get('qty') || '').trim(), price: (f.get('price') || '').trim(), format: f.get('format') || 'pdf' };
 }
-function setViews(list) { for (const c of dform.querySelectorAll('[name=view]')) c.checked = list.includes(c.value); }
-$('openDelivery').onclick = () => {
-  saveZone(); const saved = loadDelivery();
-  for (const k of ['client', 'order', 'qty', 'price', 'notes', 'format']) if (saved[k] != null && dform.elements[k]) dform.elements[k].value = saved[k];
-  // por defecto: frente y 3/4, más cada costado que tenga logo
-  const auto = ['front', 'three', ...['left', 'right'].filter(k => zones[k].logo)];
-  setViews(saved.views?.length ? saved.views.filter(v => v !== 'left' && v !== 'right').concat(['left', 'right'].filter(k => zones[k].logo)) : auto);
-  dlg.showModal();
-};
-$('deliveryClose').onclick = () => dlg.close();
-for (const b of dlg.querySelectorAll('[data-preset]')) b.onclick = () => setViews(b.dataset.preset === 'all' ? Object.keys(VIEW_LABELS) : b.dataset.preset.split(','));
-dform.onsubmit = async ev => {
-  ev.preventDefault();
-  const d = deliveryData(); if (!d.views.length) { status('Elige al menos una vista para la entrega.', true); return; }
-  localStorage.setItem(DELIVERY_KEY, JSON.stringify(d)); dlg.close();
-  status('Armando la hoja de entrega…');
-  try {
-    const sheet = await buildDeliverySheet(d), stamp = new Date().toLocaleDateString('en-CA'), base = `entrega${d.client ? '_' + d.client.replace(/[^\w\-]+/g, '-') : ''}_${stamp}`;
-    if (d.format === 'png') saveBlob(await canvasBlob(sheet), base + '.png');
-    else saveBlob(await sheetPdf(sheet, `Prueba de diseño${d.client ? ' · ' + d.client : ''}`), base + '.pdf');
-    status(`Entrega descargada · ${d.views.length} ${d.views.length === 1 ? 'vista' : 'vistas'} en ${d.format === 'png' ? 'PNG' : 'PDF carta'}.`);
-  } catch (e) { console.error(e); status('No se pudo armar la entrega: ' + e.message, true); }
-};
-
-/** Renderiza una vista de la gorra (fondo transparente) del tamaño pedido, encuadrada a su tamaño. */
-function renderView(v, w, h) {
-  const box = new THREE.Box3().setFromObject(cap.group), sph = box.getBoundingSphere(new THREE.Sphere());
-  const fitV = THREE.MathUtils.degToRad(camera.fov) / 2, fitH = Math.atan(Math.tan(fitV) * camera.aspect);
-  const dist = sph.radius / Math.sin(Math.min(fitV, fitH)) * 0.92;
-  const d = new THREE.Vector3(...views[v]); if (v !== 'top') d.y *= 0.55; d.setLength(dist);
+/** Render de una vista con fondo transparente y sin sombra del piso, recortado justo a la gorra. */
+function shotOf(v) {
+  const S = 1800, box = new THREE.Box3().setFromObject(cap.group), sph = box.getBoundingSphere(new THREE.Sphere());
+  const keepPos = camera.position.clone(), restore = renderSize(S, S), keepBg = scene.background, keepGround = ground.visible;
+  scene.background = null; ground.visible = false;
+  const d = new THREE.Vector3(...views[v]); d.y *= 0.55; d.setLength(sph.radius / Math.sin(THREE.MathUtils.degToRad(camera.fov) / 2) * 1.08);
   camera.position.copy(sph.center).add(d); camera.lookAt(sph.center); renderer.render(scene, camera);
-  const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(renderer.domElement, 0, 0, w, h); return c;
+  const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(renderer.domElement, 0, 0, S, S);
+  scene.background = keepBg; ground.visible = keepGround; restore(); camera.position.copy(keepPos); camera.lookAt(controls.target); controls.update();
+  const px = g.getImageData(0, 0, S, S).data; let x0 = S, y0 = S, x1 = -1, y1 = -1;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (px[(y * S + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return c;
+  const out = document.createElement('canvas'); out.width = x1 - x0 + 1; out.height = y1 - y0 + 1; out.getContext('2d').drawImage(c, x0, y0, out.width, out.height, 0, 0, out.width, out.height); return out;
 }
-function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
-function wrapText(g, text, maxW) {
-  const out = []; for (const para of String(text).split(/\n/)) { let line = ''; for (const word of para.split(/\s+/)) { const t = line ? line + ' ' + word : word; if (g.measureText(t).width > maxW && line) { out.push(line); line = word; } else line = t; } out.push(line); } return out;
-}
-const loadImg = src => new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
-
-/** Hoja carta horizontal (300 dpi): encabezado con la marca, vistas elegidas, ficha del pedido y aprobación. */
+async function prepareShots() { sheetShots = [shotOf('front'), shotOf('three')]; }
+/** Dibuja la ficha completa (carta horizontal a 300 dpi). */
 async function buildDeliverySheet(d) {
-  const W = 3300, H = 2550, M = 130, FONT = '"Inter LZ", system-ui, "Segoe UI", sans-serif';
-  try { await document.fonts.load(`700 40px "Inter LZ"`); } catch {}
+  if (!sheetShots) await prepareShots();
+  const { W, H, M } = SHEET, FONT = '"Inter LZ", system-ui, "Segoe UI", sans-serif';
+  try { await document.fonts.load('800 80px "Inter LZ"'); } catch {}
   const out = document.createElement('canvas'); out.width = W; out.height = H; const g = out.getContext('2d');
-  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
   const font = (wt, px) => { g.font = `${wt} ${px}px ${FONT}`; };
-  // Encabezado
-  const HB = 300; g.fillStyle = '#0b0f14'; g.fillRect(0, 0, W, HB); g.fillStyle = '#2ee6ff'; g.fillRect(0, HB - 8, W, 8);
-  const logoImg = await loadImg('assets/lz-studio-white.svg'); let lx = M;
-  if (logoImg) { const lh = 170, lw = lh * (logoImg.naturalWidth / logoImg.naturalHeight || 1.46); g.drawImage(logoImg, M, (HB - lh) / 2 - 4, lw, lh); lx = M + lw + 70; }
-  g.fillStyle = '#ffffff'; font(800, 76); g.fillText('Prueba de diseño', lx, 140);
-  g.fillStyle = '#9aa6b2'; font(500, 40); g.fillText(`Gorra personalizada · ${$('capModelName').textContent}`, lx, 205);
-  const now = new Date(), fecha = now.toLocaleDateString('es-MX', { day: '2-digit', month: 'long', year: 'numeric' });
-  g.textAlign = 'right'; g.fillStyle = '#ffffff'; font(700, 44); g.fillText(d.order ? `Pedido ${d.order}` : 'Propuesta', W - M, 135);
-  g.fillStyle = '#9aa6b2'; font(500, 36); g.fillText(fecha, W - M, 195); g.textAlign = 'left';
-
-  // Ficha (columna derecha)
-  const PX = 2290, PW = W - M - PX, PY = HB + 90, PH = H - 230 - PY;
-  // Vistas
-  const AX = M, AY = HB + 90, AW = PX - 80 - M, AH = PH, n = d.views.length;
-  let best = { c: 1, r: n, s: 0 };
-  for (let c = 1; c <= n; c++) { const r = Math.ceil(n / c), s = Math.min(AW / c, AH / r); if (s > best.s) best = { c, r, s }; }
-  const gap = 36, cw = (AW - gap * (best.c - 1)) / best.c, ch = Math.min((AH - gap * (best.r - 1)) / best.r, cw * 1.05);
-  const keep = camera.position.clone(), restore = renderSize(Math.round(cw), Math.round(ch)); scene.background = null;
-  const gridH = ch * best.r + gap * (best.r - 1), oy = AY + (AH - gridH) / 2;
-  d.views.forEach((v, i) => {
-    const row = Math.floor(i / best.c), inRow = Math.min(best.c, n - row * best.c), rowW = inRow * cw + (inRow - 1) * gap;
-    const x = AX + (AW - rowW) / 2 + (i - row * best.c) * (cw + gap), y = oy + row * (ch + gap);
-    const gr = g.createLinearGradient(0, y, 0, y + ch); gr.addColorStop(0, '#f4f5f7'); gr.addColorStop(1, '#e4e7eb');
-    g.save(); roundRect(g, x, y, cw, ch, 28); g.fillStyle = gr; g.fill(); g.clip();
-    g.drawImage(renderView(v, Math.round(cw), Math.round(ch)), x, y, cw, ch); g.restore();
-    font(700, 30); const label = VIEW_LABELS[v].toUpperCase(), tw = g.measureText(label).width;
-    roundRect(g, x + 26, y + 26, tw + 44, 58, 29); g.fillStyle = '#0b0f14'; g.fill(); g.fillStyle = '#ffffff'; g.fillText(label, x + 48, y + 66);
-  });
-  restore(); camera.position.copy(keep); camera.lookAt(controls.target); controls.update();
-
-  g.save(); roundRect(g, PX, PY, PW, PH, 28); g.fillStyle = '#f7f8fa'; g.fill(); g.strokeStyle = '#e1e5ea'; g.lineWidth = 3; g.stroke(); g.restore();
-  let y = PY + 90; const ix = PX + 60, iw = PW - 120;
-  const head = t => { g.fillStyle = '#8a96a3'; font(700, 28); g.fillText(t.toUpperCase(), ix, y); y += 52; };
-  const field = (k, v) => { if (!v) return; g.fillStyle = '#6b7682'; font(500, 32); g.fillText(k, ix, y); g.fillStyle = '#111418'; font(700, 38); const lines = wrapText(g, v, iw - 300); g.textAlign = 'right'; lines.forEach((l, j) => g.fillText(l, ix + iw, y + j * 48)); g.textAlign = 'left'; y += 48 * lines.length + 16; };
-  head('Pedido');
-  field('Cliente', d.client || '—'); field('Cantidad', d.qty); field('Precio', d.price); field('Gorra', $('capModelName').textContent);
-  y += 20; g.fillStyle = '#e1e5ea'; g.fillRect(ix, y - 30, iw, 3); y += 30;
-  head('Logos');
-  for (const [k, z] of Object.entries(zones)) {
-    if (!z.logo) continue;
-    const st = z.state, th = 130, lc = z.logo.canvas, sc = Math.min(th / lc.width, th / lc.height);
-    g.save(); roundRect(g, ix, y - 40, th + 20, th + 20, 16); g.fillStyle = '#ffffff'; g.fill(); g.strokeStyle = '#e1e5ea'; g.lineWidth = 2; g.stroke(); g.restore();
-    g.drawImage(lc, ix + 10 + (th - lc.width * sc) / 2, y - 30 + (th - lc.height * sc) / 2, lc.width * sc, lc.height * sc);
-    const tx = ix + th + 50; g.fillStyle = '#111418'; font(700, 36); g.fillText(ZONES[k].label, tx, y);
-    g.fillStyle = '#4a5560'; font(500, 30);
-    const size = z.info?.match(/[\d.]+ × [\d.]+ cm/)?.[0] || `${st.width.toFixed(1)} cm de ancho`;
-    const extra = st.finish === 'plate' ? `${st.thickness.toFixed(1)} mm · borde ${st.borderColor === 'none' ? 'sin base' : (dform.ownerDocument.querySelector(`#borderColor option[value="${st.borderColor}"]`)?.textContent || '').toLowerCase()}` : '';
-    const lines = [FINISH_LABELS[st.finish] || st.finish, size + (st.finish === 'plate' ? ' con borde' : ''), extra, Math.round(st.rotation) ? `Girado ${Math.round(st.rotation)}°` : ''].filter(Boolean);
-    lines.forEach((l, j) => g.fillText(l, tx, y + 46 + j * 40));
-    y += Math.max(th + 50, 46 + lines.length * 40 + 30);
+  g.fillStyle = SHEET.bg; g.fillRect(0, 0, W, H); g.fillStyle = SHEET.ink; g.textBaseline = 'alphabetic';
+  // Encabezado: modelo (se achica si es largo)
+  const right = [['Cantidad', d.qty || '—'], ['Precio', d.price || '—']];
+  font(800, 96); const colW = right.map(([k, v]) => { font(800, 96); const a = g.measureText(k).width; font(800, 190); return Math.max(a, g.measureText(v).width); });
+  const gap = 120, rightW = colW[0] + colW[1] + gap * 2;
+  let size = 250; font(800, size); while (g.measureText(d.model).width > W - 2 * M - rightW - 80 && size > 120) { size -= 6; font(800, size); }
+  g.fillText(d.model, M - 6, 400);
+  let x = W - M; for (let i = right.length - 1; i >= 0; i--) {
+    const [k, v] = right[i], cx = x - colW[i] / 2; g.textAlign = 'center';
+    font(800, 96); g.fillText(k, cx, 250); font(800, 190); g.fillText(v, cx, 435);
+    x -= colW[i]; if (i) { x -= gap; g.fillStyle = '#d9d6d2'; g.fillRect(x, 175, 4, 270); g.fillStyle = SHEET.ink; x -= gap; }
   }
-  if (d.notes) { y += 10; g.fillStyle = '#e1e5ea'; g.fillRect(ix, y - 30, iw, 3); y += 30; head('Notas'); g.fillStyle = '#26303a'; font(500, 32); for (const l of wrapText(g, d.notes, iw).slice(0, 5)) { g.fillText(l, ix, y); y += 44; } }
-  // Aprobación
-  const ay = PY + PH - 300; g.fillStyle = '#0b0f14'; font(700, 30); g.fillText('APROBACIÓN DEL CLIENTE', ix, ay);
-  g.strokeStyle = '#b8c0c9'; g.lineWidth = 3; g.fillStyle = '#6b7682'; font(500, 28);
-  [['Nombre', ay + 95], ['Firma', ay + 175], ['Fecha', ay + 255]].forEach(([t, ly]) => { g.fillText(t, ix, ly - 12); g.beginPath(); g.moveTo(ix + 130, ly); g.lineTo(ix + iw, ly); g.stroke(); });
-  // Pie
-  g.fillStyle = '#8a96a3'; font(500, 30);
-  g.fillText('Vista digital de referencia: el color puede variar un poco según la pantalla. Medidas aproximadas.', M, H - 110);
-  g.textAlign = 'right'; g.fillStyle = '#0b0f14'; font(700, 30); g.fillText('lzstudiotools.com', W - M, H - 110); g.textAlign = 'left';
+  g.textAlign = 'left';
+  g.fillStyle = SHEET.cyan; g.fillRect(M - 40, 545, W - 2 * M + 80, 12);
+  // Vistas: frente y 3/4, misma altura visual, completas y centradas
+  const top = 690, bottom = H - 150, cgap = 44, cw = (W - 2 * (M - 40) - cgap) / 2, ch = bottom - top;
+  const roundRect = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+  const padW = cw * 0.9, padH = ch * 0.84;
+  const hTarget = Math.min(padH, ...sheetShots.map(s => padW * s.height / s.width));   // misma altura para las dos, sin salirse
+  sheetShots.forEach((s, i) => {
+    const x0 = M - 40 + i * (cw + cgap);
+    g.fillStyle = SHEET.card; roundRect(x0, top, cw, ch, 56); g.fill();
+    const h = hTarget, w = h * s.width / s.height;
+    g.save(); g.shadowColor = 'rgba(0,0,0,0.16)'; g.shadowBlur = 60; g.shadowOffsetY = 26;
+    g.drawImage(s, x0 + (cw - w) / 2, top + (ch - h) / 2, w, h); g.restore();
+  });
   return out;
 }
+async function drawPreview() {
+  const c = $('sheetPreview'), d = deliveryData(), sheet = await buildDeliverySheet(d), g = c.getContext('2d');
+  g.clearRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(sheet, 0, 0, c.width, c.height);
+  $('sheetPreviewNote').textContent = `Así sale la ficha: ${d.model} · cantidad ${d.qty || '—'} · precio ${d.price || '—'}.`;
+}
+let previewTimer = 0;
+$('openDelivery').onclick = async () => {
+  saveZone(); const saved = loadDelivery();
+  dform.elements.model.value = modelName(); dform.elements.qty.value = saved.qty || ''; dform.elements.price.value = saved.price || ''; dform.elements.format.value = saved.format || 'pdf';
+  sheetShots = null; dlg.showModal(); $('sheetPreviewNote').textContent = 'Preparando vista previa…';
+  await new Promise(r => requestAnimationFrame(() => r())); await prepareShots(); drawPreview();
+};
+for (const k of ['model', 'qty', 'price']) dform.elements[k].addEventListener('input', () => { clearTimeout(previewTimer); previewTimer = setTimeout(drawPreview, 150); });
+$('deliveryClose').onclick = () => dlg.close();
+dform.onsubmit = async ev => {
+  ev.preventDefault();
+  const d = deliveryData(); localStorage.setItem(DELIVERY_KEY, JSON.stringify({ qty: d.qty, price: d.price, format: d.format })); dlg.close();
+  status('Armando la ficha…');
+  try {
+    const sheet = await buildDeliverySheet(d), base = `ficha_${d.model.replace(/[^\w\-]+/g, '-')}_${new Date().toLocaleDateString('en-CA')}`;
+    if (d.format === 'png') saveBlob(await canvasBlob(sheet), base + '.png');
+    else saveBlob(await sheetPdf(sheet, `${d.model} · cantidad ${d.qty || '—'} · precio ${d.price || '—'}`), base + '.pdf');
+    status(`Ficha descargada en ${d.format === 'png' ? 'PNG' : 'PDF carta'}.`);
+  } catch (e) { console.error(e); status('No se pudo armar la ficha: ' + e.message, true); }
+};
 
 /** PDF de una página carta horizontal con la hoja como imagen JPG (sin librerías). */
 async function sheetPdf(canvas, title) {
