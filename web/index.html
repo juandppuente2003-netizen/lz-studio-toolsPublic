@@ -1,44 +1,76 @@
-<!doctype html>
-<html lang="es">
-<head>
-<meta charset="utf-8"><meta name="theme-color" content="#030405"><style>html,body{background:#030405;color:#f3f7fc}</style>
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>LZ Studio Tools · Suite de herramientas para diseño y fabricación</title>
-<meta name="description" content="Suite completa: herramientas DTF para preparar diseños de impresión y Box Studio para diseñar cajas y piezas de MDF con corte láser.">
-<link rel="icon" type="image/svg+xml" href="assets/lz-studio-green.svg">
-<link rel="preload" as="image" href="assets/tools/hero-halftone.webp?v=60">
-<link rel="stylesheet" href="lz-system.css?v=60"><link rel="stylesheet" href="lz-neo.css?v=60"><link rel="stylesheet" href="lz-appbar.css?v=60">
-<script type="module" src="lz-neo.js"></script>
-</head>
-<body class="lz-landing">
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="theme-color" content="#07090b"><style>html,body{background:#07090b;color:#eef3f8}</style><meta name="viewport" content="width=device-width,initial-scale=1"><title>LZ Studio Tools · Gorras y termos en 3D, herramientas DTF y Box Studio</title><meta name="description" content="Sube el logo de tu cliente y míralo en 3D sobre gorras y termos reales. Herramientas DTF para preparar, diseñar y producir, y LZ Box Studio para cajas de MDF con corte láser."><link rel="icon" type="image/svg+xml" href="assets/lz-studio-green.svg"><link rel="preload" as="image" href="assets/home/gorra-negra.webp?v=1"><link rel="stylesheet" href="lz-system.css?v=60"><link rel="stylesheet" href="lz-neo.css?v=60"><link rel="stylesheet" href="lz-appbar.css?v=60"><link rel="stylesheet" href="home-landing.css?v=1"><script type="module" src="lz-neo.js"></script><script type="module" src="home-landing.js?v=1"></script></head>
+<body class="lz-landing lzh">
 <header class="lz-appbar"><a class="brand" href="index.html" aria-label="LZ Studio Tools inicio"><span class="brand-name"><b>LZ</b> STUDIO TOOLS</span></a><nav class="lz-mainnav" aria-label="Secciones de LZ Studio Tools"><a class="active" aria-current="page" href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/></svg><span>Inicio</span></a><a href="dtf.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span>Herramientas DTF</span></a><a href="box/index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg><span>LZ Box Studio</span></a></nav><div class="lz-appbar-actions"><a class="lz-help" href="#ayuda" data-lz-help><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17h.01"/></svg><span>Ayuda</span></a><a class="account-link" href="account.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="lz-acc-label">Mi cuenta</span></a></div></header>
 <main>
-<section class="lz-land-hero" aria-labelledby="landTitle">
- <div>
-  <span class="lz-kicker">Taller digital LZ Studio</span>
-  <h1 id="landTitle">Diseña, imprime<br>y <em>fabrica.</em></h1>
-  <p>Herramientas DTF para preparar tus diseños de impresión y un estudio para diseñar cajas y piezas de MDF con corte láser. Dos talleres en un solo lugar.</p>
-  <div class="lz-land-cta"><a class="lz-btn lz-btn-primary" href="dtf.html">Explorar herramientas DTF <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a><a class="lz-btn" href="box/index.html">Abrir LZ Box Studio</a></div>
+<section class="lzh-wrap lzh-hero" aria-labelledby="landTitle">
+ <div class="lzh-hero-copy">
+  <h1 id="landTitle">Tu logo en la gorra, <span class="lzh-cyan">antes de imprimir.</span></h1>
+  <p class="lzh-lead">Para talleres de DTF, DTF UV y grabado. Sube el logo de tu cliente y míralo en 3D sobre gorras y termos reales. Prepara el archivo, arma el pliego y entrega una ficha lista para vender.</p>
+  <div class="lzh-ctas">
+   <a class="lzh-btn primary" href="gorras-3d.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Sube tu logo y míralo en 3D</a>
+   <a class="lzh-btn" href="dtf.html">Ver todas las herramientas</a>
+  </div>
+  <ul class="lzh-trust"><li>Tus archivos no salen de tu equipo</li><li>PNG a 300 ppp</li><li>Video 9:16 para redes</li></ul>
  </div>
- <div class="lz-land-art" role="img" aria-label="Diseño LZ convertido en trama de puntos de colores"></div>
+ <div class="lzh-stage">
+  <div class="lzh-glow" aria-hidden="true"></div>
+  <img class="lzh-cap" src="assets/home/gorra-negra.webp?v=1" alt="Gorra negra con logo LZ Studio en 3D" width="1100" height="959" fetchpriority="high">
+  <div class="lzh-chip a"><span>Placa DTF UV<small>con borde y grosor real</small></span></div>
+  <div class="lzh-chip b"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>Gira 360°</div>
+  <div class="lzh-swatches" role="group" aria-label="Color de la gorra">
+   <button type="button" aria-pressed="true" data-src="assets/home/gorra-negra.webp?v=1" data-alt="Gorra negra con logo LZ Studio en 3D"><i style="background:#16181b"></i>Negra</button>
+   <button type="button" aria-pressed="false" data-src="assets/home/gorra-verde.webp?v=1" data-alt="Gorra trucker verde con placa LZ Studio en 3D"><i style="background:#1f7a4a"></i>Verde</button>
+   <button type="button" aria-pressed="false" data-src="assets/home/gorra-roja.webp?v=1" data-alt="Gorra trucker roja con logo LZ Studio en 3D"><i style="background:#e3343c"></i>Roja</button>
+  </div>
+ </div>
 </section>
-<section class="lz-land-cards" aria-label="Secciones">
- <a class="lz-land-card" href="dtf.html">
-  <figure><img src="assets/tools/home-dtf.webp?v=60" alt="Diseño original comparado con su versión en semitono" width="900" height="560"></figure>
-  <div class="lz-land-card-body"><span class="lz-land-tag">18 herramientas · DTF</span><h2>Herramientas DTF Premium</h2><p>Semitonos, mejora con IA, pliegos de 58 cm, mockups, gorras en 3D, colores, texturas y más. Todo lo que necesitas para preparar y presentar diseños de impresión.</p><span class="lz-land-go">Entrar a Herramientas DTF <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>
- </a>
- <a class="lz-land-card" href="box/index.html">
-  <figure><img src="assets/tools/home-box.webp?v=60" alt="Caja de MDF renderizada en 3D en LZ Box Studio" width="900" height="560"></figure>
-  <div class="lz-land-card-body"><span class="lz-land-tag">17 modelos · MDF · Láser</span><h2>LZ Box Studio</h2><p>Diseña cajas, charolas y piezas de MDF con encastres precisos. Visualiza el armado en 3D y exporta planos SVG, DXF o PDF para corte láser.</p><span class="lz-land-go">Entrar a Box Studio <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>
- </a>
+
+<section class="lzh-wrap lzh-sec" aria-labelledby="flujo">
+ <div class="lzh-sec-head"><h2 id="flujo">Todo tu taller en un solo lugar.</h2><p>Del archivo que te manda el cliente hasta la pieza terminada.</p></div>
+ <div class="lzh-steps">
+  <div class="lzh-step"><b>01</b><strong>Prepara</strong><p>Limpia y mejora el archivo del cliente.</p><nav aria-label="Preparar"><a href="crop.html">Recortar</a><a href="editor.html?tool=remove">Quitar fondo</a><a href="upscale.html">Mejorar imagen</a><a href="extract.html">Extraer diseño</a></nav></div>
+  <div class="lzh-step"><b>02</b><strong>Diseña</strong><p>Tramas, letras y efectos que sí se imprimen.</p><nav aria-label="Diseñar"><a href="editor.html">Semitonos</a><a href="text-creator.html">Textos</a><a href="textures.html">Texturas</a><a href="vectorize.html">Vectorizar</a></nav></div>
+  <div class="lzh-step"><b>03</b><strong>Produce</strong><p>Revisa antes de imprimir y acomoda a medida real.</p><nav aria-label="Producir"><a href="opacity.html">Revisar impresión</a><a href="gang-sheet.html">Pliego 58 cm</a></nav></div>
+  <div class="lzh-step"><b>04</b><strong>Presenta</strong><p>Muéstrale al cliente cómo va a quedar.</p><nav aria-label="Presentar"><a href="gorras-3d.html">Gorras 3D</a><a href="termos-3d.html">Termos 3D</a><a href="mockups.html">Mockups</a></nav></div>
+ </div>
 </section>
-<section class="lz-land-feats" aria-label="Ventajas">
- <div><i></i><strong>Sin subir tus archivos</strong><span>Los diseños se procesan en tu dispositivo.</span></div>
- <div><i></i><strong>Medida real</strong><span>Exporta en centímetros a 150, 300 o 600 ppp.</span></div>
- <div><i></i><strong>IA ×2 local</strong><span>Mejora de resolución sin servidores externos.</span></div>
- <div><i></i><strong>Del diseño al corte</strong><span>Planos SVG, DXF y PDF listos para láser.</span></div>
+
+<section class="lzh-wrap lzh-sec" aria-labelledby="destacadas">
+ <div class="lzh-sec-head"><h2 id="destacadas">Lo que más usan los talleres.</h2><p>Abre cualquiera y empieza con tu propio archivo.</p></div>
+ <div class="lzh-bento">
+  <a class="lzh-card big" href="gorras-3d.html">
+   <div class="lzh-card-body">
+    <h3><span class="lzh-cyan">Gorras 3D.</span> Placa, flock o metálico. Al frente y en los costados.</h3>
+    <p>Modelos reales con su textura. Gira, acerca y exporta.</p>
+    <ul><li>— Ficha de producto en PDF con cantidad y precio</li><li>— Video girando para Instagram y TikTok</li><li>— PNG transparente hasta 3000 px</li></ul>
+    <span class="lzh-go">Abrir Gorras 3D →</span>
+   </div>
+   <img src="assets/home/gorra-verde.webp?v=1" alt="Gorra trucker verde con placa LZ Studio en 3D" width="1100" height="828" loading="lazy" decoding="async">
+  </a>
+  <a class="lzh-card" href="termos-3d.html"><img src="assets/tools/termos-3d.webp?v=1" alt="Termo negro en 3D con un diseño a color" width="640" height="480" loading="lazy" decoding="async"><div class="lzh-card-body"><h3><span class="lzh-cyan">Termos 3D ·</span> Grabado láser o DTF UV a color</h3><p>Uno o varios diseños alrededor del termo.</p></div></a>
+  <a class="lzh-card" href="upscale.html"><img src="assets/tools/upscale.webp?v=60" alt="Imagen pixeleada y la misma imagen mejorada con IA" width="640" height="480" loading="lazy" decoding="async"><span class="lzh-tag l">Antes</span><span class="lzh-tag r">Después</span><div class="lzh-card-body"><h3><span class="lzh-cyan">Mejorar imagen ·</span> El logo de WhatsApp, listo para imprimir</h3><p>Resolución ×2 con IA y color más vivo.</p></div></a>
+  <a class="lzh-card" href="editor.html"><img src="assets/tools/editor.webp?v=60" alt="Logo convertido a trama de semitonos" width="640" height="480" loading="lazy" decoding="async"><div class="lzh-card-body"><h3><span class="lzh-cyan">Semitonos ·</span> Tramas que sí se imprimen</h3><p>Normal o Premium con correcciones automáticas.</p></div></a>
+  <a class="lzh-card" href="gang-sheet.html"><img src="assets/tools/gang-sheet.webp?v=60" alt="Pliego DTF de 58 cm con varios diseños" width="640" height="480" loading="lazy" decoding="async"><div class="lzh-card-body"><h3><span class="lzh-cyan">Pliego 58 cm ·</span> Acomoda a medida real</h3><p>Arrastra, escala y exporta el pliego completo.</p></div></a>
+ </div>
+</section>
+
+<section class="lzh-wrap lzh-sec" aria-labelledby="box">
+ <div class="lzh-box">
+  <img src="assets/tools/home-box.webp?v=60" alt="Caja de MDF renderizada en 3D en LZ Box Studio" width="900" height="560" loading="lazy" decoding="async">
+  <div class="lzh-box-body">
+   <h2 id="box"><span class="lzh-cyan">LZ Box Studio.</span> Cajas y piezas de MDF, listas para el láser.</h2>
+   <p>17 modelos de cajas y charolas con encastres precisos. Ve el armado en 3D y exporta planos SVG, DXF o PDF para corte láser.</p>
+   <div class="lzh-ctas"><a class="lzh-btn primary" href="box/index.html">Abrir Box Studio</a></div>
+  </div>
+ </div>
+</section>
+
+<section class="lzh-wrap" aria-labelledby="final">
+ <div class="lzh-final">
+  <div><h2 id="final">Tu próximo cliente quiere ver su gorra hoy.</h2><p>Súbele el logo, mándale el video y cierra la venta.</p></div>
+  <a class="lzh-btn primary" href="gorras-3d.html">Empezar con Gorras 3D</a>
+ </div>
 </section>
 </main>
-<footer class="lz-footer"><span>LZ STUDIO TOOLS</span><span>Diseño DTF · MDF · Corte láser</span><span>© LZ Studio</span></footer>
-</body>
-</html>
+<footer class="lzh-foot"><b>LZ STUDIO TOOLS</b><span>Gorras y termos 3D · DTF · MDF y corte láser</span><span>© LZ Studio</span></footer>
+</body></html>
