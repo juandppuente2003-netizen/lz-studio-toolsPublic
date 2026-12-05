@@ -214,10 +214,15 @@ test('caja para termo: caja calculada, plaquita con hueco del termo y ranuras en
   const xs=ins.holes[0].map(v=>v[0]),ys=ins.holes[0].map(v=>v[1]);
   assert.ok(Math.abs(Math.max(...xs)-Math.min(...xs)-(s.thermosLength+2*s.thermosFit))<1e-9);
   assert.ok(Math.max(...ys)-Math.min(...ys)<=Math.max(s.thermosTop,s.thermosBottom)+2*s.thermosFit+1e-9);
-  for(const id of['left','right','front','back']){const w=parts.find(p=>p.id===id),slot=w.holes.at(-1),zs=slot.map(v=>v[1]);assert.ok(Math.abs(Math.max(...zs)-Math.min(...zs)-(t+ +s.clearance))<1e-9);assert.ok(Math.abs(Math.min(...zs)-(ins.frame.o[2]-s.clearance/2))<1e-9);}
+  for(const id of['front','back']){const w=parts.find(p=>p.id===id);assert.ok(w.holes.length<=1,'sin ranuras de plaquita en '+id);}
+  const ribs=parts.filter(p=>p.id.startsWith('thermos-rib-')),zp=ins.frame.o[2],sf=Math.max(+s.clearance,.3);assert.equal(ribs.length,2);
+  for(const r of ribs){const zs=r.p.map(v=>v[1]);assert.ok(Math.abs(Math.max(...zs)-zp)<1e-9,'la costilla llega a la plaquita');assert.equal(Math.min(...zs),0);}
+  const bottom=parts.find(p=>p.id==='bottom'),slots=bottom.holes.slice(-4);for(const h of slots){const ys=h.map(v=>v[1]);assert.ok(Math.abs(Math.max(...ys)-Math.min(...ys)-(t+sf))<1e-9);}
+  const ixs=ins.p.map(v=>v[0]);assert.ok(Math.abs(Math.max(...ixs)-Math.min(...ixs)-(d.W-2*t-2*(s.thermosSlack??.6)))<1e-9,'plaquita suelta con holgura');
   const inner=innerDimensions(s);assert.ok(inner.h>=Math.max(s.thermosTop,s.thermosBottom)+s.thermosFit);
  }
  assert.throws(()=>generate({...base,thermosGap:4}),/espacio/);
+ assert.throws(()=>generate({...base,thermosSlack:3}),/holgura de la plaquita/);
  assert.throws(()=>generate({...base,thermosLevel:80}),/plaquita/);
 });
 test('placa con base: ranura = espesor + holgura, pestaña capturada y validación',()=>{
