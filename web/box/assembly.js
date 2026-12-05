@@ -44,6 +44,6 @@ export function assemblyPlan(s,parts){
  const dividers=parts.filter(p=>p.role==='compartment-divider').sort((a,b)=>a.gridRun.axis.localeCompare(b.gridRun.axis));
  if(dividers.length){const at=rows.findIndex(r=>r[0]==='bottom')+1;rows.splice(at,0,...dividers.map(p=>[p.id,[0,0,1],p.gridRun.axis==='x'?'Insertar división X en sus dos ranuras de base':'Bajar división Y encastrando las medias maderas y la base']));}
  const byId=new Map(parts.map(p=>[p.id,p])),plan=[];
- for(const[id,axis,label]of rows){const p=byId.get(id);if(!p)continue;const distance=p.motion==='slide'?(p.slideTravel??p.h)+2*t+travel:travel;plan.push({id,label,axis,offset:p.insertPath?.[0]||axis.map(x=>x*distance)});byId.delete(id);}
+ for(const[id,axis,label]of rows){const p=byId.get(id);if(!p)continue;const distance=p.motion==='slide'?(p.slideTravel??p.h)+2*t+travel:travel;const glued=s.jointMode==='glue'&&/^(Encastrar|Capturar|Cerrar|Presentar)/.test(label)&&['front','back','left','right','bottom','top'].includes(id);plan.push({id,label:glued?label.replace(/^(Encastrar|Capturar|Cerrar|Presentar)/,'Pegar a tope ·'):label,axis,offset:p.insertPath?.[0]||axis.map(x=>x*distance)});byId.delete(id);}
  if(byId.size)throw Error('Falta definir el montaje de: '+[...byId.keys()].join(', '));return plan;
 }

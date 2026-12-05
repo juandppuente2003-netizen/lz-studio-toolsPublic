@@ -188,6 +188,16 @@ test('altar de muertos: 2–7 niveles, ranuras cerradas por pieza, retablo opcio
  assert.throws(()=>generate({...base,measure:'inner'}),/exteriores/);
  assert.throws(()=>generate({...base,levels:7}),/fondo|alto/);
 });
+test('modo liso con pegamento: paneles sin peines en los modelos aptos y sin efecto en los demás',async()=>{
+ const {glueModels,glueReady,modelPresets:mp}=await import('./web/box/models.js');
+ const s={...defaults,model:'box',width:180,depth:120,height:100,thickness:3,jointMode:'glue'},parts=generate(s),t=3,by=id=>parts.find(p=>p.id===id);
+ const box=p=>{const xs=p.p.map(v=>v[0]),ys=p.p.map(v=>v[1]);return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];};
+ for(const p of parts)assert.equal(p.p.length,4,p.id+' debe ser un rectángulo liso');
+ assert.deepEqual(box(by('front')),[0,0,180,100]);assert.deepEqual(box(by('left')),[t,0,120-t,100]);assert.deepEqual(box(by('bottom')),[t,t,180-t,120-t]);
+ for(const m of glueModels){const q={...defaults,...(mp[m]||{}),model:m};const a=generate({...q,jointMode:'finger'}),b=generate({...q,jointMode:'glue'});const v=ps=>ps.reduce((n,p)=>n+p.p.length,0);assert.ok(v(b)<v(a),m);assert.equal(a.length,b.length,m);}
+ for(const m of['sliding','bridge','bag','altar']){const q={...defaults,...(mp[m]||{}),model:m};assert.equal(glueReady(q),false);assert.deepEqual(generate({...q,jointMode:'glue'}).map(p=>p.p),generate({...q,jointMode:'finger'}).map(p=>p.p),m);}
+ assert.equal(glueReady({...defaults,model:'box',shape:'hex'}),false);
+});
 test('caja para termo: caja calculada, plaquita con hueco del termo y ranuras en las cuatro paredes',()=>{
  const base={...defaults,...modelPresets.thermos,model:'thermos'};
  for(const extra of [{},{thermosLength:260,thermosTop:75,thermosBottom:75,thermosGap:15,thermosLevel:45},{thickness:5,clearance:.2,thermosFit:3,thermosGap:16}]){

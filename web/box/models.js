@@ -16,6 +16,9 @@ modelInfo.crate={name:'Huacal con asas',description:'Paredes caladas y dos asas 
 modelInfo.basket={name:'Canasta con arco',description:'Asa arqueada pasante, capturada entre laterales.',note:'El arco es una pieza plana de MDF. Sus dos extremos atraviesan ranuras cerradas de los laterales elevados. Se captura al cerrar el cuerpo, sin doblar MDF ni pegar el asa.',steps:['Encastra base, frente, fondo y un lateral elevado.','Introduce un extremo del arco en la ranura cerrada del primer lateral.','Captura el otro extremo al colocar el segundo lateral y cierra los peines.']};
 modelPresets.crate={width:280,depth:220,height:100,handleRise:55,type:'open',opening:0,name:'Huacal con asas'};
 modelPresets.basket={width:280,depth:220,height:100,handleRise:90,type:'open',opening:0,name:'Canasta con arco'};
+/* Modelos que se pueden armar lisos, a tope con pegamento (sin peines): sus paredes salen del generador común de paneles. */
+export const glueModels=['box','hinged','tray','crate','basket','wine','floral','drawer','showcase','thermos'];
+export const glueReady=s=>glueModels.includes(s.model||'box')&&(!(s.model==='box'||!s.model)||!s.shape||s.shape==='rect');
 export const jointInset=s=>s.jointMode==='internal'&&['box','tray','crate','basket'].includes(s.model||'box')&&(!(s.model==='box')||!s.shape||s.shape==='rect')?materialWeb(s)+(+s.clearance)/2:0;
 function slidingCoreSpec(s,{H=0,t=+s.thickness,D=0}={}){
  const m=materialWeb(s,t),fit=+s.clearance,c=+s.slideGap,outerY=t+m+fit/2,slotY=outerY+t,guideY=slotY+t+c,inset=t+m+fit/2,closure=m+fit/2;
