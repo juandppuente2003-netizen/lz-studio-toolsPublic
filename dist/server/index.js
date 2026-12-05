@@ -16731,7 +16731,7 @@ export const GLTF_CAPS = [
   { id: 'trucker-blanca-vino', name: 'Trucker \xB7 vino / blanco', url: 'assets/caps/trucker-blanca-vino.glb?v=1', lite: 'assets/caps/lite/trucker-blanca-vino.glb', widthCm: 18 },
   { id: 'beisbol-blanca', name: 'Beisbolera \xB7 blanca / visera marino', url: 'assets/caps/beisbol-blanca.glb?v=1', lite: 'assets/caps/lite/beisbol-blanca.glb', widthCm: 18 },
   { id: 'beisbol-roja-negra', name: 'Beisbolera \xB7 roja / visera negra', url: 'assets/caps/beisbol-roja-negra.glb?v=1', lite: 'assets/caps/lite/beisbol-roja-negra.glb', widthCm: 18 },
-  { id: 'full-gris-negra', name: 'Full cerrada \xB7 gris / visera negra', url: 'assets/caps/full-gris-negra.glb?v=1', lite: 'assets/caps/lite/full-gris-negra.glb', widthCm: 18 }
+  { id: 'full-gris-negra', name: 'Full cerrada \xB7 gris / visera negra', url: 'assets/caps/full-gris-negra.glb?v=2', lite: 'assets/caps/lite/full-gris-negra.glb?v=2', widthCm: 18 }
 ];
 
 /**
@@ -16789,8 +16789,8 @@ const RIGHT = new THREE.Vector3(1, 0, 0), UP = new THREE.Vector3(0, 1, 0);
  * Superficie de un costado: se gira la gorra para que ese costado quede de frente, se mide igual que el frente
  * y los puntos se regresan al sistema de la gorra. sign = +1 para el costado +x (izquierdo de quien la usa), -1 para -x.
  */
-function sideSurface(group, renderer, sign) {
-  const keep = group.rotation.y, th = -sign * Math.PI / 2;
+function sideSurface(group, renderer, sign, angle = -sign * Math.PI / 2) {
+  const keep = group.rotation.y, th = angle;
   group.rotation.y = th; group.updateMatrixWorld(true);
   const s = frontSurface(group, renderer);
   group.rotation.y = keep; group.updateMatrixWorld(true);
@@ -16828,7 +16828,7 @@ export async function loadGltfCap(info, onProgress, renderer) {
   const group = new THREE.Group(); group.name = 'gorra'; group.add(inner); group.updateMatrixWorld(true);
   const meshes = [];
   inner.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; meshes.push(o); for (const m of [].concat(o.material)) if (m.map) m.map.anisotropy = 8; } });
-  const surface = frontSurface(group, renderer), sides = { left: sideSurface(group, renderer, 1), right: sideSurface(group, renderer, -1) };
+  const surface = frontSurface(group, renderer), sides = { left: sideSurface(group, renderer, 1), right: sideSurface(group, renderer, -1), back: sideSurface(group, renderer, 0, Math.PI) };
   return { group, surface, sides, meshes, setColors() {} };
 }
 `,type:"text/javascript; charset=utf-8",public:!1},"/cap3d-logo.js":{body:`// LZ Studio Tools \xB7 Gorras 3D: detecci\xF3n del logo, contorno de la placa y geometr\xEDas del acabado.
@@ -17092,9 +17092,22 @@ export function vinylTexture(logo, solidColor) {
   if (solidColor) { g.globalCompositeOperation = 'source-in'; g.fillStyle = solidColor; g.fillRect(0, 0, c.width, c.height); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
-export function vinylGeometry(widthCm, aspect, thicknessCm) {
-  const g = new THREE.PlaneGeometry(widthCm, widthCm / aspect, 120, Math.max(8, Math.round(120 / aspect)));
-  g.translate(0, 0, thicknessCm); return g;
+export function vinylGeometry(widthCm, aspect, thicknessCm, layers = 1) {
+  const plane = () => new THREE.PlaneGeometry(widthCm, widthCm / aspect, 120, Math.max(8, Math.round(120 / aspect)));
+  if (layers <= 1) { const g = plane(); g.translate(0, 0, thicknessCm); return g; }
+  // Flock en capas: l\xE1minas apiladas con el mismo recorte. Las de abajo, m\xE1s oscuras, forman el canto del relieve.
+  const slices = Math.min(24, layers * 4), pos = [], uv = [], col = [], idx = [];
+  for (let s = 0; s < slices; s++) {
+    const g = plane(), t = s / (slices - 1), z = 0.006 + (thicknessCm - 0.006) * t;
+    const shade = s === slices - 1 ? 1 : 0.42 + 0.4 * t, layerLine = (Math.round(t * layers * 4) % 4 === 0) ? 0.85 : 1;   // l\xEDnea tenue donde se junta cada capa
+    const base = pos.length / 3, P = g.attributes.position, U = g.attributes.uv;
+    for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), z); uv.push(U.getX(i), U.getY(i)); const k = shade * (s === slices - 1 ? 1 : layerLine); col.push(k, k, k); }
+    const I = g.index.array; for (let i = 0; i < I.length; i++) idx.push(base + I[i]);
+    g.dispose();
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+  g.computeVertexNormals(); return g;
 }
 export const __test={marchingSquares,edt,area,rdp};
 export { edt };
@@ -17570,17 +17583,19 @@ function showCap(next) {
 }
 
 // ------------------------------- Estado del dise\xF1o -------------------------------
-const baseState = { finish: 'plate', width: 9, x: 0, y: 6.2, rotation: 0, thickness: 3, border: 1.5, borderColor: '#ffffff', curvature: 1, vinylOriginal: false, vinylColor: '#c9a646', flockOriginal: true, flockColor: '#151617' };
+const baseState = { finish: 'plate', width: 9, x: 0, y: 6.2, rotation: 0, thickness: 3, border: 1.5, borderColor: '#ffffff', curvature: 1, vinylOriginal: false, vinylColor: '#c9a646', flockOriginal: true, flockColor: '#151617', flockLayers: 4 };
 // Zonas: cada una con su logo, acabado, tama\xF1o y posici\xF3n. Izquierdo/derecho = como la trae puesta quien la usa.
 const ZONES = {
   front: { label: 'Frente', view: 'front', place: { width: 9, x: 0, y: 6.2 } },
   left: { label: 'Costado izquierdo', view: 'left', place: { width: 5, x: 0, y: 4.8 } },
-  right: { label: 'Costado derecho', view: 'right', place: { width: 5, x: 0, y: 4.8 } }
+  right: { label: 'Costado derecho', view: 'right', place: { width: 5, x: 0, y: 4.8 } },
+  back: { label: 'Atr\xE1s', view: 'back', place: { width: 6, x: 0, y: 6.5 } }
 };
 const zones = {};
 for (const [k, z] of Object.entries(ZONES)) zones[k] = { state: { ...baseState, ...z.place }, logo: null, design: null, flat: null, plate: null, name: 'Sin logo', info: '' };
 let zoneKey = 'front', state = zones.front.state, logo = null, design = null, plate = null;
 const noise = sharedTextures.noiseBump(256, 90); noise.repeat.set(6, 6);
+const velvet = sharedTextures.noiseBump(256, 110); velvet.repeat.set(16, 16);   // pelo fino del terciopelo
 
 let flat = null; // geometr\xEDa plana y materiales del dise\xF1o actual (se reutilizan al mover)
 function saveZone() { Object.assign(zones[zoneKey], { state, logo, design, flat, info: $('detectInfo').textContent }); }
@@ -17616,7 +17631,7 @@ function disposeDesign() {
 }
 const wrapDesign = (g, o) => { const surf = zoneSurface(); return surf ? wrapOnSurface(g, surf, o) : wrapOnCrown(g, o); };
 function placement() { return { x: state.x, y: state.y, rotation: -state.rotation * Math.PI / 180, curvature: state.curvature }; }
-function flatKey() { return JSON.stringify([logo?.id, state.finish, state.width, state.thickness, state.border, state.borderColor, state.vinylOriginal, state.vinylColor, state.flockOriginal, state.flockColor]); }
+function flatKey() { return JSON.stringify([logo?.id, state.finish, state.width, state.thickness, state.border, state.borderColor, state.vinylOriginal, state.vinylColor, state.flockOriginal, state.flockColor, state.flockLayers]); }
 function buildFlat() {
   disposeFlat();
   if (state.finish === 'plate') {
@@ -17628,15 +17643,15 @@ function buildFlat() {
     const pts = outline.loops.flat(), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     $('detectInfo').textContent = \`Placa: \${outline.loops.length === 1 ? '1 pieza' : outline.loops.length + ' piezas'} \xB7 \${(Math.max(...xs) - Math.min(...xs)).toFixed(1)} \xD7 \${(Math.max(...ys) - Math.min(...ys)).toFixed(1)} cm con borde\`;
   } else {
-    const flock = state.finish === 'flock', th = flock ? 0.05 : 0.025;
+    const flock = state.finish === 'flock', layers = flock ? Math.max(1, Math.round(state.flockLayers || 4)) : 1, th = flock ? 0.05 * layers : 0.025;
     const solid = flock ? (state.flockOriginal ? null : state.flockColor) : (state.vinylOriginal ? null : state.vinylColor);
     const map = vinylTexture(logo, solid);
     const mat = flock
-      ? new THREE.MeshPhysicalMaterial({ map, alphaTest: 0.45, roughness: 1, metalness: 0, sheen: 1, sheenRoughness: 0.42, sheenColor: new THREE.Color('#ffffff'), bumpMap: noise, bumpScale: 2.2, polygonOffset: true, polygonOffsetFactor: -2 })
+      ? new THREE.MeshPhysicalMaterial({ map, alphaTest: 0.45, vertexColors: layers > 1, roughness: 1, metalness: 0, sheen: 1, sheenRoughness: 0.32, sheenColor: new THREE.Color('#ffffff'), bumpMap: velvet, bumpScale: 2.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })
       : new THREE.MeshPhysicalMaterial({ map, alphaTest: 0.45, roughness: 0.22, metalness: 1, clearcoat: 0.4, clearcoatRoughness: 0.15, bumpMap: noise, bumpScale: 0.25, polygonOffset: true, polygonOffsetFactor: -2 });
     if (!flock && !solid) mat.metalness = 0.75;
-    flat = { geo: vinylGeometry(state.width, logo.aspect, th), material: mat, gap: 0.03, width: state.width };
-    $('detectInfo').textContent = \`\${state.width.toFixed(1)} \xD7 \${(state.width / logo.aspect).toFixed(1)} cm \xB7 \${flock ? 'vinil flock' : 'vinil met\xE1lico'}\`;
+    flat = { geo: vinylGeometry(state.width, logo.aspect, th, layers), material: mat, gap: 0.03, width: state.width };
+    $('detectInfo').textContent = \`\${state.width.toFixed(1)} \xD7 \${(state.width / logo.aspect).toFixed(1)} cm \xB7 \${flock ? \`vinil flock \xB7 \${layers} \${layers === 1 ? 'capa' : 'capas'} (\${(layers * 0.5).toFixed(1)} mm)\` : 'vinil met\xE1lico'}\`;
   }
   flat.key = flatKey(); return true;
 }
@@ -17682,7 +17697,7 @@ function syncZoneUI(moveCamera = true) {
     const k = b.dataset.zone, on = k === zoneKey; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on));
     b.classList.toggle('has-logo', k === zoneKey ? !!logo : !!zones[k].logo); b.disabled = k !== 'front' && !cap.sides;
   }
-  $('zoneHint').textContent = zoneKey === 'front' ? 'Logo principal al frente.' : \`Logo del \${ZONES[zoneKey].label.toLowerCase()} (como la trae puesta quien la usa).\`;
+  $('zoneHint').textContent = zoneKey === 'front' ? 'Logo principal al frente.' : zoneKey === 'back' ? 'Logo atr\xE1s, arriba del broche.' : \`Logo del \${ZONES[zoneKey].label.toLowerCase()} (como la trae puesta quien la usa).\`;
   $('designName').textContent = zones[zoneKey].name; $('clearDesign').hidden = !logo; drawThumb();
   if (!logo) $('detectInfo').textContent = ''; else if (zones[zoneKey].info && moveCamera) $('detectInfo').textContent = zones[zoneKey].info;
   setFinishUI(state.finish); $('borderColor').value = state.borderColor; syncSliders();
@@ -17700,12 +17715,12 @@ function setFinishUI(f) {
   $('vinylTitle').textContent = f === 'flock' ? 'Color del flock' : 'Color del met\xE1lico';
   $('vinylOriginal').checked = f === 'flock' ? state.flockOriginal : state.vinylOriginal;
   $('vinylColor').value = f === 'flock' ? state.flockColor : state.vinylColor;
-  $('metalSwatches').hidden = f !== 'metal'; $('flockSwatches').hidden = f !== 'flock';
+  $('metalSwatches').hidden = f !== 'metal'; $('flockSwatches').hidden = f !== 'flock'; $('flockLayersRow').hidden = f !== 'flock';
 }
 for (const b of document.querySelectorAll('[data-finish]')) b.onclick = () => setFinish(b.dataset.finish);
 
-const ranges = [['designWidth', 'width', v => v.toFixed(1) + ' cm'], ['designY', 'y', v => v.toFixed(1) + ' cm'], ['designX', 'x', v => v.toFixed(1) + ' cm'], ['designRotation', 'rotation', v => Math.round(v) + '\xB0'], ['plateThickness', 'thickness', v => v.toFixed(1) + ' mm'], ['plateBorder', 'border', v => v.toFixed(1) + ' mm'], ['plateCurve', 'curvature', v => Math.round(v * 100) + ' %']];
-for (const [id, k, fmt] of ranges) { const input = $(id), out = $(id + 'Out'); const sync = () => { state[k] = Number(input.value); out.textContent = fmt(state[k]); }; input.value = state[k]; sync(); const slow = ['width', 'thickness', 'border'].includes(k); input.oninput = () => { sync(); rebuild(slow ? 180 : 60); }; input.onchange = () => { sync(); rebuild(0); }; }
+const ranges = [['designWidth', 'width', v => v.toFixed(1) + ' cm'], ['designY', 'y', v => v.toFixed(1) + ' cm'], ['designX', 'x', v => v.toFixed(1) + ' cm'], ['designRotation', 'rotation', v => Math.round(v) + '\xB0'], ['plateThickness', 'thickness', v => v.toFixed(1) + ' mm'], ['plateBorder', 'border', v => v.toFixed(1) + ' mm'], ['plateCurve', 'curvature', v => Math.round(v * 100) + ' %'], ['flockLayers', 'flockLayers', v => \`\${v} \xB7 \${(v * 0.5).toFixed(1)} mm\`]];
+for (const [id, k, fmt] of ranges) { const input = $(id), out = $(id + 'Out'); const sync = () => { state[k] = Number(input.value); out.textContent = fmt(state[k]); }; input.value = state[k]; sync(); const slow = ['width', 'thickness', 'border', 'flockLayers'].includes(k); input.oninput = () => { sync(); rebuild(slow ? 180 : 60); }; input.onchange = () => { sync(); rebuild(0); }; }
 $('borderColor').onchange = e => { state.borderColor = e.target.value; rebuild(0); };
 $('vinylOriginal').onchange = e => { state[state.finish === 'flock' ? 'flockOriginal' : 'vinylOriginal'] = e.target.checked; rebuild(0); };
 $('vinylColor').oninput = e => { const k = state.finish === 'flock' ? 'flockColor' : 'vinylColor'; state[k] = e.target.value; state[state.finish === 'flock' ? 'flockOriginal' : 'vinylOriginal'] = false; $('vinylOriginal').checked = false; rebuild(); };
@@ -19453,7 +19468,7 @@ bindMarkControls($('markOn'), $('markText'));
   <title>LZ_STUDIO_TOOLS \xB7 Gorra de frente</title>
   <meta name="description" content="Mockup fotogr\xE1fico de gorra de frente con colores por pieza y acabados por color del logo.">
   <link rel="icon" type="image/svg+xml" href="assets/lz-studio-green.svg">
-  <link rel="stylesheet" href="site-f2c27de21348.css">
+  <link rel="stylesheet" href="site-6189b7e60812.css">
 <script type="module" src="lz-neo.js"><\/script><script type="module" src="gorra-foto.js?v=1"><\/script></head>
 <body>
 <header class="topbar lz-appbar"><a class="brand" href="index.html" aria-label="LZ Studio Tools inicio"><span class="brand-name"><b>LZ</b> STUDIO TOOLS</span></a><div class="lz-tool-context"><span>MESA DE TRABAJO</span><strong>Gorra de frente</strong></div><!--lz-family-tabs--><nav class="lz-family-tabs" aria-label="Modos de la herramienta"><a href="gorras-3d.html">Modelo 3D</a><a href="gorra-frente.html" class="active" aria-current="page">Foto de frente</a></nav><!--/lz-family-tabs--><nav class="lz-mainnav" aria-label="Secciones de LZ Studio Tools"><a href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/></svg><span>Inicio</span></a><a class="active" aria-current="page" href="dtf.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span>Herramientas DTF</span></a><a href="box/index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg><span>LZ Box Studio</span></a></nav><button id="menuButton" class="menu-button" aria-expanded="false" aria-controls="moduleMenu"><span aria-hidden="true">\u2630</span> M\xF3dulos</button><span class="version">ESTUDIO / GORRA DE FRENTE</span><button id="fotoDownload" class="primary">Descargar PNG <span aria-hidden="true">\u21A7</span></button><a class="lz-help" href="#ayuda" data-lz-help><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17h.01"/></svg><span>Ayuda</span></a><button type="button" class="account-link" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="lz-acc-label">Mi cuenta</span></button></header>
@@ -19501,7 +19516,7 @@ bindMarkControls($('markOn'), $('markText'));
   <title>LZ_STUDIO_TOOLS \xB7 Gorras 3D</title>
   <meta name="description" content="Visualiza tu logo en una gorra trucker 3D como placa acr\xEDlica DTF UV, vinil flock o vinil met\xE1lico.">
   <link rel="icon" type="image/svg+xml" href="assets/lz-studio-green.svg">
-  <link rel="stylesheet" href="site-f2c27de21348.css">
+  <link rel="stylesheet" href="site-6189b7e60812.css">
 <script type="module" src="lz-neo.js"><\/script><script type="module" src="cap3d.js?v=1"><\/script></head>
 <body>
 <header class="topbar lz-appbar"><a class="brand" href="index.html" aria-label="LZ Studio Tools inicio"><span class="brand-name"><b>LZ</b> STUDIO TOOLS</span></a><div class="lz-tool-context"><span>MESA DE TRABAJO</span><strong>Gorras 3D</strong></div><!--lz-family-tabs--><nav class="lz-family-tabs" aria-label="Modos de la herramienta"><a href="gorras-3d.html" class="active" aria-current="page">Modelo 3D</a><a href="gorra-frente.html">Foto de frente</a></nav><!--/lz-family-tabs--><nav class="lz-mainnav" aria-label="Secciones de LZ Studio Tools"><a href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/></svg><span>Inicio</span></a><a class="active" aria-current="page" href="dtf.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span>Herramientas DTF</span></a><a href="box/index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg><span>LZ Box Studio</span></a></nav><button id="menuButton" class="menu-button" aria-expanded="false" aria-controls="moduleMenu"><span aria-hidden="true">\u2630</span> M\xF3dulos</button><span class="version">ESTUDIO / GORRAS 3D</span><button id="downloadPng" class="primary">Descargar PNG <span aria-hidden="true">\u21A7</span></button><a class="lz-help" href="#ayuda" data-lz-help><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17h.01"/></svg><span>Ayuda</span></a><button type="button" class="account-link" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="lz-acc-label">Mi cuenta</span></button></header>
@@ -19514,7 +19529,7 @@ bindMarkControls($('markOn'), $('markText'));
     <section class="panel"><h2><span class="number">01</span> Elige la gorra</h2><select id="capModel" class="cap-model" aria-label="Modelo de gorra"></select><p class="hint">Modelos 3D de tus gorras, con su textura original.</p></section>
 
     <section class="panel"><h2><span class="number">02</span> Logos por zona</h2>
-      <div class="cap-zones" role="group" aria-label="Zona del logo"><button type="button" data-zone="front" class="active" aria-pressed="true">Frente</button><button type="button" data-zone="left" aria-pressed="false">Costado izq.</button><button type="button" data-zone="right" aria-pressed="false">Costado der.</button></div>
+      <div class="cap-zones" role="group" aria-label="Zona del logo"><button type="button" data-zone="front" class="active" aria-pressed="true">Frente</button><button type="button" data-zone="left" aria-pressed="false">Costado izq.</button><button type="button" data-zone="right" aria-pressed="false">Costado der.</button><button type="button" data-zone="back" aria-pressed="false">Atr\xE1s</button></div>
       <p id="zoneHint" class="hint">Logo principal al frente.</p>
       <label class="upload compact-upload" for="designFile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg><strong>Cargar logo</strong><span>PNG transparente, SVG, JPG o WebP</span></label><input id="designFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" hidden>
       <div class="cap-logo-row"><canvas id="logoThumb" width="96" height="96" hidden></canvas><div class="design-info"><span id="designName">Sin logo</span><button id="clearDesign" class="text-button" hidden>Quitar</button></div></div>
@@ -19538,6 +19553,7 @@ bindMarkControls($('markOn'), $('markText'));
         <label class="cap-check"><input id="vinylOriginal" type="checkbox" checked> Usar los colores del logo</label>
         <div class="color-row"><label for="vinylColor" id="vinylTitle">Color del vinil</label><input id="vinylColor" type="color" value="#c9a646"></div>
         <div id="metalSwatches" class="swatches" aria-label="Met\xE1licos r\xE1pidos"><button type="button" data-vinyl="#c9a646" aria-label="Dorado"></button><button type="button" data-vinyl="#c6cacd" aria-label="Plata"></button><button type="button" data-vinyl="#c98e7a" aria-label="Oro rosa"></button><button type="button" data-vinyl="#b5762f" aria-label="Cobre"></button><button type="button" data-vinyl="#3a6fd8" aria-label="Azul met\xE1lico"></button><button type="button" data-vinyl="#c7343b" aria-label="Rojo met\xE1lico"></button></div>
+        <div id="flockLayersRow"><label class="range-label" for="flockLayers">Capas de flock <output id="flockLayersOut"></output></label><input id="flockLayers" type="range" min="1" max="6" step="1"><p class="hint">Cada capa suma unos 0.5 mm de relieve, como cuando lo planchas en capas.</p></div>
         <div id="flockSwatches" class="swatches" aria-label="Flock r\xE1pidos" hidden><button type="button" data-vinyl="#151617" aria-label="Negro"></button><button type="button" data-vinyl="#f4f4f2" aria-label="Blanco"></button><button type="button" data-vinyl="#b3202a" aria-label="Rojo"></button><button type="button" data-vinyl="#1a2540" aria-label="Marino"></button><button type="button" data-vinyl="#2a3fae" aria-label="Azul rey"></button><button type="button" data-vinyl="#e2b33c" aria-label="Amarillo"></button></div>
       </div>
     </section>
@@ -21597,7 +21613,7 @@ setTumbler(TUMBLERS[0].id);
   <title>LZ_STUDIO_TOOLS \xB7 Termos 3D</title>
   <meta name="description" content="Visualiza uno o m\xE1s dise\xF1os en un termo 3D: grabado l\xE1ser o DTF UV a color.">
   <link rel="icon" type="image/svg+xml" href="assets/lz-studio-green.svg">
-  <link rel="stylesheet" href="site-f2c27de21348.css">
+  <link rel="stylesheet" href="site-6189b7e60812.css">
 <script type="module" src="lz-neo.js"><\/script><script type="module" src="termo3d.js?v=1"><\/script></head>
 <body>
 <header class="topbar lz-appbar"><a class="brand" href="index.html" aria-label="LZ Studio Tools inicio"><span class="brand-name"><b>LZ</b> STUDIO TOOLS</span></a><div class="lz-tool-context"><span>MESA DE TRABAJO</span><strong>Termos 3D</strong></div><nav class="lz-mainnav" aria-label="Secciones de LZ Studio Tools"><a href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/></svg><span>Inicio</span></a><a class="active" aria-current="page" href="dtf.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span>Herramientas DTF</span></a><a href="box/index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg><span>LZ Box Studio</span></a></nav><button id="menuButton" class="menu-button" aria-expanded="false" aria-controls="moduleMenu"><span aria-hidden="true">\u2630</span> M\xF3dulos</button><span class="version">ESTUDIO / TERMOS 3D</span><button id="downloadPng" class="primary">Descargar PNG <span aria-hidden="true">\u21A7</span></button><a class="lz-help" href="#ayuda" data-lz-help><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17h.01"/></svg><span>Ayuda</span></a><button type="button" class="account-link" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="lz-acc-label">Mi cuenta</span></button></header>

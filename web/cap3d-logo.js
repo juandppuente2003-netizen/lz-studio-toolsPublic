@@ -259,9 +259,22 @@ export function vinylTexture(logo, solidColor) {
   if (solidColor) { g.globalCompositeOperation = 'source-in'; g.fillStyle = solidColor; g.fillRect(0, 0, c.width, c.height); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
-export function vinylGeometry(widthCm, aspect, thicknessCm) {
-  const g = new THREE.PlaneGeometry(widthCm, widthCm / aspect, 120, Math.max(8, Math.round(120 / aspect)));
-  g.translate(0, 0, thicknessCm); return g;
+export function vinylGeometry(widthCm, aspect, thicknessCm, layers = 1) {
+  const plane = () => new THREE.PlaneGeometry(widthCm, widthCm / aspect, 120, Math.max(8, Math.round(120 / aspect)));
+  if (layers <= 1) { const g = plane(); g.translate(0, 0, thicknessCm); return g; }
+  // Flock en capas: láminas apiladas con el mismo recorte. Las de abajo, más oscuras, forman el canto del relieve.
+  const slices = Math.min(24, layers * 4), pos = [], uv = [], col = [], idx = [];
+  for (let s = 0; s < slices; s++) {
+    const g = plane(), t = s / (slices - 1), z = 0.006 + (thicknessCm - 0.006) * t;
+    const shade = s === slices - 1 ? 1 : 0.42 + 0.4 * t, layerLine = (Math.round(t * layers * 4) % 4 === 0) ? 0.85 : 1;   // línea tenue donde se junta cada capa
+    const base = pos.length / 3, P = g.attributes.position, U = g.attributes.uv;
+    for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), z); uv.push(U.getX(i), U.getY(i)); const k = shade * (s === slices - 1 ? 1 : layerLine); col.push(k, k, k); }
+    const I = g.index.array; for (let i = 0; i < I.length; i++) idx.push(base + I[i]);
+    g.dispose();
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+  g.computeVertexNormals(); return g;
 }
 export const __test={marchingSquares,edt,area,rdp};
 export { edt };

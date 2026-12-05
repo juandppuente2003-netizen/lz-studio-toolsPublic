@@ -13,7 +13,7 @@ export const GLTF_CAPS = [
   { id: 'trucker-blanca-vino', name: 'Trucker · vino / blanco', url: 'assets/caps/trucker-blanca-vino.glb?v=1', lite: 'assets/caps/lite/trucker-blanca-vino.glb', widthCm: 18 },
   { id: 'beisbol-blanca', name: 'Beisbolera · blanca / visera marino', url: 'assets/caps/beisbol-blanca.glb?v=1', lite: 'assets/caps/lite/beisbol-blanca.glb', widthCm: 18 },
   { id: 'beisbol-roja-negra', name: 'Beisbolera · roja / visera negra', url: 'assets/caps/beisbol-roja-negra.glb?v=1', lite: 'assets/caps/lite/beisbol-roja-negra.glb', widthCm: 18 },
-  { id: 'full-gris-negra', name: 'Full cerrada · gris / visera negra', url: 'assets/caps/full-gris-negra.glb?v=1', lite: 'assets/caps/lite/full-gris-negra.glb', widthCm: 18 }
+  { id: 'full-gris-negra', name: 'Full cerrada · gris / visera negra', url: 'assets/caps/full-gris-negra.glb?v=2', lite: 'assets/caps/lite/full-gris-negra.glb?v=2', widthCm: 18 }
 ];
 
 /**
@@ -71,8 +71,8 @@ const RIGHT = new THREE.Vector3(1, 0, 0), UP = new THREE.Vector3(0, 1, 0);
  * Superficie de un costado: se gira la gorra para que ese costado quede de frente, se mide igual que el frente
  * y los puntos se regresan al sistema de la gorra. sign = +1 para el costado +x (izquierdo de quien la usa), -1 para -x.
  */
-function sideSurface(group, renderer, sign) {
-  const keep = group.rotation.y, th = -sign * Math.PI / 2;
+function sideSurface(group, renderer, sign, angle = -sign * Math.PI / 2) {
+  const keep = group.rotation.y, th = angle;
   group.rotation.y = th; group.updateMatrixWorld(true);
   const s = frontSurface(group, renderer);
   group.rotation.y = keep; group.updateMatrixWorld(true);
@@ -110,6 +110,6 @@ export async function loadGltfCap(info, onProgress, renderer) {
   const group = new THREE.Group(); group.name = 'gorra'; group.add(inner); group.updateMatrixWorld(true);
   const meshes = [];
   inner.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; meshes.push(o); for (const m of [].concat(o.material)) if (m.map) m.map.anisotropy = 8; } });
-  const surface = frontSurface(group, renderer), sides = { left: sideSurface(group, renderer, 1), right: sideSurface(group, renderer, -1) };
+  const surface = frontSurface(group, renderer), sides = { left: sideSurface(group, renderer, 1), right: sideSurface(group, renderer, -1), back: sideSurface(group, renderer, 0, Math.PI) };
   return { group, surface, sides, meshes, setColors() {} };
 }

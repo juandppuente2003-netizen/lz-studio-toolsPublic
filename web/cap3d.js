@@ -91,17 +91,19 @@ function showCap(next) {
 }
 
 // ------------------------------- Estado del diseño -------------------------------
-const baseState = { finish: 'plate', width: 9, x: 0, y: 6.2, rotation: 0, thickness: 3, border: 1.5, borderColor: '#ffffff', curvature: 1, vinylOriginal: false, vinylColor: '#c9a646', flockOriginal: true, flockColor: '#151617' };
+const baseState = { finish: 'plate', width: 9, x: 0, y: 6.2, rotation: 0, thickness: 3, border: 1.5, borderColor: '#ffffff', curvature: 1, vinylOriginal: false, vinylColor: '#c9a646', flockOriginal: true, flockColor: '#151617', flockLayers: 4 };
 // Zonas: cada una con su logo, acabado, tamaño y posición. Izquierdo/derecho = como la trae puesta quien la usa.
 const ZONES = {
   front: { label: 'Frente', view: 'front', place: { width: 9, x: 0, y: 6.2 } },
   left: { label: 'Costado izquierdo', view: 'left', place: { width: 5, x: 0, y: 4.8 } },
-  right: { label: 'Costado derecho', view: 'right', place: { width: 5, x: 0, y: 4.8 } }
+  right: { label: 'Costado derecho', view: 'right', place: { width: 5, x: 0, y: 4.8 } },
+  back: { label: 'Atrás', view: 'back', place: { width: 6, x: 0, y: 6.5 } }
 };
 const zones = {};
 for (const [k, z] of Object.entries(ZONES)) zones[k] = { state: { ...baseState, ...z.place }, logo: null, design: null, flat: null, plate: null, name: 'Sin logo', info: '' };
 let zoneKey = 'front', state = zones.front.state, logo = null, design = null, plate = null;
 const noise = sharedTextures.noiseBump(256, 90); noise.repeat.set(6, 6);
+const velvet = sharedTextures.noiseBump(256, 110); velvet.repeat.set(16, 16);   // pelo fino del terciopelo
 
 let flat = null; // geometría plana y materiales del diseño actual (se reutilizan al mover)
 function saveZone() { Object.assign(zones[zoneKey], { state, logo, design, flat, info: $('detectInfo').textContent }); }
@@ -137,7 +139,7 @@ function disposeDesign() {
 }
 const wrapDesign = (g, o) => { const surf = zoneSurface(); return surf ? wrapOnSurface(g, surf, o) : wrapOnCrown(g, o); };
 function placement() { return { x: state.x, y: state.y, rotation: -state.rotation * Math.PI / 180, curvature: state.curvature }; }
-function flatKey() { return JSON.stringify([logo?.id, state.finish, state.width, state.thickness, state.border, state.borderColor, state.vinylOriginal, state.vinylColor, state.flockOriginal, state.flockColor]); }
+function flatKey() { return JSON.stringify([logo?.id, state.finish, state.width, state.thickness, state.border, state.borderColor, state.vinylOriginal, state.vinylColor, state.flockOriginal, state.flockColor, state.flockLayers]); }
 function buildFlat() {
   disposeFlat();
   if (state.finish === 'plate') {
@@ -149,15 +151,15 @@ function buildFlat() {
     const pts = outline.loops.flat(), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     $('detectInfo').textContent = `Placa: ${outline.loops.length === 1 ? '1 pieza' : outline.loops.length + ' piezas'} · ${(Math.max(...xs) - Math.min(...xs)).toFixed(1)} × ${(Math.max(...ys) - Math.min(...ys)).toFixed(1)} cm con borde`;
   } else {
-    const flock = state.finish === 'flock', th = flock ? 0.05 : 0.025;
+    const flock = state.finish === 'flock', layers = flock ? Math.max(1, Math.round(state.flockLayers || 4)) : 1, th = flock ? 0.05 * layers : 0.025;
     const solid = flock ? (state.flockOriginal ? null : state.flockColor) : (state.vinylOriginal ? null : state.vinylColor);
     const map = vinylTexture(logo, solid);
     const mat = flock
-      ? new THREE.MeshPhysicalMaterial({ map, alphaTest: 0.45, roughness: 1, metalness: 0, sheen: 1, sheenRoughness: 0.42, sheenColor: new THREE.Color('#ffffff'), bumpMap: noise, bumpScale: 2.2, polygonOffset: true, polygonOffsetFactor: -2 })
+      ? new THREE.MeshPhysicalMaterial({ map, alphaTest: 0.45, vertexColors: layers > 1, roughness: 1, metalness: 0, sheen: 1, sheenRoughness: 0.32, sheenColor: new THREE.Color('#ffffff'), bumpMap: velvet, bumpScale: 2.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })
       : new THREE.MeshPhysicalMaterial({ map, alphaTest: 0.45, roughness: 0.22, metalness: 1, clearcoat: 0.4, clearcoatRoughness: 0.15, bumpMap: noise, bumpScale: 0.25, polygonOffset: true, polygonOffsetFactor: -2 });
     if (!flock && !solid) mat.metalness = 0.75;
-    flat = { geo: vinylGeometry(state.width, logo.aspect, th), material: mat, gap: 0.03, width: state.width };
-    $('detectInfo').textContent = `${state.width.toFixed(1)} × ${(state.width / logo.aspect).toFixed(1)} cm · ${flock ? 'vinil flock' : 'vinil metálico'}`;
+    flat = { geo: vinylGeometry(state.width, logo.aspect, th, layers), material: mat, gap: 0.03, width: state.width };
+    $('detectInfo').textContent = `${state.width.toFixed(1)} × ${(state.width / logo.aspect).toFixed(1)} cm · ${flock ? `vinil flock · ${layers} ${layers === 1 ? 'capa' : 'capas'} (${(layers * 0.5).toFixed(1)} mm)` : 'vinil metálico'}`;
   }
   flat.key = flatKey(); return true;
 }
@@ -203,7 +205,7 @@ function syncZoneUI(moveCamera = true) {
     const k = b.dataset.zone, on = k === zoneKey; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on));
     b.classList.toggle('has-logo', k === zoneKey ? !!logo : !!zones[k].logo); b.disabled = k !== 'front' && !cap.sides;
   }
-  $('zoneHint').textContent = zoneKey === 'front' ? 'Logo principal al frente.' : `Logo del ${ZONES[zoneKey].label.toLowerCase()} (como la trae puesta quien la usa).`;
+  $('zoneHint').textContent = zoneKey === 'front' ? 'Logo principal al frente.' : zoneKey === 'back' ? 'Logo atrás, arriba del broche.' : `Logo del ${ZONES[zoneKey].label.toLowerCase()} (como la trae puesta quien la usa).`;
   $('designName').textContent = zones[zoneKey].name; $('clearDesign').hidden = !logo; drawThumb();
   if (!logo) $('detectInfo').textContent = ''; else if (zones[zoneKey].info && moveCamera) $('detectInfo').textContent = zones[zoneKey].info;
   setFinishUI(state.finish); $('borderColor').value = state.borderColor; syncSliders();
@@ -221,12 +223,12 @@ function setFinishUI(f) {
   $('vinylTitle').textContent = f === 'flock' ? 'Color del flock' : 'Color del metálico';
   $('vinylOriginal').checked = f === 'flock' ? state.flockOriginal : state.vinylOriginal;
   $('vinylColor').value = f === 'flock' ? state.flockColor : state.vinylColor;
-  $('metalSwatches').hidden = f !== 'metal'; $('flockSwatches').hidden = f !== 'flock';
+  $('metalSwatches').hidden = f !== 'metal'; $('flockSwatches').hidden = f !== 'flock'; $('flockLayersRow').hidden = f !== 'flock';
 }
 for (const b of document.querySelectorAll('[data-finish]')) b.onclick = () => setFinish(b.dataset.finish);
 
-const ranges = [['designWidth', 'width', v => v.toFixed(1) + ' cm'], ['designY', 'y', v => v.toFixed(1) + ' cm'], ['designX', 'x', v => v.toFixed(1) + ' cm'], ['designRotation', 'rotation', v => Math.round(v) + '°'], ['plateThickness', 'thickness', v => v.toFixed(1) + ' mm'], ['plateBorder', 'border', v => v.toFixed(1) + ' mm'], ['plateCurve', 'curvature', v => Math.round(v * 100) + ' %']];
-for (const [id, k, fmt] of ranges) { const input = $(id), out = $(id + 'Out'); const sync = () => { state[k] = Number(input.value); out.textContent = fmt(state[k]); }; input.value = state[k]; sync(); const slow = ['width', 'thickness', 'border'].includes(k); input.oninput = () => { sync(); rebuild(slow ? 180 : 60); }; input.onchange = () => { sync(); rebuild(0); }; }
+const ranges = [['designWidth', 'width', v => v.toFixed(1) + ' cm'], ['designY', 'y', v => v.toFixed(1) + ' cm'], ['designX', 'x', v => v.toFixed(1) + ' cm'], ['designRotation', 'rotation', v => Math.round(v) + '°'], ['plateThickness', 'thickness', v => v.toFixed(1) + ' mm'], ['plateBorder', 'border', v => v.toFixed(1) + ' mm'], ['plateCurve', 'curvature', v => Math.round(v * 100) + ' %'], ['flockLayers', 'flockLayers', v => `${v} · ${(v * 0.5).toFixed(1)} mm`]];
+for (const [id, k, fmt] of ranges) { const input = $(id), out = $(id + 'Out'); const sync = () => { state[k] = Number(input.value); out.textContent = fmt(state[k]); }; input.value = state[k]; sync(); const slow = ['width', 'thickness', 'border', 'flockLayers'].includes(k); input.oninput = () => { sync(); rebuild(slow ? 180 : 60); }; input.onchange = () => { sync(); rebuild(0); }; }
 $('borderColor').onchange = e => { state.borderColor = e.target.value; rebuild(0); };
 $('vinylOriginal').onchange = e => { state[state.finish === 'flock' ? 'flockOriginal' : 'vinylOriginal'] = e.target.checked; rebuild(0); };
 $('vinylColor').oninput = e => { const k = state.finish === 'flock' ? 'flockColor' : 'vinylColor'; state[k] = e.target.value; state[state.finish === 'flock' ? 'flockOriginal' : 'vinylOriginal'] = false; $('vinylOriginal').checked = false; rebuild(); };
