@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {defaults,generate} from './web/box/geometry.js';
+import {defaults,generate,dimensions,innerDimensions} from './web/box/geometry.js';
 import {modelInfo,modelPresets} from './web/box/models.js';
 import {arrange,freeze} from './web/box/layout-plus.js';
 import {prepareK40Job,k40Preview,placeK40Job} from './web/box/k40-job.js';
@@ -13,7 +13,7 @@ function example(extra={}){
  const state={...defaults,...extra},panels=generate(state),packed=arrange(panels,state);
  return {state,panels,packed,valid:true};
 }
-test('21 models × 3 layouts produce M2 snapshots for every sheet',()=>{
+test('22 models × 3 layouts produce M2 snapshots for every sheet',()=>{
  let combinations=0;
  for(const model of Object.keys(modelInfo))for(const layoutMode of ['rows','compact','shared']){
   const app=example({...modelPresets[model],model,layoutMode});
@@ -22,7 +22,7 @@ test('21 models × 3 layouts produce M2 snapshots for every sheet',()=>{
    assert.ok(job.paths.every(p=>p.points.every(([x,y])=>x>=0&&y>=0&&x<=400&&y<=400)));
    let outer=false;for(const p of job.paths){if(p.role==='outer')outer=true;else assert.equal(outer,false);}
   }combinations++;
- }assert.equal(combinations,63);
+ }assert.equal(combinations,66);
 });
 test('overlap, outside, unplaced and invalid model block sending',()=>{
  const app=example(),positions=freeze(app.packed),[a,b]=app.panels;
@@ -187,6 +187,21 @@ test('altar de muertos: 2–7 niveles, ranuras cerradas por pieza, retablo opcio
  assert.throws(()=>generate({...base,levels:8}),/2 a 7 niveles/);
  assert.throws(()=>generate({...base,measure:'inner'}),/exteriores/);
  assert.throws(()=>generate({...base,levels:7}),/fondo|alto/);
+});
+test('caja para termo: caja calculada, plaquita con hueco del termo y ranuras en las cuatro paredes',()=>{
+ const base={...defaults,...modelPresets.thermos,model:'thermos'};
+ for(const extra of [{},{thermosLength:260,thermosTop:75,thermosBottom:75,thermosGap:15,thermosLevel:45},{thickness:5,clearance:.2,thermosFit:3,thermosGap:16}]){
+  const s={...base,...extra},parts=generate(s),d=dimensions(s),t=+s.thickness,ins=parts.find(p=>p.id==='thermos-insert');
+  assert.ok(ins&&parts.find(p=>p.id==='hinged-lid'));
+  assert.ok(Math.abs(d.W-(s.thermosLength+2*s.thermosFit+2*s.thermosGap+2*t))<1e-9);
+  const xs=ins.holes[0].map(v=>v[0]),ys=ins.holes[0].map(v=>v[1]);
+  assert.ok(Math.abs(Math.max(...xs)-Math.min(...xs)-(s.thermosLength+2*s.thermosFit))<1e-9);
+  assert.ok(Math.max(...ys)-Math.min(...ys)<=Math.max(s.thermosTop,s.thermosBottom)+2*s.thermosFit+1e-9);
+  for(const id of['left','right','front','back']){const w=parts.find(p=>p.id===id),slot=w.holes.at(-1),zs=slot.map(v=>v[1]);assert.ok(Math.abs(Math.max(...zs)-Math.min(...zs)-(t+ +s.clearance))<1e-9);assert.ok(Math.abs(Math.min(...zs)-(ins.frame.o[2]-s.clearance/2))<1e-9);}
+  const inner=innerDimensions(s);assert.ok(inner.h>=Math.max(s.thermosTop,s.thermosBottom)+s.thermosFit);
+ }
+ assert.throws(()=>generate({...base,thermosGap:4}),/espacio/);
+ assert.throws(()=>generate({...base,thermosLevel:80}),/plaquita/);
 });
 test('placa con base: ranura = espesor + holgura, pestaña capturada y validación',()=>{
  const base={...defaults,...modelPresets.plaque,model:'plaque'};
