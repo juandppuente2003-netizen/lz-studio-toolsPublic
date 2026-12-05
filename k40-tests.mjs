@@ -198,6 +198,13 @@ test('modo liso con pegamento: paneles sin peines en los modelos aptos y sin efe
  for(const m of['sliding','bridge','bag','altar']){const q={...defaults,...(mp[m]||{}),model:m};assert.equal(glueReady(q),false);assert.deepEqual(generate({...q,jointMode:'glue'}).map(p=>p.p),generate({...q,jointMode:'finger'}).map(p=>p.p),m);}
  assert.equal(glueReady({...defaults,model:'box',shape:'hex'}),false);
 });
+test('caja para termo: tapa completa sin puente y tipos de termo predefinidos',async()=>{
+ const {thermosTypes,modelPresets:mp}=await import('./web/box/models.js');
+ for(const p of Object.values(thermosTypes)){const s={...defaults,...mp.thermos,...p,model:'thermos'},parts=generate(s),d=dimensions(s),lid=parts.find(x=>x.id==='hinged-lid'),h=lid.hinge;
+  assert.ok(!parts.find(x=>x.id==='rear-header'));
+  const end=h.axisY+h.tail,reach=Math.hypot(h.tail,d.t/2);assert.ok(end<d.D-d.t,'la tapa no toca el fondo cerrada');assert.ok(h.axisY+reach<d.D-d.t+1e-9,'la cola libra el fondo al girar');
+  const left=parts.find(x=>x.id==='left'),xs=left.holes[0].map(v=>v[0]);assert.ok(Math.max(...xs)<=d.D-d.t-2*d.t+1e-6,'alma de MDF entre pivote y fondo');}
+});
 test('caja para termo: caja calculada, plaquita con hueco del termo y ranuras en las cuatro paredes',()=>{
  const base={...defaults,...modelPresets.thermos,model:'thermos'};
  for(const extra of [{},{thermosLength:260,thermosTop:75,thermosBottom:75,thermosGap:15,thermosLevel:45},{thickness:5,clearance:.2,thermosFit:3,thermosGap:16}]){

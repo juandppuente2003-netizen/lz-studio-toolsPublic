@@ -3,7 +3,7 @@
    largo, diámetro de la boca y diámetro de la base. La plaquita queda a la altura elegida
    (porcentaje del diámetro) y se sujeta con una pestaña en cada pared. El hueco sigue la
    silueta del termo a esa altura, más la holgura. */
-import {frame,materialWeb,hingeSpec,buildHinged} from './models.js?v=3.5';
+import {frame,materialWeb,hingeSpec,fullLidSpec,buildHinged} from './models.js?v=3.5';
 
 const num=(v,d)=>Number.isFinite(+v)&&v!==''&&v!==null?+v:d;
 export function thermosSpec(s){
@@ -36,7 +36,7 @@ export function validateThermos(s){
 }
 
 export function buildThermos(s,box,panel,union){
- const q=thermosSpec(s),{t,m,fit,W,D,zp,wTop,wBot,holeL}=q,parts=buildHinged(s,{W,D,H:q.H,t},box,panel,union);
+ const q=thermosSpec(s),{t,m,fit,W,D,zp,wTop,wBot,holeL}=q,parts=buildHinged(s,{W,D,H:q.H,t},box,panel,union,{fullLid:s.thermosLid!=='header'});
  const by=id=>parts.find(p=>p.id===id);
  const tabX=Math.min(40,Math.max(2*m,(W-2*t)*.3)),tabY=Math.min(40,Math.max(2*m,(D-2*t)*.3)),xc=W/2,yc=D/2;
  const slot=(a,w)=>{const x0=a-w/2-fit/2,x1=a+w/2+fit/2,z0=zp-fit/2,z1=zp+t+fit/2;return[[x0,z0],[x1,z0],[x1,z1],[x0,z1]];};

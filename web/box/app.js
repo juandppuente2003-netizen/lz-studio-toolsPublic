@@ -3,6 +3,7 @@ import {carrierModels,carrierSpec,wineSpec} from './reference-models.js?v=3.5';
 import {PlanView} from './plan-view.js?v=3.5';
 import {materialNames} from './materials.js?v=3.5';
 import {assemblyPhase,AssemblyPlayback} from './assembly.js?v=3.5';
+import {thermosTypes} from './models.js?v=3.5';
 import {modelInfo,modelPresets,hingeSpec,slidingSpec,materialWeb,jointInset,glueReady,migrateSliding} from './models.js?v=3.5';
 import {defaults,dimensions,innerDimensions,validate,generate,layout,svgExport,dxfExport,coupon} from './geometry.js?v=3.5';
 import {couponPreview} from './coupon-preview.js?v=3.5';
@@ -62,6 +63,7 @@ function syncForm(){
  $('openingValue').textContent=(+state.opening||0)+'%';renderer.opening=(+state.opening||0)/100;
  syncTextModels();$('decoration').checked=state.decoration!==false;if($('altarPhoto'))$('altarPhoto').checked=state.altarPhoto!==false;$('swing').checked=state.swing!==false;$('drawerGap').value=state.slideGap;
  for(const key of Object.keys(defaults))if($(key))$(key).value=state[key];
+ syncThermosType();
  {const jm=$('jointMode'),ok=v=>!jm.querySelector(`option[value=${v}]`)?.disabled;if(!ok(jm.value)||jm.disabled&&jm.value!=='finger')jm.value=jm.disabled?'finger':ok(state.jointMode)?state.jointMode:'finger';}
  for(const k of['width','depth','height'])if($(k))$(k).disabled=state.model==='thermos'||(k==='width'&&state.model==='letters');
  $$('[data-type]').forEach(b=>{b.classList.toggle('active',b.dataset.type===state.type);b.setAttribute('aria-pressed',String(b.dataset.type===state.type));});$$('[data-measure]').forEach(b=>b.classList.toggle('active',b.dataset.measure===state.measure));$$('[data-thickness]').forEach(b=>b.classList.toggle('active',+b.dataset.thickness===+state.thickness));
@@ -213,6 +215,9 @@ $('studioMode').onclick=()=>{renderer.studio=!renderer.studio;$('studioMode').te
 $$('[data-shape]').forEach(b=>b.onclick=()=>{stopAssembly();state.placements=null;state.extraSheets=0;state.model='box';state.shape=b.dataset.shape;state.measure='outer';state.type='open';if(state.shape!=='rect'){state.width=Math.max(+state.width,360);state.depth=Math.max(+state.depth,360);state.sheetW=Math.max(+state.sheetW,600);state.sheetH=Math.max(+state.sheetH,600);}syncForm();update();if($('autoAssembly').checked)playAssembly();});
 
 
+function syncThermosType(){if(!$('thermosType'))return;const k=Object.keys(thermosTypes).find(k=>['thermosLength','thermosTop','thermosBottom'].every(f=>Math.abs(+state[f]-thermosTypes[k][f])<1e-6));$('thermosType').value=k||'custom';}
+for(const f of['thermosLength','thermosTop','thermosBottom'])$(f)?.addEventListener('change',()=>setTimeout(syncThermosType));
+if($('thermosType'))$('thermosType').onchange=()=>{const p=thermosTypes[$('thermosType').value];if(p){for(const f of['thermosLength','thermosTop','thermosBottom'])state[f]=p[f];}syncForm();update();};
 $('jointMode').onchange=()=>{state.jointMode=$('jointMode').value;syncForm();update();};
 $('fingerRange').oninput=()=>{state.finger=+$('fingerRange').value;$('finger').value=state.finger;$('fingerValue').textContent=state.finger+' mm';update();};
 $('finger').addEventListener('input',()=>{$('fingerRange').value=state.finger;$('fingerValue').textContent=state.finger+' mm';});
