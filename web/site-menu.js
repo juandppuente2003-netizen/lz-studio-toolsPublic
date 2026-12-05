@@ -4,6 +4,7 @@
 
 export const MENU = [
   { title: null, items: [
+    { href: 'index.html', name: 'Inicio', desc: 'Portada de LZ Studio Tools', icon: '⌂' },
     { href: 'dtf.html', name: 'Todas las herramientas', desc: 'Buscar y abrir herramientas', icon: '◎' },
     { href: 'box/index.html', name: 'LZ Box Studio', desc: 'Cajas y piezas de MDF', icon: '📦' }
   ] },

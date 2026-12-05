@@ -1105,3 +1105,61 @@ html .lz-appbar .account-link:hover{border-color:var(--lz-cyan);background:var(-
 @media (max-width:1180px){.lz-family-tabs{margin-left:8px}.lz-family-tabs a{padding:6px 9px;font-size:12px}}
 @media (max-width:760px){.lz-appbar .lz-family-tabs{display:none}.lz-family-tabs.in-page{display:flex;margin:0 0 12px;justify-content:stretch}.lz-family-tabs.in-page a{flex:1;text-align:center;padding:8px 6px}}
 .lz-tool-context:has(+ .lz-family-tabs) strong{display:none}
+
+/* lz-modern.css */
+/* LZ moderno: misma línea visual que la portada nueva. Se carga al final en todas las páginas. */
+:root{
+  --lz-bg:#07090b;--lz-canvas:#090c0f;--lz-surface:#0e1115;--lz-surface-2:#12161b;--lz-surface-3:#192027;
+  --lz-line:#1e242b;--lz-line-strong:#262d35;--lz-line-hover:#3a434d;
+  --lz-text:#eef3f8;--lz-text-2:#aeb8c4;--lz-text-3:#8a95a2;
+  --lz-radius-s:9px;--lz-radius:12px;--lz-radius-l:18px;
+}
+html,body{background:var(--lz-bg)}
+
+/* Barra superior: línea discreta en vez del arcoíris */
+.lz-appbar,body .topbar.lz-appbar,.home .topbar.lz-appbar{background:#07090bf0}
+.lz-appbar:after{background:var(--lz-line);opacity:1}
+html .lz-appbar .primary:not(:disabled){background:var(--lz-cyan);border-color:var(--lz-cyan);color:#041014}
+
+/* ---------------- Catálogo de herramientas (dtf.html) ---------------- */
+.lz-catalog .lz-catalog-layout{display:block}
+.lz-catalog .lz-side{display:none}
+.lz-catalog .home-main{width:min(1280px,100%);margin:0 auto;padding:0 32px 64px;box-sizing:border-box}
+.lz-catalog .lz-hero{margin:0;padding:56px 0 8px;min-height:0;border:0;background:none}
+.lz-catalog .lz-hero:before,.lz-catalog .lz-kicker,.lz-catalog .lz-hero-stats{display:none}
+.lz-catalog .lz-hero h1{font-size:clamp(40px,5vw,64px);font-weight:900;letter-spacing:-.045em;line-height:1}
+.lz-catalog .lz-hero h1 em{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:var(--lz-cyan)}
+.lz-catalog .lz-hero p{font-size:17px;color:var(--lz-text-2)}
+.lz-catalog .tool-browser{margin:28px 0 8px}
+.lz-catalog .section-heading{margin:0 0 16px}
+.lz-catalog .section-heading h2{font-size:26px;font-weight:800;letter-spacing:-.02em}
+.lz-catalog .tool-section{margin-top:44px}
+.lz-catalog .tool-grid{grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:16px}
+
+body.lz-catalog:not(.lz-list) .tool-card{display:flex;flex-direction:column;padding:0;min-height:0;overflow:hidden;border-radius:22px;background:var(--lz-surface);border:1px solid var(--lz-line);transition:border-color .2s,transform .2s}
+body.lz-catalog:not(.lz-list) .tool-card:before,body.lz-catalog:not(.lz-list) .tool-card:after{display:none}
+body.lz-catalog:not(.lz-list) .tool-card:hover,body.lz-catalog:not(.lz-list) .tool-card:focus-within{border-color:#2ee6ff66;background:var(--lz-surface);box-shadow:0 24px 50px -34px #2ee6ff99}
+body.lz-catalog:not(.lz-list) .tool-art{order:-1;min-height:0;height:210px;border:0;border-radius:0;flex:none}
+body.lz-catalog:not(.lz-list) .card-top{position:absolute;top:14px;left:14px;margin:0;z-index:2}
+body.lz-catalog:not(.lz-list) .tool-icon{display:none}
+body.lz-catalog:not(.lz-list) .tool-tag{background:#07090bd9;backdrop-filter:blur(6px)}
+body.lz-catalog:not(.lz-list) .tool-card h3{margin:20px 22px 6px;font-size:22px;font-weight:800}
+body.lz-catalog:not(.lz-list) .tool-card>p{margin:0 22px;color:var(--lz-text-3)}
+body.lz-catalog:not(.lz-list) .tool-chips{display:none}
+body.lz-catalog:not(.lz-list) .card-actions{margin:auto 0 0;padding:18px 22px 22px}
+body.lz-catalog:not(.lz-list) .open-tool{flex:1 1 50%;border-radius:12px;font-weight:800}
+
+@media (max-width:760px){
+  .lz-catalog .home-main{padding:0 18px 48px}
+  .lz-catalog .lz-hero{padding-top:28px}
+  .lz-catalog .tool-grid{grid-template-columns:1fr}
+  body.lz-catalog:not(.lz-list) .tool-art{height:190px}
+}
+@media (prefers-reduced-motion:reduce){body.lz-catalog .tool-card{transition:none}}
+body.lz-catalog:not(.lz-list) .card-guide summary{white-space:nowrap}
+
+/* Herramientas: el menú "Módulos" ya lleva a Inicio, todas las herramientas y Box Studio,
+   así que la barra se queda solo con lo de la herramienta. */
+.topbar.lz-appbar:has(.lz-tool-context) .lz-mainnav{display:none}
+.topbar.lz-appbar:has(.lz-tool-context) .version{display:none}
+.topbar.lz-appbar:has(.lz-tool-context)>.primary,.topbar.lz-appbar:has(.lz-tool-context)>button.primary{margin-left:auto}
