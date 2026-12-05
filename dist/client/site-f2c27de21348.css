@@ -1176,3 +1176,18 @@ button.primary,:is(.download-action){border-radius:12px;font-weight:800}
 .delivery-grid.three{grid-template-columns:1.4fr 1fr 1fr}
 @media (max-width:520px){.delivery-grid.three{grid-template-columns:1fr 1fr}.delivery-grid.three label:first-child{grid-column:1/-1}}
 .sheet-dialog{max-height:94vh;overflow:auto}
+
+/* Celular: el área 3D crece con su contenido para que el botón de video no quede tapado. */
+@media (max-width:700px){
+  .cap3d-studio .mockup-workspace{height:auto!important;max-height:none}
+  .cap3d-studio .cap-viewport{flex:none;height:min(110vw,470px);min-height:0}
+  .cap3d-studio .cap-viewport canvas{position:absolute;inset:0}
+  .cap3d-studio .mockup-footer{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
+  .cap3d-studio .mockup-footer>*{min-width:0;margin:0}
+  .cap3d-studio .mockup-footer .cap-export{display:grid;grid-template-columns:auto 1fr;gap:6px 8px;font-size:13px}
+  .cap3d-studio .mockup-footer .cap-export select{width:100%;min-width:0}
+  .cap3d-studio .mockup-footer label.cap-export:has(#videoFormat){grid-column:1/-1;grid-template-columns:auto repeat(3,minmax(0,1fr))}
+  .cap3d-studio .mockup-footer #recordVideo,.cap3d-studio .mockup-footer #recordTumbler,.cap3d-studio .mockup-footer p{grid-column:1/-1}
+  .cap3d-studio .mockup-footer #recordVideo,.cap3d-studio .mockup-footer #recordTumbler{width:100%;min-height:48px;font-weight:800;background:var(--lz-surface-2);border-color:var(--lz-cyan);color:var(--lz-cyan)}
+  .cap3d-studio .mockup-footer p{margin:0}
+}
