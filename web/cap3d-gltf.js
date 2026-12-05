@@ -12,7 +12,8 @@ export const GLTF_CAPS = [
   { id: 'trucker-roja-negra', name: 'Trucker · roja / malla negra', url: 'assets/caps/trucker-roja-negra.glb?v=1', lite: 'assets/caps/lite/trucker-roja-negra.glb', widthCm: 18 },
   { id: 'trucker-blanca-vino', name: 'Trucker · vino / blanco', url: 'assets/caps/trucker-blanca-vino.glb?v=1', lite: 'assets/caps/lite/trucker-blanca-vino.glb', widthCm: 18 },
   { id: 'beisbol-blanca', name: 'Beisbolera · blanca / visera marino', url: 'assets/caps/beisbol-blanca.glb?v=1', lite: 'assets/caps/lite/beisbol-blanca.glb', widthCm: 18 },
-  { id: 'beisbol-roja-negra', name: 'Beisbolera · roja / visera negra', url: 'assets/caps/beisbol-roja-negra.glb?v=1', lite: 'assets/caps/lite/beisbol-roja-negra.glb', widthCm: 18 }
+  { id: 'beisbol-roja-negra', name: 'Beisbolera · roja / visera negra', url: 'assets/caps/beisbol-roja-negra.glb?v=1', lite: 'assets/caps/lite/beisbol-roja-negra.glb', widthCm: 18 },
+  { id: 'full-gris-negra', name: 'Full cerrada · gris / visera negra', url: 'assets/caps/full-gris-negra.glb?v=1', lite: 'assets/caps/lite/full-gris-negra.glb', widthCm: 18 }
 ];
 
 /**
