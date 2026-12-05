@@ -1107,3 +1107,24 @@ body.lz-catalog:not(.lz-list) .card-guide summary{white-space:nowrap}
 .topbar.lz-appbar:has(.lz-tool-context) .lz-mainnav{display:none}
 .topbar.lz-appbar:has(.lz-tool-context) .version{display:none}
 .topbar.lz-appbar:has(.lz-tool-context)>.primary,.topbar.lz-appbar:has(.lz-tool-context)>button.primary{margin-left:auto}
+
+/* ---------------- Paneles de las herramientas ---------------- */
+.tool-intro h1{font-size:26px;font-weight:850;letter-spacing:-.03em;line-height:1.1}
+.tool-intro p{font-size:14px;line-height:1.5}
+.panel,.step-card,.step-card.active{padding:18px 18px 14px;margin-top:14px;border-radius:var(--lz-radius-l)}
+.panel h2,.step-card h2{font-size:16px;font-weight:750;letter-spacing:-.01em}
+.number,.step-card .number{width:26px;height:26px;border-radius:50%;background:var(--lz-cyan);border-color:var(--lz-cyan);color:#041014;font-weight:800;font-size:12px}
+.upload{min-height:120px;border-width:1.5px;border-radius:16px;transition:border-color .2s,background .2s}
+.upload:hover,.upload.paste-ready,.upload:focus-within{border-color:var(--lz-cyan);background:#2ee6ff0d}
+.upload svg{stroke:var(--lz-cyan)}
+input[type=number],input[type=text],input[type=email],input[type=password],input[type=search],select,textarea{background:var(--lz-surface-2);border-radius:10px;min-height:42px}
+button.primary,:is(.download-action){border-radius:12px;font-weight:800}
+.empty-state{color:var(--lz-text-3);font-size:15px}
+.hint{color:var(--lz-text-3)}
+
+/* Filtros del catálogo en celular: una sola fila que se desliza */
+@media (max-width:760px){
+  .lz-catalog .category-filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-18px;padding:2px 18px;width:calc(100% + 36px)}
+  .lz-catalog .category-filters::-webkit-scrollbar{display:none}
+  .lz-catalog .category-filters button{flex:none}
+}

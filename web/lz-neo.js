@@ -148,7 +148,7 @@ function setupCompare() {
     place();
   };
   const setEnabled = (on) => {
-    on = !!on && !originalButton.disabled && !resultButton.disabled;
+    on = !!on && !originalButton.disabled && !resultButton.disabled && !!visibleCanvas();
     if (enabled === on) return;
     enabled = on;
     layer.hidden = !on;
@@ -160,7 +160,8 @@ function setupCompare() {
   // Elegir una pestaña de vista sale de la comparación.
   for (const b of [originalButton, resultButton, ...(tabs ? tabs.querySelectorAll('button:not(.lz-compare-toggle)') : [])]) b.addEventListener('click', () => { if (!busy) setEnabled(false); });
   const refreshState = () => {
-    const ready = !originalButton.disabled && !resultButton.disabled;
+    // Sin imagen cargada no hay nada que comparar.
+    const ready = !originalButton.disabled && !resultButton.disabled && !!visibleCanvas();
     toggle.disabled = !ready;
     if (!ready) setEnabled(false);
     // La primera vez que hay resultado se muestra directamente la comparación.
@@ -168,7 +169,8 @@ function setupCompare() {
   };
   for (const b of [originalButton, resultButton]) new MutationObserver(refreshState).observe(b, {attributes: true, attributeFilter: ['disabled', 'aria-pressed']});
   refreshState();
-  doc.addEventListener('lz-work-changed', () => { if (!enabled || busy) return; clearTimeout(timer); timer = setTimeout(capture, 250); });
+  new MutationObserver(refreshState).observe(wrap, {subtree: true, attributes: true, attributeFilter: ['hidden']});
+  doc.addEventListener('lz-work-changed', () => { refreshState(); if (!enabled || busy) return; clearTimeout(timer); timer = setTimeout(capture, 250); });
   if (typeof ResizeObserver !== 'undefined') { const ro = new ResizeObserver(place); ro.observe(wrap); new MutationObserver(() => { const c = visibleCanvas(); if (c) ro.observe(c); place(); }).observe(wrap, {subtree: true, attributes: true, attributeFilter: ['style', 'hidden', 'width', 'height']}); }
   window.addEventListener('resize', place);
   // Arrastrar la división.
