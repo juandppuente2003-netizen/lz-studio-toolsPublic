@@ -102,7 +102,7 @@ function dxfDocument(rings,boundPoints,s,version){
 }
 export function coupon(s){
  const t=+s.thickness,fit=+s.clearance,m=materialWeb(s,t),closed=!!jointInset(s)||['sliding','wine',...carrierModels,...productModels].includes(s.model)||(s.model==='box'&&s.shape&&s.shape!=='rect');
- const w=closed?Math.max(60,8*t+4*m):Math.max(60,12*t,3*(+s.finger||15)),h=Math.max(30,4*t,t+2*m+fit),tab=2*m,x=(w-tab)/2;
+ const w=closed?Math.max(40,6*m,8*t):Math.max(40,12*t),h=Math.max(30,4*t,t+2*m+fit),tab=2*m,x=(w-tab)/2;
  const make=(id,name,p,holes=[],receiver=false)=>({id,name,w,h,p,holes,couponType:closed?'slot':'comb',frame:{o:[0,receiver?(closed?(h+t)/2:h):0,receiver?h-t:0],u:[1,0,0],v:receiver?[0,-1,0]:[0,0,1],n:receiver?[0,0,1]:[0,1,0],explode:[0,0,0]}});
  if(closed)return[
   make('test-a','A · Pestaña recta',[[0,0],[w,0],[w,h-t],[x+tab,h-t],[x+tab,h],[x,h],[x,h-t],[0,h-t]]),
