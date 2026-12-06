@@ -223,7 +223,12 @@ test('caja para termo: caja calculada, plaquita con hueco del termo y ranuras en
  }
  assert.throws(()=>generate({...base,thermosGap:4}),/espacio/);
  assert.throws(()=>generate({...base,thermosSlack:3}),/holgura de la plaquita/);
- assert.throws(()=>generate({...base,thermosLevel:80}),/plaquita/);
+ assert.throws(()=>generate({...base,thermosPlateZ:95}),/plaquita/);
+ const bottle={...base,thermosShape:'bottle',thermosLength:300,bottleBody:75,bottleNeck:28,bottleNeckLength:90},bp=generate(bottle),bh=bp.find(p=>p.id==='thermos-insert').holes[0],bys=bh.map(v=>v[1]);
+ assert.ok(Math.max(...bys)-Math.min(...bys)<=75+2*bottle.thermosFit+1e-9);assert.ok(bh.length>8,'el hueco sigue cuerpo y cuello');
+ const rect={...base,thermosShape:'rect',thermosLength:150,objWidth:90,objHeight:50},rh=generate(rect).find(p=>p.id==='thermos-insert').holes[0],rys=rh.map(v=>v[1]);assert.ok(Math.abs(Math.max(...rys)-Math.min(...rys)-(90+2*rect.thermosFit))<1e-9);
+ const custom={...base,thermosBoxMode:'custom',width:260,depth:150,height:130,thermosPlateZ:40},cd=dimensions(custom);assert.deepEqual([cd.W,cd.D,cd.H],[260,150,130]);assert.ok(generate(custom).find(p=>p.id==='thermos-insert').frame.o[2]===40);
+ assert.throws(()=>generate({...base,thermosBoxMode:'custom',width:150,depth:100,height:80}),/al menos/);
 });
 test('placa con base: ranura = espesor + holgura, pestaña capturada y validación',()=>{
  const base={...defaults,...modelPresets.plaque,model:'plaque'};
