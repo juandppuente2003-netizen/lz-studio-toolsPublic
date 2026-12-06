@@ -5,6 +5,7 @@ import { RoomEnvironment } from './vendor/three-addons/RoomEnvironment.js';
 import { GLTFLoader } from './vendor/three-addons/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/three-addons/meshopt_decoder.module.js';
 import { loadLogo } from './cap3d-logo.js';
+import { setupRecolor } from './cap3d-gltf.js';
 import { groupStudioNavigation } from './studio-navigation.js';
 import { drawMark, bindMarkControls } from './lz-watermark.js';
 import './account/account-nav.js';
@@ -41,7 +42,8 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.Shado
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 
 // ------------------------------- Termos -------------------------------
-const TUMBLERS = [{ id: 'termo-1', name: 'Termo térmico · negro', url: 'assets/termos/termo-1.glb?v=4', heightCm: 21 }];
+const TUMBLERS = [{ id: 'termo-1', name: 'Termo térmico · negro', url: 'assets/termos/termo-1.glb?v=4', heightCm: 21 },
+  { id: 'termo-2', name: 'Termo térmico · blanco', url: 'assets/termos/termo-2.glb?v=1', heightCm: 21 }];
 for (const t of TUMBLERS) $('tumblerModel').append(new Option(t.name, t.id));
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
 let tumbler = null; // { group, profile, proxy, height }
@@ -50,7 +52,8 @@ const cache = new Map();
 async function loadTumbler(info, heightCm) {
   if (!cache.has(info.id)) {
     const gltf = await loader.loadAsync(info.url, ev => { if (ev.total) $('capLoading').textContent = `Cargando termo… ${Math.round(ev.loaded / ev.total * 100)} %`; });
-    const inner = gltf.scene; inner.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    const inner = gltf.scene, meshes = []; inner.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; meshes.push(o); } });
+    inner.userData.recolor = setupRecolor(meshes, 3);
     cache.set(info.id, inner);
   }
   const inner = cache.get(info.id), group = new THREE.Group(); group.add(inner);
@@ -59,7 +62,7 @@ async function loadTumbler(info, heightCm) {
   const k = heightCm / size.y; inner.scale.setScalar(k); inner.position.set(-c.x * k, -box.min.y * k, -c.z * k);
   group.updateMatrixWorld(true);
   const profile = measureProfile(group, heightCm);
-  return { group, profile, height: heightCm, proxy: makeProxy(profile) };
+  return { id: info.id, group, profile, height: heightCm, proxy: makeProxy(profile), recolor: inner.userData.recolor };
 }
 
 /** Radio del termo a cada altura: se mide con mapas de profundidad desde 4 lados (frente, atrás y costados). */
@@ -92,6 +95,27 @@ function makeProxy(profile) {
   const m = new THREE.Mesh(new THREE.LatheGeometry(pts, 96), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); m.updateMatrixWorld(true); return m;
 }
 
+// ------------------------------- Color del termo
+const tints = {}; let tintActive = 0;
+const TINT_PALETTE = ['#111214', '#ffffff', '#8d9196', '#1b2a4a', '#2348a8', '#7fb3e0', '#c62828', '#e86aa0', '#f4b6c8', '#1f6b3a', '#8fc9a3', '#f2c230', '#e46a1c', '#6a3fa0', '#c8b48a', '#0f8a8a'];
+function applyTint() { const r = tumbler?.recolor; if (!r) return; const t = tints[tumbler.id] || []; r.parts.forEach((_, i) => r.set(i, t[i] || null)); }
+function setTint(i, v) { if (!tumbler?.recolor) return; (tints[tumbler.id] ||= [])[i] = v; tumbler.recolor.set(i, v); renderTint(); }
+function renderTint() {
+  const r = tumbler?.recolor, panel = $('tintPanel'); panel.hidden = !r; if (!r) return;
+  const t = tints[tumbler.id] || []; if (tintActive >= r.parts.length) tintActive = 0;
+  $('tintRows').replaceChildren(...r.parts.map((p, i) => {
+    const row = document.createElement('div'); row.className = 'tint-row' + (i === tintActive ? ' active' : ''); row.tabIndex = 0; row.setAttribute('role', 'button'); row.setAttribute('aria-pressed', String(i === tintActive));
+    row.innerHTML = `<span class="chip" style="background:${p.hex}"></span><span>Color ${i + 1} · ${Math.round(p.share * 100)} %${t[i] ? ' → nuevo' : ''}</span><input type="color" aria-label="Nuevo color para el color ${i + 1}" value="${t[i] || p.hex}"><button type="button" class="undo" aria-label="Dejar el color original" title="Original">↺</button>`;
+    row.addEventListener('click', e => { if (e.target.closest('input,.undo')) return; tintActive = i; renderTint(); });
+    row.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tintActive = i; renderTint(); } });
+    const inp = row.querySelector('input'); inp.addEventListener('input', () => { tintActive = i; (tints[tumbler.id] ||= [])[i] = inp.value; tumbler.recolor.set(i, inp.value); }); inp.addEventListener('change', renderTint);
+    row.querySelector('.undo').addEventListener('click', () => setTint(i, null));
+    return row;
+  }));
+}
+$('tintPalette').replaceChildren(...TINT_PALETTE.map(c => { const b = document.createElement('button'); b.type = 'button'; b.style.background = c; b.setAttribute('aria-label', `Usar ${c}`); b.addEventListener('click', () => setTint(tintActive, c)); return b; }));
+$('tintReset').addEventListener('click', () => { if (!tumbler) return; tints[tumbler.id] = []; applyTint(); renderTint(); });
+
 let loadingId = 0;
 async function setTumbler(id) {
   const info = TUMBLERS.find(t => t.id === id) || TUMBLERS[0], my = ++loadingId;
@@ -100,7 +124,7 @@ async function setTumbler(id) {
     const next = await loadTumbler(info, Number($('tumblerHeight').value) || info.heightCm);
     if (my !== loadingId) return;
     if (tumbler) scene.remove(tumbler.group);
-    tumbler = next; scene.add(tumbler.group);
+    tumbler = next; scene.add(tumbler.group); applyTint(); renderTint();
     controls.target.set(0, tumbler.height * 0.48, 0); goView(currentView, true);
     for (const L of layers) buildLayer(L);
     $('designY').max = String(Math.round(tumbler.height * 10) / 10);

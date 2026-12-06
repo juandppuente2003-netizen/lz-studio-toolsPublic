@@ -19639,7 +19639,7 @@ bindMarkControls($('markOn'), $('markText'));
   <title>LZ_STUDIO_TOOLS \xB7 Gorra de frente</title>
   <meta name="description" content="Mockup fotogr\xE1fico de gorra de frente con colores por pieza y acabados por color del logo.">
   <link rel="icon" type="image/svg+xml" href="assets/lz-studio-green.svg">
-  <link rel="stylesheet" href="site-9914f36edbdd.css">
+  <link rel="stylesheet" href="site-131122355e28.css">
 <script type="module" src="lz-neo.js"><\/script><script type="module" src="gorra-foto.js?v=1"><\/script></head>
 <body>
 <header class="topbar lz-appbar"><a class="brand" href="index.html" aria-label="LZ Studio Tools inicio"><span class="brand-name"><b>LZ</b> STUDIO TOOLS</span></a><div class="lz-tool-context"><span>MESA DE TRABAJO</span><strong>Gorra de frente</strong></div><!--lz-family-tabs--><nav class="lz-family-tabs" aria-label="Modos de la herramienta"><a href="gorras-3d.html">Modelo 3D</a><a href="gorra-frente.html" class="active" aria-current="page">Foto de frente</a></nav><!--/lz-family-tabs--><nav class="lz-mainnav" aria-label="Secciones de LZ Studio Tools"><a href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/></svg><span>Inicio</span></a><a class="active" aria-current="page" href="dtf.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span>Herramientas DTF</span></a><a href="box/index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg><span>LZ Box Studio</span></a></nav><button id="menuButton" class="menu-button" aria-expanded="false" aria-controls="moduleMenu"><span aria-hidden="true">\u2630</span> M\xF3dulos</button><span class="version">ESTUDIO / GORRA DE FRENTE</span><button id="fotoDownload" class="primary">Descargar PNG <span aria-hidden="true">\u21A7</span></button><a class="lz-help" href="#ayuda" data-lz-help><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17h.01"/></svg><span>Ayuda</span></a><button type="button" class="account-link" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="lz-acc-label">Mi cuenta</span></button></header>
@@ -19687,7 +19687,7 @@ bindMarkControls($('markOn'), $('markText'));
   <title>LZ_STUDIO_TOOLS \xB7 Gorras 3D</title>
   <meta name="description" content="Visualiza tu logo en una gorra trucker 3D como placa acr\xEDlica DTF UV, vinil flock o vinil met\xE1lico.">
   <link rel="icon" type="image/svg+xml" href="assets/lz-studio-green.svg">
-  <link rel="stylesheet" href="site-9914f36edbdd.css">
+  <link rel="stylesheet" href="site-131122355e28.css">
 <script type="module" src="lz-neo.js"><\/script><script type="module" src="cap3d.js?v=1"><\/script></head>
 <body>
 <header class="topbar lz-appbar"><a class="brand" href="index.html" aria-label="LZ Studio Tools inicio"><span class="brand-name"><b>LZ</b> STUDIO TOOLS</span></a><div class="lz-tool-context"><span>MESA DE TRABAJO</span><strong>Gorras 3D</strong></div><!--lz-family-tabs--><nav class="lz-family-tabs" aria-label="Modos de la herramienta"><a href="gorras-3d.html" class="active" aria-current="page">Modelo 3D</a><a href="gorra-frente.html">Foto de frente</a></nav><!--/lz-family-tabs--><nav class="lz-mainnav" aria-label="Secciones de LZ Studio Tools"><a href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/></svg><span>Inicio</span></a><a class="active" aria-current="page" href="dtf.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span>Herramientas DTF</span></a><a href="box/index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg><span>LZ Box Studio</span></a></nav><button id="menuButton" class="menu-button" aria-expanded="false" aria-controls="moduleMenu"><span aria-hidden="true">\u2630</span> M\xF3dulos</button><span class="version">ESTUDIO / GORRAS 3D</span><button id="downloadPng" class="primary">Descargar PNG <span aria-hidden="true">\u21A7</span></button><a class="lz-help" href="#ayuda" data-lz-help><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17h.01"/></svg><span>Ayuda</span></a><button type="button" class="account-link" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="lz-acc-label">Mi cuenta</span></button></header>
@@ -21475,6 +21475,7 @@ import { RoomEnvironment } from './vendor/three-addons/RoomEnvironment.js';
 import { GLTFLoader } from './vendor/three-addons/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/three-addons/meshopt_decoder.module.js';
 import { loadLogo } from './cap3d-logo.js';
+import { setupRecolor } from './cap3d-gltf.js';
 import { groupStudioNavigation } from './studio-navigation.js';
 import { drawMark, bindMarkControls } from './lz-watermark.js';
 import './account/account-nav.js';
@@ -21511,7 +21512,8 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.Shado
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 
 // ------------------------------- Termos -------------------------------
-const TUMBLERS = [{ id: 'termo-1', name: 'Termo t\xE9rmico \xB7 negro', url: 'assets/termos/termo-1.glb?v=4', heightCm: 21 }];
+const TUMBLERS = [{ id: 'termo-1', name: 'Termo t\xE9rmico \xB7 negro', url: 'assets/termos/termo-1.glb?v=4', heightCm: 21 },
+  { id: 'termo-2', name: 'Termo t\xE9rmico \xB7 blanco', url: 'assets/termos/termo-2.glb?v=1', heightCm: 21 }];
 for (const t of TUMBLERS) $('tumblerModel').append(new Option(t.name, t.id));
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
 let tumbler = null; // { group, profile, proxy, height }
@@ -21520,7 +21522,8 @@ const cache = new Map();
 async function loadTumbler(info, heightCm) {
   if (!cache.has(info.id)) {
     const gltf = await loader.loadAsync(info.url, ev => { if (ev.total) $('capLoading').textContent = \`Cargando termo\u2026 \${Math.round(ev.loaded / ev.total * 100)} %\`; });
-    const inner = gltf.scene; inner.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    const inner = gltf.scene, meshes = []; inner.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; meshes.push(o); } });
+    inner.userData.recolor = setupRecolor(meshes, 3);
     cache.set(info.id, inner);
   }
   const inner = cache.get(info.id), group = new THREE.Group(); group.add(inner);
@@ -21529,7 +21532,7 @@ async function loadTumbler(info, heightCm) {
   const k = heightCm / size.y; inner.scale.setScalar(k); inner.position.set(-c.x * k, -box.min.y * k, -c.z * k);
   group.updateMatrixWorld(true);
   const profile = measureProfile(group, heightCm);
-  return { group, profile, height: heightCm, proxy: makeProxy(profile) };
+  return { id: info.id, group, profile, height: heightCm, proxy: makeProxy(profile), recolor: inner.userData.recolor };
 }
 
 /** Radio del termo a cada altura: se mide con mapas de profundidad desde 4 lados (frente, atr\xE1s y costados). */
@@ -21562,6 +21565,27 @@ function makeProxy(profile) {
   const m = new THREE.Mesh(new THREE.LatheGeometry(pts, 96), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); m.updateMatrixWorld(true); return m;
 }
 
+// ------------------------------- Color del termo
+const tints = {}; let tintActive = 0;
+const TINT_PALETTE = ['#111214', '#ffffff', '#8d9196', '#1b2a4a', '#2348a8', '#7fb3e0', '#c62828', '#e86aa0', '#f4b6c8', '#1f6b3a', '#8fc9a3', '#f2c230', '#e46a1c', '#6a3fa0', '#c8b48a', '#0f8a8a'];
+function applyTint() { const r = tumbler?.recolor; if (!r) return; const t = tints[tumbler.id] || []; r.parts.forEach((_, i) => r.set(i, t[i] || null)); }
+function setTint(i, v) { if (!tumbler?.recolor) return; (tints[tumbler.id] ||= [])[i] = v; tumbler.recolor.set(i, v); renderTint(); }
+function renderTint() {
+  const r = tumbler?.recolor, panel = $('tintPanel'); panel.hidden = !r; if (!r) return;
+  const t = tints[tumbler.id] || []; if (tintActive >= r.parts.length) tintActive = 0;
+  $('tintRows').replaceChildren(...r.parts.map((p, i) => {
+    const row = document.createElement('div'); row.className = 'tint-row' + (i === tintActive ? ' active' : ''); row.tabIndex = 0; row.setAttribute('role', 'button'); row.setAttribute('aria-pressed', String(i === tintActive));
+    row.innerHTML = \`<span class="chip" style="background:\${p.hex}"></span><span>Color \${i + 1} \xB7 \${Math.round(p.share * 100)} %\${t[i] ? ' \u2192 nuevo' : ''}</span><input type="color" aria-label="Nuevo color para el color \${i + 1}" value="\${t[i] || p.hex}"><button type="button" class="undo" aria-label="Dejar el color original" title="Original">\u21BA</button>\`;
+    row.addEventListener('click', e => { if (e.target.closest('input,.undo')) return; tintActive = i; renderTint(); });
+    row.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tintActive = i; renderTint(); } });
+    const inp = row.querySelector('input'); inp.addEventListener('input', () => { tintActive = i; (tints[tumbler.id] ||= [])[i] = inp.value; tumbler.recolor.set(i, inp.value); }); inp.addEventListener('change', renderTint);
+    row.querySelector('.undo').addEventListener('click', () => setTint(i, null));
+    return row;
+  }));
+}
+$('tintPalette').replaceChildren(...TINT_PALETTE.map(c => { const b = document.createElement('button'); b.type = 'button'; b.style.background = c; b.setAttribute('aria-label', \`Usar \${c}\`); b.addEventListener('click', () => setTint(tintActive, c)); return b; }));
+$('tintReset').addEventListener('click', () => { if (!tumbler) return; tints[tumbler.id] = []; applyTint(); renderTint(); });
+
 let loadingId = 0;
 async function setTumbler(id) {
   const info = TUMBLERS.find(t => t.id === id) || TUMBLERS[0], my = ++loadingId;
@@ -21570,7 +21594,7 @@ async function setTumbler(id) {
     const next = await loadTumbler(info, Number($('tumblerHeight').value) || info.heightCm);
     if (my !== loadingId) return;
     if (tumbler) scene.remove(tumbler.group);
-    tumbler = next; scene.add(tumbler.group);
+    tumbler = next; scene.add(tumbler.group); applyTint(); renderTint();
     controls.target.set(0, tumbler.height * 0.48, 0); goView(currentView, true);
     for (const L of layers) buildLayer(L);
     $('designY').max = String(Math.round(tumbler.height * 10) / 10);
@@ -21790,7 +21814,7 @@ setTumbler(TUMBLERS[0].id);
   <title>LZ_STUDIO_TOOLS \xB7 Termos 3D</title>
   <meta name="description" content="Visualiza uno o m\xE1s dise\xF1os en un termo 3D: grabado l\xE1ser o DTF UV a color.">
   <link rel="icon" type="image/svg+xml" href="assets/lz-studio-green.svg">
-  <link rel="stylesheet" href="site-9914f36edbdd.css">
+  <link rel="stylesheet" href="site-131122355e28.css">
 <script type="module" src="lz-neo.js"><\/script><script type="module" src="termo3d.js?v=1"><\/script></head>
 <body>
 <header class="topbar lz-appbar"><a class="brand" href="index.html" aria-label="LZ Studio Tools inicio"><span class="brand-name"><b>LZ</b> STUDIO TOOLS</span></a><div class="lz-tool-context"><span>MESA DE TRABAJO</span><strong>Termos 3D</strong></div><nav class="lz-mainnav" aria-label="Secciones de LZ Studio Tools"><a href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/></svg><span>Inicio</span></a><a class="active" aria-current="page" href="dtf.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span>Herramientas DTF</span></a><a href="box/index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg><span>LZ Box Studio</span></a></nav><button id="menuButton" class="menu-button" aria-expanded="false" aria-controls="moduleMenu"><span aria-hidden="true">\u2630</span> M\xF3dulos</button><span class="version">ESTUDIO / TERMOS 3D</span><button id="downloadPng" class="primary">Descargar PNG <span aria-hidden="true">\u21A7</span></button><a class="lz-help" href="#ayuda" data-lz-help><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17h.01"/></svg><span>Ayuda</span></a><button type="button" class="account-link" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="lz-acc-label">Mi cuenta</span></button></header>
@@ -21802,7 +21826,14 @@ setTumbler(TUMBLERS[0].id);
 
     <section class="panel"><h2><span class="number">01</span> Elige el termo</h2><select id="tumblerModel" class="cap-model" aria-label="Modelo de termo"></select>
       <label class="range-label" for="tumblerHeight">Alto real del termo (cm)</label><input id="tumblerHeight" class="mark-text" type="number" min="8" max="40" step="0.5" value="21">
-      <p class="hint">Con el alto real, el tama\xF1o de cada dise\xF1o sale en cent\xEDmetros reales.</p></section>
+      <p class="hint">Con el alto real, el tama\xF1o de cada dise\xF1o sale en cent\xEDmetros reales.</p>
+      <div id="tintPanel" class="tint-block" hidden><h3 class="tint-title">Color del termo</h3>
+      <p class="hint">Colores que encontramos en este termo. Toca uno y elige otro: se conservan el brillo y las sombras.</p>
+      <div id="tintRows" class="tint-rows"></div>
+      <div id="tintPalette" class="tint-palette" role="group" aria-label="Colores r\xE1pidos"></div>
+      <button id="tintReset" type="button" class="secondary full">Volver al color original</button>
+    </div></section>
+
 
     <section class="panel"><h2><span class="number">02</span> Dise\xF1os</h2>
       <label class="upload compact-upload" for="designFile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg><strong>Agregar dise\xF1os</strong><span>Uno o varios: PNG, SVG, JPG o WebP</span></label><input id="designFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" multiple hidden>

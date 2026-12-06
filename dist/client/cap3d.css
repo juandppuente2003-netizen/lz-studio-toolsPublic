@@ -111,3 +111,4 @@
 .tint-palette{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-bottom:10px}
 .tint-palette button{aspect-ratio:1;border-radius:50%;border:1px solid #ffffff33;cursor:pointer;min-height:0;padding:0}
 .tint-palette button:hover{transform:scale(1.08)}
+.tint-block{margin-top:16px;padding-top:14px;border-top:1px solid var(--lz-line,#1e242b)}.tint-title{margin:0;font-size:15px;font-weight:750}
