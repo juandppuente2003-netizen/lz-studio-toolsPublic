@@ -65,11 +65,11 @@ async function setModel(id) {
     $('capLoading').hidden = false; $('capLoading').textContent = 'Cargando gorra…';
     // 1) Versión ligera (menos de 4 MB) para ver y acomodar el logo de inmediato.
     if (info.lite) {
-      try { const lite = await loadGltfCap({ ...info, url: info.lite }, f => { $('capLoading').textContent = `Cargando vista rápida… ${pct(f)}`; }, renderer); lite.textured = true; lite.lite = true; if (ticket !== loadingModel) return; showCap(lite); status('Vista rápida lista. Cargando la gorra en calidad completa…'); }
+      try { const lite = await loadGltfCap({ ...info, url: info.lite }, f => { $('capLoading').textContent = `Cargando vista rápida… ${pct(f)}`; }, renderer); lite.textured = true; lite.lite = true; lite.id = id; if (ticket !== loadingModel) return; showCap(lite); status('Vista rápida lista. Cargando la gorra en calidad completa…'); }
       catch (e) { console.warn('Vista rápida no disponible', e); }
     }
     // 2) Calidad completa: reemplaza a la ligera en cuanto termina, sin mover el logo.
-    try { next = await loadGltfCap(info, f => { $('capLoading').textContent = `${info.lite ? 'Calidad completa' : 'Cargando gorra'}… ${pct(f)}`; }, renderer); next.textured = true; capCache.set(id, next); }
+    try { next = await loadGltfCap(info, f => { $('capLoading').textContent = `${info.lite ? 'Calidad completa' : 'Cargando gorra'}… ${pct(f)}`; }, renderer); next.textured = true; next.id = id; capCache.set(id, next); }
     catch (e) { console.error(e); $('capLoading').hidden = true; status(cap.lite ? 'No se pudo cargar la calidad completa; sigues con la vista rápida.' : 'No se pudo cargar el modelo. Revisa tu conexión e intenta de nuevo.', true); return; }
   }
   if (ticket !== loadingModel) return;
@@ -82,13 +82,35 @@ function showCap(next) {
   const prev = cap; scene.remove(cap.group); cap = next; if (prev !== next && prev.textured) releaseGpu(prev.group); scene.add(cap.group); cap.setColors(colors);
   const box = new THREE.Box3().setFromObject(cap.group); ground.position.y = box.min.y - 0.02;
   controls.target.set(0, (box.min.y + box.max.y) / 2 - 0.5, (box.min.z + box.max.z) / 2 + 1);
-  $('capColorsPanel').hidden = !!cap.textured;
+  $('capColorsPanel').hidden = !!cap.textured; applyTint(); renderTint();
   $('capModelName').textContent = $('capModel').selectedOptions[0]?.textContent || 'Gorra';
   for (const d of placed) cap.group.add(d);
   if (!cap.sides && zoneKey !== 'front') { saveZone(); loadZone('front'); }
   eachZone(() => buildDesign()); syncZoneUI(false);
   if (!next.lite) status(logo ? 'Modelo listo. Arrastra el logo para moverlo.' : 'Modelo listo. Carga tu logo.');
 }
+
+// ------------------------------- Color a tu gusto
+const tints = {};            // por modelo: lista de colores elegidos (null = original)
+let tintActive = 0;
+const TINT_PALETTE = ['#111214', '#ffffff', '#8d9196', '#1b2a4a', '#2348a8', '#c62828', '#1f6b3a', '#6b4a2b', '#c8b48a', '#e86aa0', '#f2c230', '#6a3fa0', '#0f8a8a', '#e46a1c', '#3c3f44', '#7a1f2b'];
+function applyTint() { const r = cap.recolor; if (!r) return; const t = tints[cap.id] || []; r.parts.forEach((_, i) => r.set(i, t[i] || null)); }
+function setTint(i, v) { if (!cap.recolor || !cap.id) return; (tints[cap.id] ||= [])[i] = v; cap.recolor.set(i, v); renderTint(); }
+function renderTint() {
+  const r = cap.recolor, panel = $('capTintPanel'); panel.hidden = !r; if (!r) return;
+  const t = tints[cap.id] || []; if (tintActive >= r.parts.length) tintActive = 0;
+  $('tintRows').replaceChildren(...r.parts.map((p, i) => {
+    const row = document.createElement('div'); row.className = 'tint-row' + (i === tintActive ? ' active' : ''); row.tabIndex = 0; row.setAttribute('role', 'button'); row.setAttribute('aria-pressed', String(i === tintActive));
+    row.innerHTML = `<span class="chip" style="background:${p.hex}"></span><span>Color ${i + 1} · ${Math.round(p.share * 100)} %${t[i] ? ' → nuevo' : ''}</span><input type="color" aria-label="Nuevo color para el color ${i + 1}" value="${t[i] || p.hex}"><button type="button" class="undo" aria-label="Dejar el color original" title="Original">↺</button>`;
+    row.addEventListener('click', e => { if (e.target.closest('input,.undo')) return; tintActive = i; renderTint(); });
+    row.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tintActive = i; renderTint(); } });
+    const inp = row.querySelector('input'); inp.addEventListener('input', () => { tintActive = i; (tints[cap.id] ||= [])[i] = inp.value; cap.recolor.set(i, inp.value); }); inp.addEventListener('change', renderTint);
+    row.querySelector('.undo').addEventListener('click', () => setTint(i, null));
+    return row;
+  }));
+}
+$('tintPalette').replaceChildren(...TINT_PALETTE.map(c => { const b = document.createElement('button'); b.type = 'button'; b.style.background = c; b.setAttribute('aria-label', `Usar ${c}`); b.addEventListener('click', () => setTint(tintActive, c)); return b; }));
+$('tintReset').addEventListener('click', () => { if (!cap.id) return; tints[cap.id] = []; applyTint(); renderTint(); });
 
 // ------------------------------- Estado del diseño -------------------------------
 const baseState = { finish: 'plate', width: 9, x: 0, y: 6.2, rotation: 0, thickness: 3, border: 1.5, borderColor: '#ffffff', curvature: 1, vinylOriginal: false, vinylColor: '#c9a646', flockOriginal: true, flockColor: '#151617', flockLayers: 4 };

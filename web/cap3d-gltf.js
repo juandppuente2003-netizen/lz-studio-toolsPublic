@@ -111,5 +111,65 @@ export async function loadGltfCap(info, onProgress, renderer) {
   const meshes = [];
   inner.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; meshes.push(o); for (const m of [].concat(o.material)) if (m.map) m.map.anisotropy = 8; } });
   const surface = frontSurface(group, renderer), sides = { left: sideSurface(group, renderer, 1), right: sideSurface(group, renderer, -1), back: sideSurface(group, renderer, 0, Math.PI) };
-  return { group, surface, sides, meshes, setColors() {} };
+  return { group, surface, sides, meshes, recolor: setupRecolor(meshes), setColors() {} };
+}
+
+// ------------------------------ Color a tu gusto ------------------------------
+const toLin = c => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+/**
+ * Busca los colores principales de la textura (frente, visera, malla…) y prepara los materiales
+ * para cambiarlos en vivo conservando tela, costuras y sombras. Devuelve null si no hay textura.
+ */
+export function setupRecolor(meshes, K = 4) {
+  const mats = []; for (const o of meshes) for (const m of [].concat(o.material)) if (m.map?.image && !mats.includes(m)) mats.push(m);
+  if (!mats.length) return null;
+  // 1) Muestra pequeña de la textura y k-medias en sRGB.
+  const N = 160, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d', { willReadFrequently: true });
+  try { g.drawImage(mats[0].map.image, 0, 0, N, N); } catch { return null; }
+  const d = g.getImageData(0, 0, N, N).data, px = [];
+  for (let i = 0; i < d.length; i += 4) { const r = d[i], gg = d[i + 1], b = d[i + 2]; if (d[i + 3] < 200) continue; px.push([r, gg, b]); }
+  if (px.length < 100) return null;
+  let cent = []; for (let k = 0; k < 8; k++) cent.push(px[Math.floor((k + 0.5) * px.length / 8)].slice());
+  let lab = new Int32Array(px.length);
+  for (let it = 0; it < 14; it++) {
+    const sum = cent.map(() => [0, 0, 0, 0]);
+    for (let i = 0; i < px.length; i++) { let best = 0, bd = Infinity; for (let k = 0; k < cent.length; k++) { const c = cent[k], dr = px[i][0] - c[0], dg = px[i][1] - c[1], db = px[i][2] - c[2], dd = dr * dr + dg * dg + db * db; if (dd < bd) { bd = dd; best = k; } } lab[i] = best; const s = sum[best]; s[0] += px[i][0]; s[1] += px[i][1]; s[2] += px[i][2]; s[3]++; }
+    cent = cent.map((c, k) => sum[k][3] ? [sum[k][0] / sum[k][3], sum[k][1] / sum[k][3], sum[k][2] / sum[k][3]] : c);
+  }
+  // 2) Juntar grupos parecidos y quedarse con los grandes (la etiqueta y detalles chicos no se tocan).
+  let groups = cent.map((c, k) => ({ c, n: lab.filter(x => x === k).length }));
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  for (let merged = true; merged;) { merged = false; groups.sort((a, b) => b.n - a.n);
+    outer: for (let i = 0; i < groups.length; i++) for (let j = i + 1; j < groups.length; j++) if (dist(groups[i].c, groups[j].c) < 52) { const a = groups[i], b = groups[j], n = a.n + b.n; a.c = a.c.map((v, t) => (v * a.n + b.c[t] * b.n) / n); a.n = n; groups.splice(j, 1); merged = true; break outer; } }
+  groups = groups.filter(gr => gr.n / px.length > 0.06).slice(0, K);
+  if (!groups.length) return null;
+  const hex = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+  const parts = groups.map(gr => ({ hex: hex(gr.c), share: gr.n / px.length }));
+  // 3) Shader: cada pixel se reparte entre los colores encontrados y se corre al color elegido.
+  const U = { tCent: { value: Array.from({ length: 4 }, (_, k) => new THREE.Vector3(...(groups[k] || groups[0]).c.map(v => toLin(v / 255)))) },
+    tTarget: { value: Array.from({ length: 4 }, (_, k) => new THREE.Vector3(...(groups[k] || groups[0]).c.map(v => toLin(v / 255)))) },
+    tOn: { value: [0, 0, 0, 0] }, tCount: { value: groups.length } };
+  for (const m of mats) {
+    m.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, U);
+      sh.fragmentShader = 'uniform vec3 tCent[4]; uniform vec3 tTarget[4]; uniform float tOn[4]; uniform int tCount;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      {
+        vec3 c = diffuseColor.rgb, cs = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2)), outc = vec3(0.0); float wsum = 0.0, any = 0.0;
+        for (int k = 0; k < 4; k++) { if (k >= tCount) break; any += tOn[k]; }
+        if (any > 0.0) {
+          for (int k = 0; k < 4; k++) { if (k >= tCount) break;
+            vec3 ks = pow(tCent[k], vec3(1.0 / 2.2)); float dd = distance(cs, ks); float w = 1.0 / (pow(dd, 4.0) + 1e-5);
+            float lc = max(dot(tCent[k], vec3(0.2126, 0.7152, 0.0722)), 0.02), lt = dot(tTarget[k], vec3(0.2126, 0.7152, 0.0722));
+            vec3 moved = tTarget[k] + (c - tCent[k]) * mix(1.0, clamp(lt / lc, 0.15, 4.0), 0.55);
+            outc += w * mix(c, clamp(moved, 0.0, 1.0), tOn[k]); wsum += w; }
+          diffuseColor.rgb = outc / wsum;
+        }
+      }`);
+    };
+    m.customProgramCacheKey = () => 'lz-recolor'; m.needsUpdate = true;
+  }
+  return {
+    parts,
+    set(i, value) { if (i >= groups.length) return; if (value) { const c = new THREE.Color(value); U.tTarget.value[i].set(c.r, c.g, c.b); U.tOn.value[i] = 1; } else U.tOn.value[i] = 0; },
+  };
 }

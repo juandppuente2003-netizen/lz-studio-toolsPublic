@@ -16829,7 +16829,67 @@ export async function loadGltfCap(info, onProgress, renderer) {
   const meshes = [];
   inner.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; meshes.push(o); for (const m of [].concat(o.material)) if (m.map) m.map.anisotropy = 8; } });
   const surface = frontSurface(group, renderer), sides = { left: sideSurface(group, renderer, 1), right: sideSurface(group, renderer, -1), back: sideSurface(group, renderer, 0, Math.PI) };
-  return { group, surface, sides, meshes, setColors() {} };
+  return { group, surface, sides, meshes, recolor: setupRecolor(meshes), setColors() {} };
+}
+
+// ------------------------------ Color a tu gusto ------------------------------
+const toLin = c => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+/**
+ * Busca los colores principales de la textura (frente, visera, malla\u2026) y prepara los materiales
+ * para cambiarlos en vivo conservando tela, costuras y sombras. Devuelve null si no hay textura.
+ */
+export function setupRecolor(meshes, K = 4) {
+  const mats = []; for (const o of meshes) for (const m of [].concat(o.material)) if (m.map?.image && !mats.includes(m)) mats.push(m);
+  if (!mats.length) return null;
+  // 1) Muestra peque\xF1a de la textura y k-medias en sRGB.
+  const N = 160, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d', { willReadFrequently: true });
+  try { g.drawImage(mats[0].map.image, 0, 0, N, N); } catch { return null; }
+  const d = g.getImageData(0, 0, N, N).data, px = [];
+  for (let i = 0; i < d.length; i += 4) { const r = d[i], gg = d[i + 1], b = d[i + 2]; if (d[i + 3] < 200) continue; px.push([r, gg, b]); }
+  if (px.length < 100) return null;
+  let cent = []; for (let k = 0; k < 8; k++) cent.push(px[Math.floor((k + 0.5) * px.length / 8)].slice());
+  let lab = new Int32Array(px.length);
+  for (let it = 0; it < 14; it++) {
+    const sum = cent.map(() => [0, 0, 0, 0]);
+    for (let i = 0; i < px.length; i++) { let best = 0, bd = Infinity; for (let k = 0; k < cent.length; k++) { const c = cent[k], dr = px[i][0] - c[0], dg = px[i][1] - c[1], db = px[i][2] - c[2], dd = dr * dr + dg * dg + db * db; if (dd < bd) { bd = dd; best = k; } } lab[i] = best; const s = sum[best]; s[0] += px[i][0]; s[1] += px[i][1]; s[2] += px[i][2]; s[3]++; }
+    cent = cent.map((c, k) => sum[k][3] ? [sum[k][0] / sum[k][3], sum[k][1] / sum[k][3], sum[k][2] / sum[k][3]] : c);
+  }
+  // 2) Juntar grupos parecidos y quedarse con los grandes (la etiqueta y detalles chicos no se tocan).
+  let groups = cent.map((c, k) => ({ c, n: lab.filter(x => x === k).length }));
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  for (let merged = true; merged;) { merged = false; groups.sort((a, b) => b.n - a.n);
+    outer: for (let i = 0; i < groups.length; i++) for (let j = i + 1; j < groups.length; j++) if (dist(groups[i].c, groups[j].c) < 52) { const a = groups[i], b = groups[j], n = a.n + b.n; a.c = a.c.map((v, t) => (v * a.n + b.c[t] * b.n) / n); a.n = n; groups.splice(j, 1); merged = true; break outer; } }
+  groups = groups.filter(gr => gr.n / px.length > 0.06).slice(0, K);
+  if (!groups.length) return null;
+  const hex = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+  const parts = groups.map(gr => ({ hex: hex(gr.c), share: gr.n / px.length }));
+  // 3) Shader: cada pixel se reparte entre los colores encontrados y se corre al color elegido.
+  const U = { tCent: { value: Array.from({ length: 4 }, (_, k) => new THREE.Vector3(...(groups[k] || groups[0]).c.map(v => toLin(v / 255)))) },
+    tTarget: { value: Array.from({ length: 4 }, (_, k) => new THREE.Vector3(...(groups[k] || groups[0]).c.map(v => toLin(v / 255)))) },
+    tOn: { value: [0, 0, 0, 0] }, tCount: { value: groups.length } };
+  for (const m of mats) {
+    m.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, U);
+      sh.fragmentShader = 'uniform vec3 tCent[4]; uniform vec3 tTarget[4]; uniform float tOn[4]; uniform int tCount;\\n' + sh.fragmentShader.replace('#include <map_fragment>', \`#include <map_fragment>
+      {
+        vec3 c = diffuseColor.rgb, cs = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2)), outc = vec3(0.0); float wsum = 0.0, any = 0.0;
+        for (int k = 0; k < 4; k++) { if (k >= tCount) break; any += tOn[k]; }
+        if (any > 0.0) {
+          for (int k = 0; k < 4; k++) { if (k >= tCount) break;
+            vec3 ks = pow(tCent[k], vec3(1.0 / 2.2)); float dd = distance(cs, ks); float w = 1.0 / (pow(dd, 4.0) + 1e-5);
+            float lc = max(dot(tCent[k], vec3(0.2126, 0.7152, 0.0722)), 0.02), lt = dot(tTarget[k], vec3(0.2126, 0.7152, 0.0722));
+            vec3 moved = tTarget[k] + (c - tCent[k]) * mix(1.0, clamp(lt / lc, 0.15, 4.0), 0.55);
+            outc += w * mix(c, clamp(moved, 0.0, 1.0), tOn[k]); wsum += w; }
+          diffuseColor.rgb = outc / wsum;
+        }
+      }\`);
+    };
+    m.customProgramCacheKey = () => 'lz-recolor'; m.needsUpdate = true;
+  }
+  return {
+    parts,
+    set(i, value) { if (i >= groups.length) return; if (value) { const c = new THREE.Color(value); U.tTarget.value[i].set(c.r, c.g, c.b); U.tOn.value[i] = 1; } else U.tOn.value[i] = 0; },
+  };
 }
 `,type:"text/javascript; charset=utf-8",public:!1},"/cap3d-logo.js":{body:`// LZ Studio Tools \xB7 Gorras 3D: detecci\xF3n del logo, contorno de la placa y geometr\xEDas del acabado.
 import * as THREE from './box/vendor/three.module.min.js';
@@ -17557,11 +17617,11 @@ async function setModel(id) {
     $('capLoading').hidden = false; $('capLoading').textContent = 'Cargando gorra\u2026';
     // 1) Versi\xF3n ligera (menos de 4 MB) para ver y acomodar el logo de inmediato.
     if (info.lite) {
-      try { const lite = await loadGltfCap({ ...info, url: info.lite }, f => { $('capLoading').textContent = \`Cargando vista r\xE1pida\u2026 \${pct(f)}\`; }, renderer); lite.textured = true; lite.lite = true; if (ticket !== loadingModel) return; showCap(lite); status('Vista r\xE1pida lista. Cargando la gorra en calidad completa\u2026'); }
+      try { const lite = await loadGltfCap({ ...info, url: info.lite }, f => { $('capLoading').textContent = \`Cargando vista r\xE1pida\u2026 \${pct(f)}\`; }, renderer); lite.textured = true; lite.lite = true; lite.id = id; if (ticket !== loadingModel) return; showCap(lite); status('Vista r\xE1pida lista. Cargando la gorra en calidad completa\u2026'); }
       catch (e) { console.warn('Vista r\xE1pida no disponible', e); }
     }
     // 2) Calidad completa: reemplaza a la ligera en cuanto termina, sin mover el logo.
-    try { next = await loadGltfCap(info, f => { $('capLoading').textContent = \`\${info.lite ? 'Calidad completa' : 'Cargando gorra'}\u2026 \${pct(f)}\`; }, renderer); next.textured = true; capCache.set(id, next); }
+    try { next = await loadGltfCap(info, f => { $('capLoading').textContent = \`\${info.lite ? 'Calidad completa' : 'Cargando gorra'}\u2026 \${pct(f)}\`; }, renderer); next.textured = true; next.id = id; capCache.set(id, next); }
     catch (e) { console.error(e); $('capLoading').hidden = true; status(cap.lite ? 'No se pudo cargar la calidad completa; sigues con la vista r\xE1pida.' : 'No se pudo cargar el modelo. Revisa tu conexi\xF3n e intenta de nuevo.', true); return; }
   }
   if (ticket !== loadingModel) return;
@@ -17574,13 +17634,35 @@ function showCap(next) {
   const prev = cap; scene.remove(cap.group); cap = next; if (prev !== next && prev.textured) releaseGpu(prev.group); scene.add(cap.group); cap.setColors(colors);
   const box = new THREE.Box3().setFromObject(cap.group); ground.position.y = box.min.y - 0.02;
   controls.target.set(0, (box.min.y + box.max.y) / 2 - 0.5, (box.min.z + box.max.z) / 2 + 1);
-  $('capColorsPanel').hidden = !!cap.textured;
+  $('capColorsPanel').hidden = !!cap.textured; applyTint(); renderTint();
   $('capModelName').textContent = $('capModel').selectedOptions[0]?.textContent || 'Gorra';
   for (const d of placed) cap.group.add(d);
   if (!cap.sides && zoneKey !== 'front') { saveZone(); loadZone('front'); }
   eachZone(() => buildDesign()); syncZoneUI(false);
   if (!next.lite) status(logo ? 'Modelo listo. Arrastra el logo para moverlo.' : 'Modelo listo. Carga tu logo.');
 }
+
+// ------------------------------- Color a tu gusto
+const tints = {};            // por modelo: lista de colores elegidos (null = original)
+let tintActive = 0;
+const TINT_PALETTE = ['#111214', '#ffffff', '#8d9196', '#1b2a4a', '#2348a8', '#c62828', '#1f6b3a', '#6b4a2b', '#c8b48a', '#e86aa0', '#f2c230', '#6a3fa0', '#0f8a8a', '#e46a1c', '#3c3f44', '#7a1f2b'];
+function applyTint() { const r = cap.recolor; if (!r) return; const t = tints[cap.id] || []; r.parts.forEach((_, i) => r.set(i, t[i] || null)); }
+function setTint(i, v) { if (!cap.recolor || !cap.id) return; (tints[cap.id] ||= [])[i] = v; cap.recolor.set(i, v); renderTint(); }
+function renderTint() {
+  const r = cap.recolor, panel = $('capTintPanel'); panel.hidden = !r; if (!r) return;
+  const t = tints[cap.id] || []; if (tintActive >= r.parts.length) tintActive = 0;
+  $('tintRows').replaceChildren(...r.parts.map((p, i) => {
+    const row = document.createElement('div'); row.className = 'tint-row' + (i === tintActive ? ' active' : ''); row.tabIndex = 0; row.setAttribute('role', 'button'); row.setAttribute('aria-pressed', String(i === tintActive));
+    row.innerHTML = \`<span class="chip" style="background:\${p.hex}"></span><span>Color \${i + 1} \xB7 \${Math.round(p.share * 100)} %\${t[i] ? ' \u2192 nuevo' : ''}</span><input type="color" aria-label="Nuevo color para el color \${i + 1}" value="\${t[i] || p.hex}"><button type="button" class="undo" aria-label="Dejar el color original" title="Original">\u21BA</button>\`;
+    row.addEventListener('click', e => { if (e.target.closest('input,.undo')) return; tintActive = i; renderTint(); });
+    row.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tintActive = i; renderTint(); } });
+    const inp = row.querySelector('input'); inp.addEventListener('input', () => { tintActive = i; (tints[cap.id] ||= [])[i] = inp.value; cap.recolor.set(i, inp.value); }); inp.addEventListener('change', renderTint);
+    row.querySelector('.undo').addEventListener('click', () => setTint(i, null));
+    return row;
+  }));
+}
+$('tintPalette').replaceChildren(...TINT_PALETTE.map(c => { const b = document.createElement('button'); b.type = 'button'; b.style.background = c; b.setAttribute('aria-label', \`Usar \${c}\`); b.addEventListener('click', () => setTint(tintActive, c)); return b; }));
+$('tintReset').addEventListener('click', () => { if (!cap.id) return; tints[cap.id] = []; applyTint(); renderTint(); });
 
 // ------------------------------- Estado del dise\xF1o -------------------------------
 const baseState = { finish: 'plate', width: 9, x: 0, y: 6.2, rotation: 0, thickness: 3, border: 1.5, borderColor: '#ffffff', curvature: 1, vinylOriginal: false, vinylColor: '#c9a646', flockOriginal: true, flockColor: '#151617', flockLayers: 4 };
@@ -19468,7 +19550,7 @@ bindMarkControls($('markOn'), $('markText'));
   <title>LZ_STUDIO_TOOLS \xB7 Gorra de frente</title>
   <meta name="description" content="Mockup fotogr\xE1fico de gorra de frente con colores por pieza y acabados por color del logo.">
   <link rel="icon" type="image/svg+xml" href="assets/lz-studio-green.svg">
-  <link rel="stylesheet" href="site-6189b7e60812.css">
+  <link rel="stylesheet" href="site-9914f36edbdd.css">
 <script type="module" src="lz-neo.js"><\/script><script type="module" src="gorra-foto.js?v=1"><\/script></head>
 <body>
 <header class="topbar lz-appbar"><a class="brand" href="index.html" aria-label="LZ Studio Tools inicio"><span class="brand-name"><b>LZ</b> STUDIO TOOLS</span></a><div class="lz-tool-context"><span>MESA DE TRABAJO</span><strong>Gorra de frente</strong></div><!--lz-family-tabs--><nav class="lz-family-tabs" aria-label="Modos de la herramienta"><a href="gorras-3d.html">Modelo 3D</a><a href="gorra-frente.html" class="active" aria-current="page">Foto de frente</a></nav><!--/lz-family-tabs--><nav class="lz-mainnav" aria-label="Secciones de LZ Studio Tools"><a href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/></svg><span>Inicio</span></a><a class="active" aria-current="page" href="dtf.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span>Herramientas DTF</span></a><a href="box/index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg><span>LZ Box Studio</span></a></nav><button id="menuButton" class="menu-button" aria-expanded="false" aria-controls="moduleMenu"><span aria-hidden="true">\u2630</span> M\xF3dulos</button><span class="version">ESTUDIO / GORRA DE FRENTE</span><button id="fotoDownload" class="primary">Descargar PNG <span aria-hidden="true">\u21A7</span></button><a class="lz-help" href="#ayuda" data-lz-help><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17h.01"/></svg><span>Ayuda</span></a><button type="button" class="account-link" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="lz-acc-label">Mi cuenta</span></button></header>
@@ -19516,7 +19598,7 @@ bindMarkControls($('markOn'), $('markText'));
   <title>LZ_STUDIO_TOOLS \xB7 Gorras 3D</title>
   <meta name="description" content="Visualiza tu logo en una gorra trucker 3D como placa acr\xEDlica DTF UV, vinil flock o vinil met\xE1lico.">
   <link rel="icon" type="image/svg+xml" href="assets/lz-studio-green.svg">
-  <link rel="stylesheet" href="site-6189b7e60812.css">
+  <link rel="stylesheet" href="site-9914f36edbdd.css">
 <script type="module" src="lz-neo.js"><\/script><script type="module" src="cap3d.js?v=1"><\/script></head>
 <body>
 <header class="topbar lz-appbar"><a class="brand" href="index.html" aria-label="LZ Studio Tools inicio"><span class="brand-name"><b>LZ</b> STUDIO TOOLS</span></a><div class="lz-tool-context"><span>MESA DE TRABAJO</span><strong>Gorras 3D</strong></div><!--lz-family-tabs--><nav class="lz-family-tabs" aria-label="Modos de la herramienta"><a href="gorras-3d.html" class="active" aria-current="page">Modelo 3D</a><a href="gorra-frente.html">Foto de frente</a></nav><!--/lz-family-tabs--><nav class="lz-mainnav" aria-label="Secciones de LZ Studio Tools"><a href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/></svg><span>Inicio</span></a><a class="active" aria-current="page" href="dtf.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span>Herramientas DTF</span></a><a href="box/index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg><span>LZ Box Studio</span></a></nav><button id="menuButton" class="menu-button" aria-expanded="false" aria-controls="moduleMenu"><span aria-hidden="true">\u2630</span> M\xF3dulos</button><span class="version">ESTUDIO / GORRAS 3D</span><button id="downloadPng" class="primary">Descargar PNG <span aria-hidden="true">\u21A7</span></button><a class="lz-help" href="#ayuda" data-lz-help><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17h.01"/></svg><span>Ayuda</span></a><button type="button" class="account-link" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="lz-acc-label">Mi cuenta</span></button></header>
@@ -19572,6 +19654,12 @@ bindMarkControls($('markOn'), $('markText'));
       <div id="capPresets" class="cap-presets" aria-label="Combinaciones r\xE1pidas"></div>
       <div id="partColors" class="cap-parts" aria-label="Color por pieza"></div>
       <p class="hint">Modelo: trucker de malla con frente estructurado y broche snapback.</p>
+    </section>
+    <section class="panel" id="capTintPanel" hidden><h2><span class="number">06</span> Color a tu gusto</h2>
+      <p class="hint">Colores que encontramos en esta gorra. Toca uno y elige otro: se conservan la tela, las costuras y las sombras.</p>
+      <div id="tintRows" class="tint-rows"></div>
+      <div id="tintPalette" class="tint-palette" role="group" aria-label="Colores r\xE1pidos"></div>
+      <button id="tintReset" type="button" class="secondary full">Volver a los colores originales</button>
     </section>
     <section class="panel"><h2><span class="number">05</span> Marca en descargas</h2><label class="cap-check"><input id="markOn" type="checkbox" checked> Poner mi logo LZ Studio</label><input id="markText" type="text" class="mark-text" maxlength="60" placeholder="Texto opcional: cliente, precio, @usuario"><p class="hint">Sale en las im\xE1genes, la hoja de vistas y los videos.</p></section>
   </aside>
@@ -21613,7 +21701,7 @@ setTumbler(TUMBLERS[0].id);
   <title>LZ_STUDIO_TOOLS \xB7 Termos 3D</title>
   <meta name="description" content="Visualiza uno o m\xE1s dise\xF1os en un termo 3D: grabado l\xE1ser o DTF UV a color.">
   <link rel="icon" type="image/svg+xml" href="assets/lz-studio-green.svg">
-  <link rel="stylesheet" href="site-6189b7e60812.css">
+  <link rel="stylesheet" href="site-9914f36edbdd.css">
 <script type="module" src="lz-neo.js"><\/script><script type="module" src="termo3d.js?v=1"><\/script></head>
 <body>
 <header class="topbar lz-appbar"><a class="brand" href="index.html" aria-label="LZ Studio Tools inicio"><span class="brand-name"><b>LZ</b> STUDIO TOOLS</span></a><div class="lz-tool-context"><span>MESA DE TRABAJO</span><strong>Termos 3D</strong></div><nav class="lz-mainnav" aria-label="Secciones de LZ Studio Tools"><a href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/></svg><span>Inicio</span></a><a class="active" aria-current="page" href="dtf.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span>Herramientas DTF</span></a><a href="box/index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg><span>LZ Box Studio</span></a></nav><button id="menuButton" class="menu-button" aria-expanded="false" aria-controls="moduleMenu"><span aria-hidden="true">\u2630</span> M\xF3dulos</button><span class="version">ESTUDIO / TERMOS 3D</span><button id="downloadPng" class="primary">Descargar PNG <span aria-hidden="true">\u21A7</span></button><a class="lz-help" href="#ayuda" data-lz-help><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17h.01"/></svg><span>Ayuda</span></a><button type="button" class="account-link" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="lz-acc-label">Mi cuenta</span></button></header>
