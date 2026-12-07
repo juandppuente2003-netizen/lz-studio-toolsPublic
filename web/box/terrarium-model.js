@@ -1,13 +1,14 @@
 /* LZ Box · Terrario de acrílico con puerta deslizable (araña, insecto).
-   Cuerpo con dientes en las orillas (uniones abiertas: se arma pieza por pieza). El frente es un marco con ventana;
+   Uniones por dentro (pestañas en ranuras cerradas) armadas en una sola dirección sobre el fondo. El frente es un marco con ventana;
    detrás corre una puerta en un canal formado por el marco (adelante) y dos rieles (atrás). La puerta descansa
    sobre un tope fijo (parte de abajo, retiene el sustrato) y sube por una ranura de la tapa. Seguro: pasador
    cuadrado que atraviesa marco y puerta. Ventilación solo con agujeros de 1–1.5 mm. */
-import {frame,materialWeb,circle,rect,basicFrames} from './models.js?v=3.5';
+import {frame,materialWeb,circle,rect} from './models.js?v=3.5';
+function spans(L,s){const m=materialWeb(s),fit=+s.clearance,margin=m+fit,length=L-2*margin;if(length<m)throw Error('Aumenta la medida: las ranuras interiores necesitan margen y pestañas resistentes.');let n=Math.max(1,Math.round(length/(+s.finger||15)));n=Math.min(n,Math.floor(length/(m+fit)));if(n%2===0)n--;n=Math.max(n,1);return Array.from({length:(n+1)/2},(_,k)=>[margin+2*k*length/n,margin+(2*k+1)*length/n]);}
 
 const num=(v,d)=>Number.isFinite(+v)&&v!==''&&v!==null?+v:d;
 export function terrariumSpec(s){
- const t=+s.thickness,W=+s.width,D=+s.depth,H=+s.height,m=materialWeb(s,t),fit=+s.clearance,B=0;
+ const t=+s.thickness,W=+s.width,D=+s.depth,H=+s.height,m=materialWeb(s,t),fit=+s.clearance,B=m+fit/2;
  const c=Math.max(.25,fit/2+.15),rail=Math.max(10,m+4),dam=num(s.terrDam,30),hole=num(s.ventHole,2),pitch=num(s.ventPitch,4.5),lift=num(s.terrLift,14),lock=s.terrLock!==false;
  const yDoor=t+c,yRail=2*t+2*c,yTop=yRail,zFloor=B+t,zTopUnder=H-B-t,zDam=zFloor+dam;
  const pin=t+Math.max(fit,0)+.6,zPin=zTopUnder-m-pin/2,winTop=Math.min(zTopUnder-m,zPin-pin/2-m),winBot=zDam+3;
@@ -33,30 +34,33 @@ function grid(x0,y0,x1,y1,d,p){const out=[],nx=Math.floor((x1-x0)/p),ny=Math.flo
 
 export function buildTerrarium(s,box,union){
  const q=terrariumSpec(s),{t,W,D,H,m,fit,c,rail,yDoor,yRail,yTop,zFloor,zTopUnder,zDam,x0,x1,hole,pitch}=q;
- /* Cuerpo con dientes en las orillas (caja de peines normal): cada unión es abierta y se arma pieza por pieza sin trabarse. */
- const parts=basicFrames(box(W,D,H,true,{...s,jointMode:'finger'}),{W,D,H,t}).map(p=>({...p,holes:[],jointHoles:[]})),by=id=>parts.find(p=>p.id===id),acrylic=p=>(p.material='acrylic',p);
- const front=by('front'),back=by('back'),left=by('left'),right=by('right'),bottom=by('bottom'),top=by('top');
- front.name='Frente · marco con ventana';top.name='Tapa · ventilación';
- /* Paso de la puerta: la tapa empieza detrás de la puerta; el frente y los laterales cierran lisos esa orilla. */
- top.p=union(toRects(top.p).flatMap(r=>cut(r,[-1,-1,W+1,yTop])));
- front.p=union([...toRects(front.p),[t,H-t,W-t,H]]);
- for(const w of[left,right])w.p=union([...toRects(w.p),[t,H-t,yTop,H]]);
+ /* Uniones por dentro (pestañas en ranuras cerradas, orillas lisas) y armado en una sola dirección: con el fondo acostado,
+    laterales, base, tapa y parte fija bajan sobre él, y el marco del frente cierra todo. Ninguna pieza necesita entrar de lado. */
+ const B=q.B,zb=B,sl=(x,y,w,h)=>sq(x-fit/2,y-fit/2,w+fit,h+fit),zs=spans(H,s),xs=spans(x1-x0,s).map(([a,b])=>[a+x0,b+x0]);
+ const wall=(id,name,y,dir)=>({id,name,w:W,h:H,p:rect(W,H),holes:[],jointHoles:[],frame:frame([0,y,0],[1,0,0],[0,0,1],[0,1,0],[0,dir,0])});
+ const front=wall('front','Frente · marco con ventana',0,-1),back=wall('back','Fondo',D-t,1);
+ const side=(id,name,x,dir)=>{const r=[[t,0,D-t,H]];for(const[a,b]of zs)r.push([0,a,t,b],[D-t,a,D,b]);return{id,name,w:D,h:H,p:union(r),holes:[],jointHoles:[],frame:frame([x,0,0],[0,1,0],[0,0,1],[1,0,0],[dir,0,0])};};
+ const left=side('left','Lateral izquierdo · pestañas al frente y al fondo',B,-1),right=side('right','Lateral derecho · pestañas al frente y al fondo',W-B-t,1);
+ for(const w of[front,back])for(const xw of[B,W-B-t])for(const[a,b]of zs){w.holes.push(sl(xw,a,t,b-a));w.jointHoles.push(w.holes.length-1);}
+ const plate=(id,name,z,y0,yEnd,dir,frontTabs)=>{const r=[[x0,y0,x1,yEnd]];for(const[a,b]of xs){if(frontTabs)r.push([a,0,b,t]);r.push([a,D-t,b,D]);}for(const w of frontTabs?[front,back]:[back])for(const[a,b]of xs){w.holes.push(sl(a,z,b-a,t));w.jointHoles.push(w.holes.length-1);}
+  return{id,name,w:W,h:D,p:union(r),holes:[],jointHoles:[],frame:frame([0,0,z],[1,0,0],[0,1,0],[0,0,1],[0,0,dir])};};
+ const bottom=plate('bottom','Base · pestañas al frente y al fondo',zb,t,D-t,-1,true),top=plate('top','Tapa · pestañas al fondo y ventilación',zTopUnder,yTop,D-t,1,false);
+ const parts=[front,back,left,right,bottom,top],acrylic=p=>(p.material='acrylic',p),span=W;
  /* Ventana del marco: la puerta queda detrás, traslapando el riel de cada lado. */
  front.holes.push(sq(x0+rail,q.winBot,x1-x0-2*rail,q.winTop-q.winBot));
- const span=W;
  /* Ventilación: zona alta y zona baja (sobre el sustrato) en ambos laterales, y la tapa. */
  const vy0=yRail+t+m,vy1=D-t-m,rows=Math.max(2,Math.round(+s.ventRows||3));
  for(const w of[left,right])w.holes.push(...grid(vy0,zDam+m,vy1,zDam+m+(rows-1)*pitch,hole,pitch),...grid(vy0,zTopUnder-m-(rows-1)*pitch,vy1,zTopUnder-m,hole,pitch));
- top.holes.push(...grid(t+m,yTop+m+2,W-t-m,D-t-m-2,hole,pitch));
+ top.holes.push(...grid(x0+m,yTop+m+2,x1-m,D-t-m-2,hole,pitch));
  /* Parte fija de abajo en el plano de la puerta: queda atrapada entre marco (adelante), rieles (atrás), base y puerta. */
  const dw=x1-x0-2*c,hd=zDam-zFloor;
  /* Dos dientes bajan a la base, en muescas frente a los dientes del marco: al poner el marco, las cierra. */
- const rects=toRects(bottom.p),frontTabs=rects.filter(r=>r[1]<1e-9).map(r=>[r[0],r[2]]).sort((a,b)=>a[0]-b[0]),lo=t+c+2,hi=span-t-c-2,gaps=[];
+ const rects=toRects(bottom.p),frontTabs=rects.filter(r=>r[1]<1e-9).map(r=>[r[0],r[2]]).sort((a,b)=>a[0]-b[0]),lo=x0+c+2,hi=x1-c-2,gaps=[];
  {let a=lo;for(const[x,y]of[...frontTabs,[hi,hi]]){const b=Math.min(x-2-fit/2,hi);if(b-a>=6)gaps.push([a,b]);a=Math.max(a,y+2+fit/2);}}
  const tw=Math.min(10,...gaps.map(([a,b])=>b-a)),near=target=>gaps.slice().sort((g,h)=>Math.abs((g[0]+g[1])/2-target)-Math.abs((h[0]+h[1])/2-target))[0];
- const centers=gaps.length?[...new Set([near(t+c+dw*.25),near(t+c+dw*.75)])].map(([a,b])=>(a+b)/2):[];
+ const centers=gaps.length?[...new Set([near(x0+c+dw*.25),near(x0+c+dw*.75)])].map(([a,b])=>(a+b)/2):[];
  let base=rects;const damP=[[0,t,dw,t+hd]];
- for(const xc of centers){const n=[xc-tw/2-fit/2,t-1e-6,xc+tw/2+fit/2,2*t+c+fit/2];base=base.flatMap(r=>cut(r,n));damP.push([xc-tw/2-(t+c),0,xc+tw/2-(t+c),t]);}
+ for(const xc of centers){const n=[xc-tw/2-fit/2,t-1e-6,xc+tw/2+fit/2,2*t+c+fit/2];base=base.flatMap(r=>cut(r,n));damP.push([xc-tw/2-(x0+c),0,xc+tw/2-(x0+c),t]);}
  if(centers.length){bottom.p=union(base);}
  parts.push({id:'terr-dam',name:'Parte fija de abajo · dientes a la base',w:dw,h:hd+t,p:union(damP),holes:[],jointHoles:[],connections:['front','bottom'],frame:frame([x0+c,yDoor+t,zFloor-t],[1,0,0],[0,0,1],[0,-1,0],[0,0,1])});
  /* Rieles traseros del canal (uno por lado), de la base a la tapa. */
