@@ -13,7 +13,7 @@ function example(extra={}){
  const state={...defaults,...extra},panels=generate(state),packed=arrange(panels,state);
  return {state,panels,packed,valid:true};
 }
-test('22 models × 3 layouts produce M2 snapshots for every sheet',()=>{
+test('23 models × 3 layouts produce M2 snapshots for every sheet',()=>{
  let combinations=0;
  for(const model of Object.keys(modelInfo))for(const layoutMode of ['rows','compact','shared']){
   const app=example({...modelPresets[model],model,layoutMode});
@@ -22,7 +22,7 @@ test('22 models × 3 layouts produce M2 snapshots for every sheet',()=>{
    assert.ok(job.paths.every(p=>p.points.every(([x,y])=>x>=0&&y>=0&&x<=400&&y<=400)));
    let outer=false;for(const p of job.paths){if(p.role==='outer')outer=true;else assert.equal(outer,false);}
   }combinations++;
- }assert.equal(combinations,66);
+ }assert.equal(combinations,69);
 });
 test('overlap, outside, unplaced and invalid model block sending',()=>{
  const app=example(),positions=freeze(app.packed),[a,b]=app.panels;
@@ -197,6 +197,15 @@ test('modo liso con pegamento: paneles sin peines en los modelos aptos y sin efe
  for(const m of glueModels){const q={...defaults,...(mp[m]||{}),model:m};const a=generate({...q,jointMode:'finger'}),b=generate({...q,jointMode:'glue'});const v=ps=>ps.reduce((n,p)=>n+p.p.length,0);assert.ok(v(b)<v(a),m);assert.equal(a.length,b.length,m);}
  for(const m of['sliding','bridge','bag','altar']){const q={...defaults,...(mp[m]||{}),model:m};assert.equal(glueReady(q),false);assert.deepEqual(generate({...q,jointMode:'glue'}).map(p=>p.p),generate({...q,jointMode:'finger'}).map(p=>p.p),m);}
  assert.equal(glueReady({...defaults,model:'box',shape:'hex'}),false);
+});
+test('terrario: uniones interiores, puerta en su canal, sin rendijas y ventilación fina',()=>{
+ const s={...defaults,...modelPresets.terrarium,model:'terrarium'},parts=generate(s),by=id=>parts.find(p=>p.id===id),t=+s.thickness;
+ for(const id of['front','back','left','right','bottom','top','terr-dam','terr-rail-left','terr-rail-right','terr-door','terr-pin'])assert.ok(by(id),id);
+ assert.ok(parts.every(p=>p.material==='acrylic'));
+ const door=by('terr-door'),dam=by('terr-dam');assert.equal(door.frame.o[1],dam.frame.o[1]);assert.ok(Math.abs(door.frame.o[2]-(dam.frame.o[2]+dam.h))<1e-9,'la puerta descansa en la parte fija');
+ const top=by('top'),gapFront=top.frame.o[1]+Math.min(...top.p.map(v=>v[1]))-door.frame.o[1];assert.ok(gapFront>0&&gapFront<1,'ranura de la tapa ajustada a la puerta');
+ const vents=by('left').holes.filter(h=>h.length===12);assert.ok(vents.length>20);for(const h of vents){const xs=h.map(v=>v[0]);assert.ok(Math.max(...xs)-Math.min(...xs)<=1.2+1e-9);}
+ assert.throws(()=>generate({...s,ventHole:3}),/ventilación/);
 });
 test('caja para termo: tapa completa sin puente y tipos de termo predefinidos',async()=>{
  const {thermosTypes,modelPresets:mp}=await import('./web/box/models.js');
