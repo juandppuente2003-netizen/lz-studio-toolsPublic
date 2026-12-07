@@ -27,6 +27,8 @@ export function validateTerrarium(s){
  if(q.D-q.yRail-q.t<30)e.push('Aumenta el fondo del terrario.');
  return e;
 }
+function toRects(p){const ys=[...new Set(p.map(v=>v[1]))].sort((a,b)=>a-b),out=[];for(let i=1;i<ys.length;i++){const a=ys[i-1],b=ys[i],mid=(a+b)/2,xs=[];for(let j=0;j<p.length;j++){const c=p[j],d=p[(j+1)%p.length];if((c[1]>mid)!==(d[1]>mid))xs.push(c[0]+(mid-c[1])*(d[0]-c[0])/(d[1]-c[1]));}xs.sort((a,b)=>a-b);for(let k=0;k<xs.length;k+=2)out.push([xs[k],a,xs[k+1],b]);}return out;}
+function cut(r,n){if(n[0]>=r[2]||n[2]<=r[0]||n[1]>=r[3]||n[3]<=r[1])return[r];const o=[];if(n[1]>r[1])o.push([r[0],r[1],r[2],n[1]]);if(n[3]<r[3])o.push([r[0],n[3],r[2],r[3]]);const y0=Math.max(r[1],n[1]),y1=Math.min(r[3],n[3]);if(n[0]>r[0])o.push([r[0],y0,n[0],y1]);if(n[2]<r[2])o.push([n[2],y0,r[2],y1]);return o.filter(q=>q[2]-q[0]>1e-6&&q[3]-q[1]>1e-6);}
 const sq=(x,y,w,h)=>rect(w,h).map(([u,v])=>[x+u,y+v]);
 function grid(x0,y0,x1,y1,d,p){const out=[],nx=Math.floor((x1-x0)/p),ny=Math.floor((y1-y0)/p);if(nx<0||ny<0)return out;const ox=x0+((x1-x0)-nx*p)/2,oy=y0+((y1-y0)-ny*p)/2;for(let i=0;i<=nx;i++)for(let j=0;j<=ny;j++)out.push(circle(ox+i*p,oy+j*p,d/2,12));return out;}
 
@@ -50,8 +52,16 @@ export function buildTerrarium(s,union){
  for(const w of[left,right])w.holes.push(...grid(vy0,zDam+m,vy1,zDam+m+(rows-1)*pitch,hole,pitch),...grid(vy0,zTopUnder-m-(rows-1)*pitch,vy1,zTopUnder-m,hole,pitch));
  top.holes.push(...grid(2*t+m,yTop+m+3,span-2*t-m,D-t-m-3,hole,pitch));
  /* Parte fija de abajo en el plano de la puerta: queda atrapada entre marco (adelante), rieles (atrás), base y puerta. */
- const dw=x1-x0-2*c;
- parts.push({id:'terr-dam',name:'Parte fija de abajo · tope de la puerta',w:dw,h:zDam-zFloor,p:rect(dw,zDam-zFloor),holes:[],jointHoles:[],connections:['front','bottom'],frame:frame([x0+c,yDoor+t,zFloor],[1,0,0],[0,0,1],[0,-1,0],[0,0,-1])});
+ const dw=x1-x0-2*c,hd=zDam-zFloor;
+ /* Dos dientes bajan a la base. Sus ranuras quedan pegadas al canto frontal de la base, que toca el marco: el marco las cierra. */
+ const rects=toRects(bottom.p),frontTabs=rects.filter(r=>r[1]<1e-9).map(r=>[r[0],r[2]]).sort((a,b)=>a[0]-b[0]),lo=t+c+2,hi=span-t-c-2,gaps=[];
+ {let a=lo;for(const[x,y]of[...frontTabs,[hi,hi]]){const b=Math.min(x-2-fit/2,hi);if(b-a>=6)gaps.push([a,b]);a=Math.max(a,y+2+fit/2);}}
+ const tw=Math.min(10,...gaps.map(([a,b])=>b-a)),near=target=>gaps.slice().sort((g,h)=>Math.abs((g[0]+g[1])/2-target)-Math.abs((h[0]+h[1])/2-target))[0];
+ const centers=gaps.length?[...new Set([near(t+c+dw*.25),near(t+c+dw*.75)])].map(([a,b])=>(a+b)/2):[];
+ let base=rects;const damP=[[0,t,dw,t+hd]];
+ for(const xc of centers){const n=[xc-tw/2-fit/2,t-1e-6,xc+tw/2+fit/2,2*t+c+fit/2];base=base.flatMap(r=>cut(r,n));damP.push([xc-tw/2-(t+c),0,xc+tw/2-(t+c),t]);}
+ if(centers.length){bottom.p=union(base);}
+ parts.push({id:'terr-dam',name:'Parte fija de abajo · dientes a la base',w:dw,h:hd+t,p:union(damP),holes:[],jointHoles:[],connections:['front','bottom'],frame:frame([x0+c,yDoor+t,zFloor-t],[1,0,0],[0,0,1],[0,-1,0],[0,0,1])});
  /* Rieles traseros del canal (uno por lado), de la base a la tapa. */
  /* Cada riel lleva dientes hacia su lateral (ranuras cerradas pasantes); se apoya en la base y la tapa lo detiene arriba. */
  const rh=zTopUnder-zFloor,tl=Math.min(20,Math.max(2*m,rh*.18)),tabs=[.22,.78].map(f=>zFloor+rh*f);

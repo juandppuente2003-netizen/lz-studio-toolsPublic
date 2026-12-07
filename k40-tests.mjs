@@ -206,6 +206,7 @@ test('terrario: uniones interiores, puerta en su canal, sin rendijas y ventilaci
  const top=by('top'),gapFront=top.frame.o[1]+Math.min(...top.p.map(v=>v[1]))-door.frame.o[1];assert.ok(gapFront>0&&gapFront<1,'ranura de la tapa ajustada a la puerta');
  const vents=by('left').holes.filter(h=>h.length===12);assert.ok(vents.length>20);for(const h of vents){const xs=h.map(v=>v[0]);assert.ok(Math.max(...xs)-Math.min(...xs)<=1.2+1e-9);}
  assert.throws(()=>generate({...s,ventHole:3}),/ventilación/);
+ {const dam=by('terr-dam'),zs=dam.p.map(v=>v[1]);assert.ok(dam.p.length>4,'la parte fija lleva dientes');assert.equal(Math.min(...zs),0);const bottom=by('bottom');assert.ok(bottom.p.length>generate({...s,width:+s.width}).find(p=>p.id==='bottom').p.length-1,'base con muescas');}
  for(const [id,side] of[['terr-rail-left','left'],['terr-rail-right','right']]){const r=by(id),xs=r.p.map(v=>v[0]);assert.ok(Math.max(...xs)-Math.min(...xs)>r.w-1e-9-0,'riel con dientes');const slots=by(side).holes.filter(h=>h.length===4&&Math.abs(Math.min(...h.map(v=>v[0]))-(r.frame.o[1]-t-s.clearance/2))<1e-9);assert.equal(slots.length,2,'dos ranuras del riel en '+side);}
 });
 test('caja para termo: tapa completa sin puente y tipos de termo predefinidos',async()=>{
