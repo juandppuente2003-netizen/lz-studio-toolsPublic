@@ -21641,7 +21641,8 @@ ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground)
 
 // ------------------------------- Termos -------------------------------
 const TUMBLERS = [{ id: 'termo-1', name: 'Termo t\xE9rmico \xB7 negro', url: 'assets/termos/termo-1.glb?v=4', heightCm: 21 },
-  { id: 'termo-2', name: 'Termo t\xE9rmico \xB7 blanco', url: 'assets/termos/termo-2.glb?v=1', heightCm: 21 }];
+  { id: 'termo-2', name: 'Termo t\xE9rmico \xB7 blanco', url: 'assets/termos/termo-2.glb?v=1', heightCm: 21 },
+  { id: 'termo-3', name: 'Termo t\xE9rmico \xB7 negro mate', url: 'assets/termos/termo-3.glb?v=1', heightCm: 21 }];
 for (const t of TUMBLERS) $('tumblerModel').append(new Option(t.name, t.id));
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
 let tumbler = null; // { group, profile, proxy, height }
