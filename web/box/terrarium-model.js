@@ -1,18 +1,19 @@
 /* LZ Box · Terrario de acrílico con puerta deslizable (araña, insecto).
-   Uniones por dentro (pestañas en ranuras cerradas) armadas en una sola dirección sobre el fondo. El frente es un marco con ventana;
+   Esquinas con peines por fuera y base por dentro (pestañas en ranuras cerradas). El frente es un marco con ventana;
    detrás corre una puerta en un canal formado por el marco (adelante) y dos rieles (atrás). La puerta descansa
    sobre un tope fijo (parte de abajo, retiene el sustrato) y sube por una ranura de la tapa. Seguro: pasador
    cuadrado que atraviesa marco y puerta. Ventilación solo con agujeros de 1–1.5 mm. */
-import {frame,materialWeb,circle,rect} from './models.js?v=3.5';
+import {frame,materialWeb,circle,rect,basicFrames} from './models.js?v=3.5';
+import {insideBaseBox} from './inside-base.js?v=1';
 function spans(L,s){const m=materialWeb(s),fit=+s.clearance,margin=m+fit,length=L-2*margin;if(length<m)throw Error('Aumenta la medida: las ranuras interiores necesitan margen y pestañas resistentes.');let n=Math.max(1,Math.round(length/(+s.finger||15)));n=Math.min(n,Math.floor(length/(m+fit)));if(n%2===0)n--;n=Math.max(n,1);return Array.from({length:(n+1)/2},(_,k)=>[margin+2*k*length/n,margin+(2*k+1)*length/n]);}
 
 const num=(v,d)=>Number.isFinite(+v)&&v!==''&&v!==null?+v:d;
 export function terrariumSpec(s){
  const t=+s.thickness,W=+s.width,D=+s.depth,H=+s.height,m=materialWeb(s,t),fit=+s.clearance,B=m+fit/2;
  const c=Math.max(.25,fit/2+.15),rail=Math.max(10,m+4),dam=num(s.terrDam,30),hole=num(s.ventHole,2),pitch=num(s.ventPitch,4.5),lift=num(s.terrLift,14),lock=s.terrLock!==false;
- const yDoor=t+c,yRail=2*t+2*c,yTop=yRail,zFloor=B+t,zTopUnder=H-B-t,zDam=zFloor+dam;
+ const yDoor=t+c,yRail=2*t+2*c,yTop=yRail,zFloor=B+t,zTopUnder=H-t,zDam=zFloor+dam;
  const pin=t+Math.max(fit,0)+.6,zPin=zTopUnder-m-pin/2,winTop=Math.min(zTopUnder-m,zPin-pin/2-m),winBot=zDam+3;
- return {t,W,D,H,m,fit,B,c,rail,dam,hole,pitch,lift,lock,yDoor,yRail,yTop,zFloor,zTopUnder,zDam,pin,zPin,winTop,winBot,x0:B+t,x1:W-B-t};
+ return {t,W,D,H,m,fit,B,c,rail,dam,hole,pitch,lift,lock,yDoor,yRail,yTop,zFloor,zTopUnder,zDam,pin,zPin,winTop,winBot,x0:t,x1:W-t};
 }
 export function validateTerrarium(s){
  const e=[];for(const k of['terrDam','ventHole','ventPitch','terrLift'])if(!Number.isFinite(+s[k])||s[k]===''||s[k]===null){e.push('Ingresa las medidas del terrario.');return e;}
@@ -32,20 +33,17 @@ function cut(r,n){if(n[0]>=r[2]||n[2]<=r[0]||n[1]>=r[3]||n[3]<=r[1])return[r];co
 const sq=(x,y,w,h)=>rect(w,h).map(([u,v])=>[x+u,y+v]);
 function grid(x0,y0,x1,y1,d,p){const out=[],nx=Math.floor((x1-x0)/p),ny=Math.floor((y1-y0)/p);if(nx<0||ny<0)return out;const ox=x0+((x1-x0)-nx*p)/2,oy=y0+((y1-y0)-ny*p)/2;for(let i=0;i<=nx;i++)for(let j=0;j<=ny;j++)out.push(circle(ox+i*p,oy+j*p,d/2,12));return out;}
 
-export function buildTerrarium(s,box,union){
+export function buildTerrarium(s,box,union,panel){
  const q=terrariumSpec(s),{t,W,D,H,m,fit,c,rail,yDoor,yRail,yTop,zFloor,zTopUnder,zDam,x0,x1,hole,pitch}=q;
- /* Uniones por dentro (pestañas en ranuras cerradas, orillas lisas) y armado en una sola dirección: con el fondo acostado,
-    laterales, base, tapa y parte fija bajan sobre él, y el marco del frente cierra todo. Ninguna pieza necesita entrar de lado. */
- const B=q.B,zb=B,sl=(x,y,w,h)=>sq(x-fit/2,y-fit/2,w+fit,h+fit),zs=spans(H,s),xs=spans(x1-x0,s).map(([a,b])=>[a+x0,b+x0]);
- const wall=(id,name,y,dir)=>({id,name,w:W,h:H,p:rect(W,H),holes:[],jointHoles:[],frame:frame([0,y,0],[1,0,0],[0,0,1],[0,1,0],[0,dir,0])});
- const front=wall('front','Frente · marco con ventana',0,-1),back=wall('back','Fondo',D-t,1);
- const side=(id,name,x,dir)=>{const r=[[t,0,D-t,H]];for(const[a,b]of zs)r.push([0,a,t,b],[D-t,a,D,b]);return{id,name,w:D,h:H,p:union(r),holes:[],jointHoles:[],frame:frame([x,0,0],[0,1,0],[0,0,1],[1,0,0],[dir,0,0])};};
- const left=side('left','Lateral izquierdo · pestañas al frente y al fondo',B,-1),right=side('right','Lateral derecho · pestañas al frente y al fondo',W-B-t,1);
- for(const w of[front,back])for(const xw of[B,W-B-t])for(const[a,b]of zs){w.holes.push(sl(xw,a,t,b-a));w.jointHoles.push(w.holes.length-1);}
- const plate=(id,name,z,y0,yEnd,dir,frontTabs)=>{const r=[[x0,y0,x1,yEnd]];for(const[a,b]of xs){if(frontTabs)r.push([a,0,b,t]);r.push([a,D-t,b,D]);}for(const w of frontTabs?[front,back]:[back])for(const[a,b]of xs){w.holes.push(sl(a,z,b-a,t));w.jointHoles.push(w.holes.length-1);}
-  return{id,name,w:W,h:D,p:union(r),holes:[],jointHoles:[],frame:frame([0,0,z],[1,0,0],[0,1,0],[0,0,1],[0,0,dir])};};
- const bottom=plate('bottom','Base · pestañas al frente y al fondo',zb,t,D-t,-1,true),top=plate('top','Tapa · pestañas al fondo y ventilación',zTopUnder,yTop,D-t,1,false);
- const parts=[front,back,left,right,bottom,top],acrylic=p=>(p.material='acrylic',p),span=W;
+ /* Esquinas con peines normales (por fuera) y base por dentro: pestañas en ranuras cerradas de las cuatro paredes.
+    Armado: base en la mesa → laterales con su riel (de lado) → fondo → parte fija → frente → tapa desde arriba. */
+ const parts=basicFrames(insideBaseBox(W,D,H,true,s,panel,union),{W,D,H,t}),by=id=>parts.find(p=>p.id===id),acrylic=p=>(p.material='acrylic',p),span=W;
+ const front=by('front'),back=by('back'),left=by('left'),right=by('right'),bottom=by('bottom'),top=by('top');
+ front.name='Frente · marco con ventana';top.name='Tapa · ventilación';left.name='Lateral izquierdo';right.name='Lateral derecho';
+ /* Paso de la puerta: la tapa empieza detrás de la puerta; el frente y los laterales cierran lisos esa orilla. */
+ top.p=union(toRects(top.p).flatMap(r=>cut(r,[-1,-1,W+1,yTop])));
+ front.p=union([...toRects(front.p),[t,H-t,W-t,H]]);
+ for(const w of[left,right])w.p=union([...toRects(w.p),[t,H-t,yTop,H]]);
  /* Ventana del marco: la puerta queda detrás, traslapando el riel de cada lado. */
  front.holes.push(sq(x0+rail,q.winBot,x1-x0-2*rail,q.winTop-q.winBot));
  /* Ventilación: zona alta y zona baja (sobre el sustrato) en ambos laterales, y la tapa. */

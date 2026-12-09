@@ -13,7 +13,7 @@ function example(extra={}){
  const state={...defaults,...extra},panels=generate(state),packed=arrange(panels,state);
  return {state,panels,packed,valid:true};
 }
-test('23 models × 3 layouts produce M2 snapshots for every sheet',()=>{
+test('25 models × 3 layouts produce M2 snapshots for every sheet',()=>{
  let combinations=0;
  for(const model of Object.keys(modelInfo))for(const layoutMode of ['rows','compact','shared']){
   const app=example({...modelPresets[model],model,layoutMode});
@@ -22,7 +22,7 @@ test('23 models × 3 layouts produce M2 snapshots for every sheet',()=>{
    assert.ok(job.paths.every(p=>p.points.every(([x,y])=>x>=0&&y>=0&&x<=400&&y<=400)));
    let outer=false;for(const p of job.paths){if(p.role==='outer')outer=true;else assert.equal(outer,false);}
   }combinations++;
- }assert.equal(combinations,69);
+ }assert.equal(combinations,75);
 });
 test('overlap, outside, unplaced and invalid model block sending',()=>{
  const app=example(),positions=freeze(app.packed),[a,b]=app.panels;
@@ -206,9 +206,17 @@ test('terrario: uniones interiores, puerta en su canal, sin rendijas y ventilaci
  const top=by('top'),gapFront=top.frame.o[1]+Math.min(...top.p.map(v=>v[1]))-door.frame.o[1];assert.ok(gapFront>0&&gapFront<1,'ranura de la tapa ajustada a la puerta');
  const vents=by('left').holes.filter(h=>h.length===12);assert.ok(vents.length>20);for(const h of vents){const xs=h.map(v=>v[0]);assert.ok(Math.max(...xs)-Math.min(...xs)<=2+1e-9);}
  assert.throws(()=>generate({...s,ventHole:3}),/ventilación/);
- assert.ok(!by('top').jointMode&&!by('left').jointMode,'cuerpo con dientes en las orillas (uniones abiertas)');
+ {const bp=by('bottom'),xs=bp.p.map(v=>v[0]);assert.ok(Math.min(...xs)===0&&bp.frame.o[2]>0,'base por dentro, levantada, con pestañas a los laterales');assert.ok(by('left').p.length>8,'laterales con peines en las esquinas');}
  {const dam=by('terr-dam'),zs=dam.p.map(v=>v[1]);assert.ok(dam.p.length>4,'la parte fija lleva dientes');assert.equal(Math.min(...zs),0);const bottom=by('bottom');assert.ok(bottom.p.length>generate({...s,width:+s.width}).find(p=>p.id==='bottom').p.length-1,'base con muescas');}
  for(const [id,side] of[['terr-rail-left','left'],['terr-rail-right','right']]){const r=by(id),xs=r.p.map(v=>v[0]);assert.ok(Math.max(...xs)-Math.min(...xs)>r.w-1e-9-0,'riel con dientes');const slots=by(side).holes.filter(h=>h.length===4&&Math.abs(Math.min(...h.map(v=>v[0]))-(r.frame.o[1]-t-s.clearance/2))<1e-9);assert.equal(slots.length,2,'dos ranuras del riel en '+side);}
+});
+test('caja con tapa completa: base por dentro, tapa de todo el fondo y medidas libres',()=>{
+ for(const extra of[{},{width:120,depth:90,height:70},{width:300,depth:200,height:150,clearance:.2}]){
+  const s={...defaults,...modelPresets.lidbox,model:'lidbox',...extra},parts=generate(s),by=id=>parts.find(p=>p.id===id),d=dimensions(s);
+  assert.deepEqual([d.W,d.D,d.H],[+s.width,+s.depth,+s.height]);
+  for(const id of['front','back','left','right','bottom','hinged-lid'])assert.ok(by(id),id);assert.ok(!by('rear-header'));
+  const b=by('bottom');assert.ok(b.frame.o[2]>0);for(const id of['left','right']){const w=by(id);assert.ok(w.holes.length>=3,'ranuras de base + pivote en '+id);}
+ }
 });
 test('caja para termo: tapa completa sin puente y tipos de termo predefinidos',async()=>{
  const {thermosTypes,modelPresets:mp}=await import('./web/box/models.js');
