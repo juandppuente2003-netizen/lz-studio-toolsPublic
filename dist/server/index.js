@@ -17011,7 +17011,8 @@ export const GLTF_CAPS = [
   { id: 'trucker-blanca-vino', name: 'Trucker \xB7 vino / blanco', url: 'assets/caps/trucker-blanca-vino.glb?v=1', lite: 'assets/caps/lite/trucker-blanca-vino.glb', widthCm: 18 },
   { id: 'beisbol-blanca', name: 'Beisbolera \xB7 blanca / visera marino', url: 'assets/caps/beisbol-blanca.glb?v=1', lite: 'assets/caps/lite/beisbol-blanca.glb', widthCm: 18 },
   { id: 'beisbol-roja-negra', name: 'Beisbolera \xB7 roja / visera negra', url: 'assets/caps/beisbol-roja-negra.glb?v=1', lite: 'assets/caps/lite/beisbol-roja-negra.glb', widthCm: 18 },
-  { id: 'full-gris-negra', name: 'Full cerrada \xB7 gris / visera negra', url: 'assets/caps/full-gris-negra.glb?v=2', lite: 'assets/caps/lite/full-gris-negra.glb?v=2', widthCm: 18 }
+  { id: 'full-gris-negra', name: 'Full cerrada \xB7 gris / visera negra', url: 'assets/caps/full-gris-negra.glb?v=2', lite: 'assets/caps/lite/full-gris-negra.glb?v=2', widthCm: 18 },
+  { id: 'snapback-negra', name: 'Snapback \xB7 negra', url: 'assets/caps/snapback-negra.glb?v=1', lite: 'assets/caps/lite/snapback-negra.glb', widthCm: 18 }
 ];
 
 /**
