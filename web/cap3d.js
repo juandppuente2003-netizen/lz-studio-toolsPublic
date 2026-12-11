@@ -523,9 +523,13 @@ $('recordVideo').onclick = () => {
   const vertical = $('videoFormat').value === 'vertical';
   const r = wrap.getBoundingClientRect(), W = vertical ? 1080 : 1920, H = vertical ? 1920 : Math.round(1920 * Math.min(1, r.height / r.width) / 2) * 2;
   const comp = document.createElement('canvas'); comp.width = W; comp.height = H; const cg = comp.getContext('2d');
-  comp.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none'; document.body.append(comp); // fuera del documento algunos navegadores graban un solo cuadro
-  const stream = comp.captureStream(30), rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: vertical ? 10e6 : 8e6 }), chunks = [];
+  comp.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:2147483647'; document.body.append(comp);
+  // Chrome reciente solo manda un cuadro si el lienzo no se ve en pantalla: pedimos cada cuadro a mano.
+  let stream = comp.captureStream(0), track = stream.getVideoTracks()[0];
+  if (!track?.requestFrame) { stream = comp.captureStream(30); track = null; }
+  const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: vertical ? 10e6 : 8e6 }), chunks = [];
   rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  rec.onerror = e => { console.error('MediaRecorder', e.error || e); };
   const offset = camera.position.clone().sub(controls.target), seconds = Math.min(6, Math.max(3, Number($('videoSeconds').value) || 5)), mark = markSettings();
   const restore = renderSize(W, H);
   scene.background = bgTexture();
@@ -533,13 +537,14 @@ $('recordVideo').onclick = () => {
   const camStart = camera.position.clone();
   rec.onstop = () => {
     camera.position.copy(camStart); camera.lookAt(controls.target); comp.remove(); scene.background?.dispose?.(); scene.background = null; restore(); controls.enabled = true; $('recordVideo').disabled = false; $('recordVideo').textContent = 'Grabar video girando';
-    const ext = (rec.mimeType || type).includes('mp4') ? 'mp4' : 'webm';
+    const ext = (rec.mimeType || type).includes('mp4') ? 'mp4' : 'webm', size = chunks.reduce((n, c) => n + c.size, 0);
+    if (size < 2000) { status('El navegador no pudo grabar el video. Actualiza el navegador o prueba con Chrome o Safari.', true); return; }
     saveBlob(new Blob(chunks, { type: rec.mimeType || type }), `gorra-3d_giro_${vertical ? '9x16_' : ''}${Date.now()}.${ext}`);
     status(`Video descargado (${ext.toUpperCase()}, ${seconds} s, ${W} × ${H}).` + (ext === 'webm' ? ' Si tu teléfono no lo abre, conviértelo a MP4 o grábalo desde Safari/Chrome reciente.' : ''));
   };
   recording = {
     start: performance.now() + 150, dur: seconds * 1000, angle: spinCurve($('videoSpeed').value), a0: Math.atan2(offset.x, offset.z), r: Math.hypot(offset.x, offset.z) * (vertical ? 1.05 : 1), y: camera.position.y,
-    frame() { if (!scene.background) { cg.fillStyle = '#fff'; cg.fillRect(0, 0, W, H); } cg.drawImage(renderer.domElement, 0, 0, W, H); drawMark(cg, W, H, mark); },
+    frame() { if (!scene.background) { cg.fillStyle = '#fff'; cg.fillRect(0, 0, W, H); } cg.drawImage(renderer.domElement, 0, 0, W, H); drawMark(cg, W, H, mark); track?.requestFrame(); },
     stop() { recording = null; setTimeout(() => rec.stop(), 150); }
   };
   rec.start(250); status(`Grabando ${seconds} s${vertical ? ' en vertical 9:16' : ''}… no cambies de pestaña.`);

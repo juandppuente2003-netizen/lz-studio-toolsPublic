@@ -323,16 +323,18 @@ $('recordVideo').onclick = () => {
   const probe = document.createElement('canvas'); if (!window.MediaRecorder || !probe.captureStream) { status('Este navegador no permite grabar video. Prueba con Chrome o Safari actualizado.', true); return; }
   const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'], type = types.find(t => MediaRecorder.isTypeSupported(t)) || '';
   const vertical = $('videoFormat').value === 'vertical', r = wrap.getBoundingClientRect(), W = vertical ? 1080 : 1920, H = vertical ? 1920 : Math.round(1920 * Math.min(1, r.height / r.width) / 2) * 2;
-  const comp = document.createElement('canvas'); comp.width = W; comp.height = H; const cg = comp.getContext('2d'); comp.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none'; document.body.append(comp);
+  const comp = document.createElement('canvas'); comp.width = W; comp.height = H; const cg = comp.getContext('2d'); comp.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:2147483647'; document.body.append(comp);
   const restore = renderSize(W, H); scene.background = bgTexture();
-  const stream = comp.captureStream(30), rec = new MediaRecorder(stream, { mimeType: type || undefined, videoBitsPerSecond: 12e6 }), chunks = [];
+  // Chrome reciente solo manda un cuadro si el lienzo no se ve en pantalla: pedimos cada cuadro a mano.
+  let stream = comp.captureStream(0), track = stream.getVideoTracks()[0]; if (!track?.requestFrame) { stream = comp.captureStream(30); track = null; }
+  const rec = new MediaRecorder(stream, { mimeType: type || undefined, videoBitsPerSecond: 12e6 }), chunks = [];
   rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
   const camStart = camera.position.clone();
-  rec.onstop = () => { camera.position.copy(camStart); camera.lookAt(controls.target); comp.remove(); scene.background?.dispose?.(); scene.background = null; restore(); controls.enabled = true; $('recordVideo').disabled = false; $('recordVideo').textContent = 'Grabar video girando'; saveBlob(new Blob(chunks, { type: rec.mimeType || 'video/webm' }), `termo-3d_${Date.now()}.${(rec.mimeType || '').includes('mp4') ? 'mp4' : 'webm'}`); status('Video descargado.'); };
+  rec.onstop = () => { camera.position.copy(camStart); camera.lookAt(controls.target); comp.remove(); scene.background?.dispose?.(); scene.background = null; restore(); controls.enabled = true; $('recordVideo').disabled = false; $('recordVideo').textContent = 'Grabar video girando'; if (chunks.reduce((n, c) => n + c.size, 0) < 2000) { status('El navegador no pudo grabar el video. Actualiza el navegador o prueba con Chrome o Safari.', true); return; } saveBlob(new Blob(chunks, { type: rec.mimeType || 'video/webm' }), `termo-3d_${Date.now()}.${(rec.mimeType || '').includes('mp4') ? 'mp4' : 'webm'}`); status('Video descargado.'); };
   const seconds = Math.max(3, Math.min(6, Number($('videoSeconds').value) || 5)), off = camera.position.clone().sub(controls.target);
   recording = { start: performance.now() + 150, dur: seconds * 1000, angle: spinCurve($('videoSpeed').value), a0: Math.atan2(off.x, off.z), r: Math.hypot(off.x, off.z), y: camera.position.y,
-    frame() { if (!scene.background) { cg.fillStyle = '#fff'; cg.fillRect(0, 0, W, H); } cg.drawImage(renderer.domElement, 0, 0, W, H); drawMark(cg, W, H); },
-    stop() { recording = null; rec.stop(); } };
+    frame() { if (!scene.background) { cg.fillStyle = '#fff'; cg.fillRect(0, 0, W, H); } cg.drawImage(renderer.domElement, 0, 0, W, H); drawMark(cg, W, H); track?.requestFrame(); },
+    stop() { recording = null; setTimeout(() => rec.stop(), 150); } };
   controls.enabled = false; $('recordVideo').disabled = true; $('recordVideo').textContent = 'Grabando…'; rec.start(); status(`Grabando ${seconds} s…`);
 };
 bindMarkControls($('markOn'), $('markText'));
