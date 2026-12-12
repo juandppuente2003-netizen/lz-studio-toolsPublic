@@ -3,13 +3,13 @@
    detrás corre una puerta en un canal formado por el marco (adelante) y dos rieles (atrás). La puerta descansa
    sobre un tope fijo (parte de abajo, retiene el sustrato) y sube por una ranura de la tapa. Seguro: pasador
    cuadrado que atraviesa marco y puerta. Ventilación solo con agujeros de 1–1.5 mm. */
-import {frame,materialWeb,circle,rect,basicFrames} from './models.js?v=3.5';
-import {insideBaseBox} from './inside-base.js?v=1';
+import {frame,materialWeb,circle,rect,basicFrames,slotFit} from './models.js?v=3.5';
+import {insideBaseBox,insideBaseZ} from './inside-base.js?v=1';
 function spans(L,s){const m=materialWeb(s),fit=+s.clearance,margin=m+fit,length=L-2*margin;if(length<m)throw Error('Aumenta la medida: las ranuras interiores necesitan margen y pestañas resistentes.');let n=Math.max(1,Math.round(length/(+s.finger||15)));n=Math.min(n,Math.floor(length/(m+fit)));if(n%2===0)n--;n=Math.max(n,1);return Array.from({length:(n+1)/2},(_,k)=>[margin+2*k*length/n,margin+(2*k+1)*length/n]);}
 
 const num=(v,d)=>Number.isFinite(+v)&&v!==''&&v!==null?+v:d;
 export function terrariumSpec(s){
- const t=+s.thickness,W=+s.width,D=+s.depth,H=+s.height,m=materialWeb(s,t),fit=+s.clearance,B=m+fit/2;
+ const t=+s.thickness,W=+s.width,D=+s.depth,H=+s.height,m=materialWeb(s,t),fit=+s.clearance,B=insideBaseZ(s);
  const c=Math.max(.25,fit/2+.15),rail=Math.max(10,m+4),dam=num(s.terrDam,30),hole=num(s.ventHole,2),pitch=num(s.ventPitch,4.5),lift=num(s.terrLift,14),lock=s.terrLock!==false;
  const yDoor=t+c,yRail=2*t+2*c,yTop=yRail,zFloor=B+t,zTopUnder=H-t,zDam=zFloor+dam;
  const pin=t+Math.max(fit,0)+.6,zPin=zTopUnder-m-pin/2,winTop=Math.min(zTopUnder-m,zPin-pin/2-m),winBot=zDam+3;
@@ -65,7 +65,7 @@ export function buildTerrarium(s,box,union,panel){
  /* Cada riel lleva dientes hacia su lateral (ranuras cerradas pasantes); se apoya en la base y la tapa lo detiene arriba. */
  const rh=zTopUnder-zFloor,tl=Math.min(20,Math.max(2*m,rh*.18)),tabs=[.22,.78].map(f=>zFloor+rh*f);
  for(const[id,x,side]of[['terr-rail-left',x0,left],['terr-rail-right',x1-rail,right]]){const isL=id.endsWith('left'),r=[[0,0,rail,rh]];
-  for(const zc of tabs){const z0=zc-tl/2-zFloor;r.push(isL?[-t,z0,0,z0+tl]:[rail,z0,rail+t,z0+tl]);side.holes.push(sq(yRail-fit/2,zc-tl/2-fit/2,t+fit,tl+fit));side.jointHoles.push(side.holes.length-1);}
+  for(const zc of tabs){const z0=zc-tl/2-zFloor;r.push(isL?[-t,z0,0,z0+tl]:[rail,z0,rail+t,z0+tl]);side.holes.push(sq(yRail-slotFit(s)/2,zc-tl/2-slotFit(s)/2,t+slotFit(s),tl+slotFit(s)));side.jointHoles.push(side.holes.length-1);}
   const sh=isL?t:0;parts.push({id,name:'Riel de la puerta · dientes al lateral',w:rail+t,h:rh,p:union(r.map(([a,b,c2,d])=>[a+sh,b,c2+sh,d])),holes:[],jointHoles:[],connections:[isL?'left':'right','bottom','top'],frame:frame([x-sh,yRail+t,zFloor],[1,0,0],[0,0,1],[0,-1,0],[isL?1:-1,0,0])});}
  /* Puerta: del tope hasta arriba de la tapa, con agarradera y agujero del pasador. */
  const dh=H+q.lift-zDam,door={id:'terr-door',name:'Puerta deslizable',w:dw,h:dh,p:rect(dw,dh),holes:[circle(dw/2,dh-q.lift/2,Math.min(5,q.lift/2-2.5),24)],jointHoles:[],motion:'slide',slideAxis:[0,0,1],slideTravel:q.winTop-q.winBot+2,connections:['front'],frame:frame([x0+c,yDoor+t,zDam],[1,0,0],[0,0,1],[0,-1,0],[0,0,1])};

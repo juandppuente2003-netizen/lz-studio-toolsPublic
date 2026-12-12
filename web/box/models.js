@@ -19,6 +19,8 @@ modelPresets.basket={width:280,depth:220,height:100,handleRise:90,type:'open',op
 /* Modelos que se pueden armar lisos, a tope con pegamento (sin peines): sus paredes salen del generador común de paneles. */
 export const glueModels=['box','hinged','tray','crate','basket','wine','floral','drawer','showcase','thermos'];
 export const glueReady=s=>glueModels.includes(s.model||'box')&&(!(s.model==='box'||!s.model)||!s.shape||s.shape==='rect');
+/* Holgura de ranuras cerradas: el espesor real de la hoja no lo compensa el kerf y una ranura cerrada no cede como un peine abierto. */
+export const slotFit=s=>Math.max(+s.clearance||0,Number.isFinite(+s.slotFit)&&s.slotFit!==''&&s.slotFit!==null?+s.slotFit:.3);
 export const jointInset=s=>s.jointMode==='internal'&&['box','tray','crate','basket'].includes(s.model||'box')&&(!(s.model==='box')||!s.shape||s.shape==='rect')?materialWeb(s)+(+s.clearance)/2:0;
 function slidingCoreSpec(s,{H=0,t=+s.thickness,D=0}={}){
  const m=materialWeb(s,t),fit=+s.clearance,c=+s.slideGap,outerY=t+m+fit/2,slotY=outerY+t,guideY=slotY+t+c,inset=t+m+fit/2,closure=m+fit/2;
