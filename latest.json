@@ -1,25 +1,65 @@
 {
   "app": "lz-nest",
-  "version": "1.9.0",
-  "size": 108693597,
-  "sha256": "c6366169b5618cb29dba01390a9b35adbf7882d545cbb0979eb2d768fd422fff",
+  "version": "1.11.0",
+  "size": 490714356,
+  "sha256": "bce55eefe6c7be778f7443e7e0969328114a8c6f423e19cc940e7625e56352c7",
   "parts": [
     {
-      "name": "LZ-Nest-1.9.0-instalador.exe.part1",
+      "name": "LZ-Nest-1.11.0-instalador.exe.part1",
       "size": 47185920,
-      "sha256": "c2cc9b29708ecd80b2c5f740b959ed7bb20b055a33a69e3450aa494602ee0b88"
+      "sha256": "14d0360b0486a2cd8b0bf838970a04488eefbf4a36aa806def453a5f4d88df37"
     },
     {
-      "name": "LZ-Nest-1.9.0-instalador.exe.part2",
+      "name": "LZ-Nest-1.11.0-instalador.exe.part2",
       "size": 47185920,
-      "sha256": "4460c79911ed72e6a92c39fe16f0f423ec9cb803f3e9a1428e1fd83e5c165cb4"
+      "sha256": "a927b6411861c3b1ee8a7c3b635dfadb0d3cd867dccece1d5da12acc186cebf3"
     },
     {
-      "name": "LZ-Nest-1.9.0-instalador.exe.part3",
-      "size": 14321757,
-      "sha256": "d46142f6e68cd93d138031625d450cee1d3792c3a357982c4885fe8a2a0bc1b7"
+      "name": "LZ-Nest-1.11.0-instalador.exe.part3",
+      "size": 47185920,
+      "sha256": "ed409346b26b39d00589fd23a282a098aaea556b38ccd97c318ed8618f493f3c"
+    },
+    {
+      "name": "LZ-Nest-1.11.0-instalador.exe.part4",
+      "size": 47185920,
+      "sha256": "1b4deca876e52efbe80850faca90c0472da199490c7249bd30d48744fe64ac77"
+    },
+    {
+      "name": "LZ-Nest-1.11.0-instalador.exe.part5",
+      "size": 47185920,
+      "sha256": "815cab2387a8ae4a570057eea9d66a920f6b57acc1564a5bde736b29e81d6f47"
+    },
+    {
+      "name": "LZ-Nest-1.11.0-instalador.exe.part6",
+      "size": 47185920,
+      "sha256": "81e2f147f38c18306111f34a44d49e5d01b92b49fd39c28e2b034371691c42d8"
+    },
+    {
+      "name": "LZ-Nest-1.11.0-instalador.exe.part7",
+      "size": 47185920,
+      "sha256": "bd8c48951079adf6077c6fb9e0ef492bbfbac42b3b7604b71b6b6619114e722a"
+    },
+    {
+      "name": "LZ-Nest-1.11.0-instalador.exe.part8",
+      "size": 47185920,
+      "sha256": "6694a0232ce0f05cec03870ebb03bbb5007d74d6fad8cc9af2835526f5225ca5"
+    },
+    {
+      "name": "LZ-Nest-1.11.0-instalador.exe.part9",
+      "size": 47185920,
+      "sha256": "20b541aabcddff4a02155a0dd4e6730ed75c9dc0e25f6981f56df9e9bdd2b09c"
+    },
+    {
+      "name": "LZ-Nest-1.11.0-instalador.exe.part10",
+      "size": 47185920,
+      "sha256": "31c5d23da91722058d34c6adf000f4e45e9004ae35ea5e949079c134b6c7fc42"
+    },
+    {
+      "name": "LZ-Nest-1.11.0-instalador.exe.part11",
+      "size": 18855156,
+      "sha256": "b5fa18d2c5110b045b7fb403de38c39a270cc974a90fbd60aefaf894f123cadc"
     }
   ],
-  "notes": "Actualizaciones sin instalador, biblioteca de materiales, grabado por partes, mesa con colores reales, zoom en la vista previa, mandril, ubicar el diseño (centro o esquinas), recargar diseño y ajustes avanzados.",
-  "published": "2026-12-14T09:00:10.086Z"
+  "notes": "Las herramientas (Box, gorras, termos, mockups, DTF) vienen dentro de la app y con sus mismos colores; sin «Mi cuenta» ni «Operar máquina» en Box; el 3D se pausa al salir para que el Acomodo no se trabe.",
+  "published": "2026-12-14T20:16:24.429Z"
 }

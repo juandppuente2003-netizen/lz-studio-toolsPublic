@@ -1,26 +1,26 @@
 {
  "app": "lz-nest",
- "version": "1.10.0",
+ "version": "1.11.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
-   "sha256": "36f07b094fe879d786267c2d348bd0fa9ecc7fd0637372c4e83c17fb051efe5a",
-   "size": 39096
+   "sha256": "b4b8aae95e536c692c053e8d39ea37c6d481c1332c7a7879001f6e80cb2436a3",
+   "size": 41093
   },
   "preload.js": {
    "sha256": "7214deab35698ea15522652e4397103215eb8ef90f9715bb8a0d3d0b7aa10054",
    "size": 2858
   },
   "package.json": {
-   "sha256": "fc4be19e344f3b12bdd34720b87331d82394f51d230484186e4618c768637587",
-   "size": 1592
+   "sha256": "1d476b4881c6e65df6ae0bc6f8c58da8b523d58e0bf0a244fcc5559da9a19b95",
+   "size": 1792
   },
   "build/icon.png": {
    "sha256": "cb800ac604edf3a9452176bb8df50a41e2ac27ba7a0e5935c519aa68449ba539",
    "size": 30423
   },
   "renderer/.impeccable/hook.cache.json": {
-   "sha256": "d896955635e203ef22ca795fab848343a00e63a548cb53417c15150e7f468cc5",
+   "sha256": "72debf30358425e22b04505204f125cbc7e84358911940e04e1a4a68cc92a5c6",
    "size": 408
   },
   "renderer/app.js": {
@@ -104,8 +104,8 @@
    "size": 10178
   },
   "renderer/shell.js": {
-   "sha256": "21fb0bbc5b6653f66eea12ba102a2dec68ffef03195c312d95b7e92ebfbd0297",
-   "size": 8393
+   "sha256": "6a2da021aaed4e388cb6d544962a9c3568f00c25af840f020d23debdf404c2e3",
+   "size": 13429
   },
   "renderer/studio.css": {
    "sha256": "819b952922a9699cfe41de86ea834fdef4ec827b11a35ae05f780d56fb4ae9f1",
@@ -132,6 +132,6 @@
    "size": 464140
   }
  },
- "notes": "Interfaz nueva: menús arriba, barra de propiedades según lo que selecciones, a la derecha solo Capas y Láser siempre a la vista, acomodo al pie de Diseños, asistente de primera vez, pedidos con estado de pago aparte y colores de la guía.",
- "published": "2026-12-14T19:48:11.324Z"
+ "notes": "Las herramientas (Box, gorras, termos, mockups, DTF) vienen dentro de la app y con sus mismos colores; sin «Mi cuenta» ni «Operar máquina» en Box; el 3D se pausa al salir para que el Acomodo no se trabe.",
+ "published": "2026-12-14T20:16:24.429Z"
 }

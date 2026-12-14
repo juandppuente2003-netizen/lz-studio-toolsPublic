@@ -91,7 +91,23 @@ const webDir = () => path.join(app.getPath('userData'), 'web');
 const webIndexFile = () => path.join(app.getPath('userData'), 'web-index.json');
 let web = {state: 'idle'};
 const sendWeb = () => win?.webContents.send('web:status', web);
-const readWebIndex = () => { try { return JSON.parse(fs.readFileSync(webIndexFile(), 'utf8')); } catch { return {commit: null, files: {}}; } };
+// Copia de las herramientas que viene dentro del instalador: la app funciona desde el primer momento sin
+// descargar nada. Lo que cambie en la web después se baja a la carpeta del usuario y tiene prioridad.
+const seedDir = () => (app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, 'web-seed'));
+let seedIndexCache;
+const seedIndex = () => { if (seedIndexCache === undefined) { try { seedIndexCache = JSON.parse(fs.readFileSync(path.join(seedDir(), '.lz-index.json'), 'utf8')); } catch { seedIndexCache = null; } } return seedIndexCache; };
+const readWebIndex = () => { try { return JSON.parse(fs.readFileSync(webIndexFile(), 'utf8')); } catch { const sd = seedIndex(); return sd ? {commit: sd.commit, files: {...sd.files}, seeded: true} : {commit: null, files: {}}; } };
+let webIndexMem = null;
+const webIndex = () => (webIndexMem ||= readWebIndex());
+/** Archivo a servir: el bajado (si lo hay) o el del instalador cuando sigue siendo la versión vigente. */
+function webFile(rel) {
+  const own = path.normalize(path.join(webDir(), rel));
+  if (!own.startsWith(webDir())) return null;
+  if (fs.existsSync(own) && fs.statSync(own).isFile()) return own;
+  const sd = seedIndex(), sha = webIndex().files[rel];
+  if (sd && sha && sd.files[rel] === sha) { const f = path.normalize(path.join(seedDir(), rel)); if (f.startsWith(seedDir()) && fs.existsSync(f)) return f; }
+  return null;
+}
 const gitSha = (buf) => crypto.createHash('sha1').update(`blob ${buf.length}\0`).update(buf).digest('hex');
 async function gh(url, accept = 'application/vnd.github+json') {
   const r = await net.fetch(url, {headers: {'User-Agent': 'LZ-Nest', Accept: accept}, cache: 'no-store'});
@@ -107,12 +123,17 @@ async function syncWeb() {
     web = {state: 'checking', commit: index.commit, files: Object.keys(index.files).length}; sendWeb();
     const head = (await (await gh(`https://api.github.com/repos/${GH}/commits/main`, 'application/vnd.github.sha')).text()).trim();
     if (!/^[0-9a-f]{40}$/.test(head)) throw new Error('Respuesta inválida de GitHub.');
-    if (head === index.commit) { web = {state: 'current', commit: head, files: Object.keys(index.files).length, checked: Date.now()}; sendWeb(); return web; }
+    if (head === index.commit) { if (index.seeded && !fs.existsSync(webIndexFile())) { fs.mkdirSync(path.dirname(webIndexFile()), {recursive: true}); fs.writeFileSync(webIndexFile(), JSON.stringify({commit: index.commit, files: index.files, updated: Date.now()})); } web = {state: 'current', commit: head, files: Object.keys(index.files).length, checked: Date.now()}; sendWeb(); return web; }
     const tree = await (await gh(`https://api.github.com/repos/${GH}/git/trees/${head}?recursive=1`)).json();
     if (tree.truncated) throw new Error('El repositorio es demasiado grande para leerlo de una vez.');
     const wanted = {};
     for (const t of tree.tree) if (t.type === 'blob' && t.path.startsWith('web/')) wanted[t.path.slice(4)] = {sha: t.sha, size: t.size || 0};
-    const changed = Object.entries(wanted).filter(([p, f]) => index.files[p] !== f.sha || !fs.existsSync(path.join(webDir(), p)));
+    const sd = seedIndex();
+    const inSeed = (p, sha) => !!(sd && sd.files[p] === sha && fs.existsSync(path.join(seedDir(), p)));
+    const has = (p, sha) => (fs.existsSync(path.join(webDir(), p)) && index.files[p] === sha) || (!fs.existsSync(path.join(webDir(), p)) && inSeed(p, sha));
+    // Si la versión nueva es justo la que trae el instalador, no se baja: se quita la copia propia y listo.
+    const fromSeed = Object.entries(wanted).filter(([p, f]) => !has(p, f.sha) && inSeed(p, f.sha));
+    const changed = Object.entries(wanted).filter(([p, f]) => !has(p, f.sha) && !inSeed(p, f.sha));
     const removed = Object.keys(index.files).filter((p) => !(p in wanted));
     const total = changed.reduce((s, [, f]) => s + f.size, 0);
     web = {state: 'downloading', commit: index.commit, target: head, done: 0, count: changed.length, bytes: 0, total, first: !index.commit}; sendWeb();
@@ -136,9 +157,11 @@ async function syncWeb() {
     // Todo llegó y se comprobó: ahora se cambia de golpe.
     for (const [p] of changed) { const dst = path.join(webDir(), p); fs.mkdirSync(path.dirname(dst), {recursive: true}); fs.renameSync(path.join(stage, p), dst); }
     for (const p of removed) fs.rmSync(path.join(webDir(), p), {force: true});
+    for (const [p] of fromSeed) fs.rmSync(path.join(webDir(), p), {force: true});
     fs.rmSync(stage, {recursive: true, force: true});
     const files = {}; for (const [p, f] of Object.entries(wanted)) files[p] = f.sha;
     const tmp = webIndexFile() + '.tmp'; fs.writeFileSync(tmp, JSON.stringify({commit: head, files, updated: Date.now()})); fs.renameSync(tmp, webIndexFile());
+    webIndexMem = null;
     web = {state: 'updated', commit: head, files: Object.keys(files).length, changed: changed.length, removed: removed.length, checked: Date.now(), first: !index.commit}; sendWeb();
   } catch (e) {
     web = {state: index.commit ? 'offline' : 'missing', commit: index.commit, files: Object.keys(index.files).length, error: e.message}; sendWeb();
@@ -155,9 +178,9 @@ function serveWeb(request) {
   if (rel === 'box') rel = 'box/index.html';
   // En la app no hay inicio de sesión: el menú de cuenta de la web (que manda a «Mi cuenta» sin sesión) se sustituye.
   if (rel === 'account/account-nav.js') return new Response('export {};\n', {status: 200, headers: {'content-type': 'text/javascript; charset=utf-8'}});
-  const file = path.normalize(path.join(webDir(), rel));
-  if (!file.startsWith(webDir())) return new Response('no', {status: 403});
-  if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return new Response(web.state === 'downloading' ? 'Descargando las herramientas…' : 'No encontrado', {status: 404, headers: {'content-type': 'text/plain; charset=utf-8'}});
+  if (rel.includes('..')) return new Response('no', {status: 403});
+  const file = webFile(rel);
+  if (!file) return new Response(web.state === 'downloading' ? 'Descargando las herramientas…' : 'No encontrado', {status: 404, headers: {'content-type': 'text/plain; charset=utf-8'}});
   return net.fetch(pathToFileURL(file).toString()).then((r) => new Response(r.body, {status: 200, headers: {'content-type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-cache'}}));
 }
 
