@@ -144,13 +144,15 @@ export function instanceBounds(part, inst) {
  * Diseño de una cama: todas las instancias de esa hoja en coordenadas de la máquina.
  * Listo para analyzePlan con placement {x: bbox.x, y: bbox.y, scale: 1, rotation: 0} (identidad).
  */
-export function bedDesign(parts, instances, {offset = [0, 0], name = 'Trabajo'} = {}) {
+export function bedDesign(parts, instances, {offset = [0, 0], name = 'Trabajo', scaleY = 1} = {}) {
   const elements = [], images = [];
   let z = 0;
+  // Rotativo: el eje Y mueve el rodillo; la altura se escala desde el borde superior de la hoja.
+  const S = scaleY !== 1 ? [1, 0, 0, scaleY, 0, offset[1] * (1 - scaleY)] : null;
   instances.forEach((inst, k) => {
     const part = parts.get(inst.part);
     if (!part) return;
-    const m = instanceMatrix(inst, offset);
+    const m = S ? mul(S, instanceMatrix(inst, offset)) : instanceMatrix(inst, offset);
     for (const e of part.elements) elements.push({...e, id: `i${k}-${e.id}`, z: ++z, subpaths: e.subpaths.map((s) => ({...s, points: s.points.map((p) => apply(m, p))}))});
     for (const im of part.images) images.push({...im, id: `i${k}-${im.id}`, z: ++z, matrix: mul(m, im.matrix), corners: im.corners.map((p) => apply(m, p))});
   });

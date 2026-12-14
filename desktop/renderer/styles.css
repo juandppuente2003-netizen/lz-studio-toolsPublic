@@ -156,3 +156,4 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); }
 .check input.inline { width: 56px; flex: none; padding: 2px 4px; }
 .check.wrap { flex-wrap: wrap; }
 .stack { display: flex; flex-direction: column; gap: 8px; }
+.badge { color: #ffd78a; font-weight: 600; letter-spacing: .04em; }

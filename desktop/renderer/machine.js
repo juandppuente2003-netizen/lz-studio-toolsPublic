@@ -6,7 +6,7 @@
 const PENDING = ['pulsing', 'sending', 'sent', 'pausing', 'paused', 'resuming', 'cancelling', 'recovering', 'error', 'awaiting', 'continuing'];
 const REQUIRED = ['persistent-pairing', 'disconnect', 'priority-stop', 'jog', 'current-origin', 'automatic-completion', 'pause-resume', 'automatic-cancel-recovery', 'cancel-keeps-usb', 'operations-v2', 'raster-1bit', 'operation-pauses', 'unlock-rail', 'engrave-500'];
 
-export function createMachine({api, $, buildJob, describeJob, confirm, onChange, toast}) {
+export function createMachine({api, $, buildJob, describeJob, confirm, onChange, toast, rotary = () => false}) {
   let machine = null, health = null, info = null, active = false, requesting = false, controlBusy = false, lastState = null, timer = null, epoch = 0, polling = false;
   let clock = {start: 0, spent: 0, total: 0};
 
@@ -177,7 +177,11 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
     $('btnStartConnector').hidden = !!health || !!machine || !info?.installed; $('btnStartConnector').disabled = requesting;
     $('btnGetConnector').hidden = !!health || !!machine || !!info?.installed;
     for (const id of ['jogUp', 'jogDown', 'jogLeft', 'jogRight']) $(id).disabled = !idle || !hasPosition();
-    $('btnHome').disabled = !idle; $('btnUnlock').disabled = !idle;
+    // Rotativo: el eje Y mueve el rodillo y no tiene final de carrera; Home lo haría girar sin parar.
+    $('btnHome').disabled = !idle || rotary(); $('btnHome').title = rotary() ? 'Desactivado con rotativo: usa Desbloquear riel y coloca el cabezal a mano.' : 'Home: lleva el cabezal a la esquina superior izquierda';
+    $('btnUnlock').disabled = !idle;
+    $('origin').querySelector('option[value=home]').disabled = rotary();
+    if (rotary()) $('origin').value = 'current';
     $('btnFrame').disabled = !idle; $('btnRun').disabled = !idle;
     const st = lastState;
     $('btnPause').disabled = !(active && ['sending', 'sent'].includes(st) && !controlBusy);

@@ -5,7 +5,7 @@
 import {importSVG, imageDesign, layersOf} from './lib/svg-import.js';
 import {OP_TYPES, RESOLUTIONS, makeOperation, assignLayerDefault, compatibleTypes, analyzePlan, renderRaster, buildJobV2, pausesBefore} from './lib/job-ops.js';
 import {splitDesign, makePart, bedDesign, identityPlacement, instanceBounds, instanceMatrix, pointInRing} from './parts.js';
-import {anglesFor} from './nest-core.js';
+import {interleave} from './job-extra.js';
 import {runNesting, autoThreads} from './nesting.js';
 import {createView} from './canvas.js';
 import {createMachine} from './machine.js';
@@ -18,7 +18,9 @@ const DEFAULTS = {
   sheet: {width: 400, height: 400, x: 0, y: 0},
   spacing: 2, margin: 3, rotation: 90, precision: 0.5, time: 20, threads: 0, earlyStop: true, earlyStopSec: 8,
   useHoles: true, multiSheet: true, split: true, board: 'M2', maxPower: 100,
+  rotary: {enabled: false, scale: 1, diameter: 0},
 };
+const mergeSettings = (v) => ({...DEFAULTS, ...v, bed: {...DEFAULTS.bed, ...v?.bed}, sheet: {...DEFAULTS.sheet, ...v?.sheet}, rotary: {...DEFAULTS.rotary, ...v?.rotary}});
 
 /* ------------------------------------------------------------ estado */
 const S = {
@@ -39,7 +41,7 @@ const partById = new Map();
 const geomOf = (id) => partById.get(id)?.geom;
 
 function loadSettings() {
-  try { const v = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); if (v) return {...DEFAULTS, ...v, bed: {...DEFAULTS.bed, ...v.bed}, sheet: {...DEFAULTS.sheet, ...v.sheet}}; } catch {}
+  try { const v = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); if (v) return mergeSettings(v); } catch {}
   return structuredClone(DEFAULTS);
 }
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(S.settings)); } catch {} }
@@ -435,7 +437,54 @@ function readNestFields() {
   s.earlyStop = $('earlyStop').checked; s.useHoles = $('useHoles').checked; s.multiSheet = $('multiSheet').checked;
   saveSettings();
 }
-function afterSettings() { problemCache.key = ''; view.redraw(); scheduleAnalysis(); markDirty(); }
+function afterSettings() { problemCache.key = ''; view.redraw(); scheduleAnalysis(); markDirty(); paintRotary(); }
+
+/* ------------------------------------------------------------ rotativo */
+const rotaryOn = () => !!S.settings.rotary?.enabled;
+function paintRotary() {
+  const r = S.settings.rotary;
+  if (!$('rotaryBox')) return;
+  $('rotaryBox').hidden = !r.enabled;
+  const circ = r.diameter > 0 ? Math.PI * r.diameter : 0;
+  $('rotaryNote').textContent = (circ ? `Circunferencia: ${fmt(circ)} mm. ` : '') + `El eje Y se multiplica por ${r.scale}: 10 mm en el objeto = ${fmt(10 * r.scale, 2)} mm de motor. Sin Home: desbloquea el riel, coloca cabezal y objeto a mano y usa la posición actual como origen. Baja la velocidad de grabado si el objeto patina.`;
+  $('rotaryBadge').hidden = !r.enabled;
+  $('rotaryBadge').textContent = `ROTATIVO · Y × ${r.scale}`;
+  if (r.enabled) $('origin').value = 'current';
+  machine?.paint();
+}
+function addRotaryTest() {
+  if (S.nesting) return;
+  // Línea vertical de 50 mm con marcas de 10 mm arriba y abajo: se mide la distancia entre marcas.
+  const stroke = {color: '#0000ff', widthMm: 0.2};
+  const line = (pts) => ({subpaths: [{points: pts, closed: false}]});
+  const els = [line([[5, 0], [5, 50]]), line([[0, 0], [10, 0]]), line([[0, 50], [10, 50]])].map((e, i) => ({id: 'rt' + i, z: i + 1, tag: 'path', fill: null, stroke, ...e}));
+  const geom = makePart(els, [], [], 'Prueba rotativo 50 mm');
+  commit();
+  const part = {id: uid('p'), name: geom.name, file: 'prueba', rotate: false, geom};
+  S.parts.push(part); partById.set(part.id, part);
+  const sb = sheetBox();
+  S.instances.push({id: uid('i'), part: part.id, sheet: S.sheet, x: sb.width / 2, y: Math.min(sb.height / 2, 35), rot: 0});
+  for (const layer of projectLayers()) if (!(layer.key in S.plan.assignment)) assignLayerDefault(S.plan, layer);
+  refreshAll();
+  toast('Línea de prueba agregada. Grábala con el rotativo, mide la distancia entre las marcas y escríbela en «La línea midió».', 'info', 8000);
+}
+function rotarySheet() {
+  const r = S.settings.rotary;
+  if (!(r.diameter > 0)) { toast('Escribe primero el diámetro del objeto.', 'warn'); return; }
+  S.settings.sheet.height = Math.round(Math.PI * r.diameter * 10) / 10;
+  S.settings.sheet.y = 0;
+  paintFields(); saveSettings(); afterSettings();
+  toast(`Hoja: ${S.settings.sheet.width} × ${S.settings.sheet.height} mm (alto = circunferencia). Ajusta el ancho al largo útil del objeto.`, 'ok', 7000);
+}
+function rotaryCalc() {
+  const r = S.settings.rotary, m = Number($('rotaryMeasured').value);
+  if (!(m > 1)) { toast('Escribe cuánto midió la línea de prueba (debería ser 50 mm).', 'warn'); return; }
+  const next = Math.round(r.scale * 50 / m * 10000) / 10000;
+  if (!(next >= 0.05 && next <= 20)) { toast('Esa medida da un factor fuera de rango. Revisa la prueba.', 'warn'); return; }
+  r.scale = next; $('rotaryMeasured').value = '';
+  paintFields(); saveSettings(); afterSettings();
+  toast(`Factor nuevo: ${next}. Repite la prueba si quieres confirmarlo.`, 'ok', 6000);
+}
 /** Los campos se enlazan una sola vez; paintFields los rellena desde S.settings (también al abrir un proyecto). */
 function initFields() {
   bindNumber('sheetW', ['sheet', 'width'], {min: 10, max: 2500});
@@ -447,6 +496,12 @@ function initFields() {
   bindNumber('nestTime', ['time'], {min: 2, max: 600});
   bindNumber('earlyStopSec', ['earlyStopSec'], {min: 2, max: 120});
   bindNumber('maxPower', ['maxPower'], {min: 1, max: 100});
+  bindNumber('rotaryScale', ['rotary', 'scale'], {min: 0.05, max: 20});
+  bindNumber('rotaryDiameter', ['rotary', 'diameter'], {min: 0, max: 300});
+  $('rotaryOn').onchange = () => { S.settings.rotary.enabled = $('rotaryOn').checked; saveSettings(); paintRotary(); scheduleAnalysis(); };
+  $('btnRotaryTest').onclick = addRotaryTest;
+  $('btnRotarySheet').onclick = rotarySheet;
+  $('btnRotaryCalc').onclick = rotaryCalc;
   const th = $('threads'); th.replaceChildren(new Option(`Auto (${autoThreads()})`, '0'), ...Array.from({length: 8}, (_, i) => new Option(String(i + 1), String(i + 1))));
   $('optSplit').onchange = () => { S.settings.split = $('optSplit').checked; saveSettings(); };
   $('board').addEventListener('change', () => { S.settings.board = $('board').value; saveSettings(); paintPlan(); scheduleAnalysis(); });
@@ -462,6 +517,8 @@ function paintFields() {
   $('rotation').value = String(s.rotation); $('precision').value = String(s.precision); $('threads').value = String(s.threads);
   $('earlyStop').checked = s.earlyStop; $('useHoles').checked = s.useHoles; $('multiSheet').checked = s.multiSheet;
   $('optSplit').checked = s.split; $('board').value = s.board;
+  $('rotaryOn').checked = s.rotary.enabled;
+  paintRotary();
 }
 
 /* ------------------------------------------------------------ operaciones */
@@ -500,13 +557,16 @@ function paintPlan() {
     if (m3) grid.append(num('Potencia %', 'power', 1, 100, 1));
     if (o.type === 'raster') {
       const res = el('label', '', 'Resolución'); const rs = el('select'); for (const r of RESOLUTIONS) rs.append(new Option(`${r.dpi} ppp`, String(r.step))); rs.value = String(o.step); rs.onchange = () => { commit(); o.step = Number(rs.value); scheduleAnalysis(); }; res.append(rs); grid.append(res);
+      const chk = (label, key, title, def) => { const l = el('label', 'check small'); l.title = title; const c = el('input'); c.type = 'checkbox'; c.checked = o[key] ?? def; c.onchange = () => { commit(); o[key] = c.checked; }; l.append(c, document.createTextNode(label)); return l; };
+      card.__extra = [chk('Barrido en ambos sentidos', 'bidirectional', 'Más rápido. Si ves líneas dentadas o dobles en bordes verticales, desmárcalo (barre siempre hacia el mismo lado).', true),
+        chk('Intercalar pasadas', 'interleave', 'Con 2 o más pasadas, cada pasada se corre una fracción de línea: rellena el hueco entre líneas en vez de remarcar las mismas. Recomendado en rotativo.', false)];
       const dl = el('label', '', 'Tramado'); const ds = el('select'); for (const [v, t] of [['auto', 'Automático'], ['threshold', 'Umbral'], ['floyd', 'Difusión']]) ds.append(new Option(t, v)); ds.value = o.dither; ds.onchange = () => { commit(); o.dither = ds.value; }; dl.append(ds); grid.append(dl);
     }
     const pl = el('label', '', 'Pausa antes'); const ps = el('select'); for (const [v, t] of [['auto', 'Automática'], ['yes', 'Sí'], ['no', 'No']]) ps.append(new Option(t, v));
     ps.value = typeof o.pauseBefore === 'boolean' ? (o.pauseBefore ? 'yes' : 'no') : 'auto'; ps.onchange = () => { commit(); o.pauseBefore = ps.value === 'auto' ? null : ps.value === 'yes'; scheduleAnalysis(); }; pl.append(ps); grid.append(pl);
     const up = el('button', 'btn icon', '↑'); up.title = 'Subir'; up.disabled = index === 0; up.onclick = () => { commit(); ops.splice(index - 1, 0, ops.splice(index, 1)[0]); paintPlan(); scheduleAnalysis(); };
     const order = el('label', '', 'Orden'); order.append(up); grid.append(order);
-    card.append(head, grid, el('div', 'meta js-meta', ''));
+    card.append(head, grid, ...(card.__extra || []), el('div', 'meta js-meta', ''));
     list.append(card);
   });
 }
@@ -515,11 +575,11 @@ $('btnAddOp').onclick = () => { commit(); S.plan.operations.push(makeOperation($
 /* ------------------------------------------------------------ análisis de la hoja */
 let analysisTimer = null, lastAnalysis = null;
 function scheduleAnalysis() { clearTimeout(analysisTimer); analysisTimer = setTimeout(analyzeSheet, 350); }
-function currentBedDesign(k = S.sheet) {
+function currentBedDesign(k = S.sheet, {forMachine = true} = {}) {
   const insts = sheetInstances(k);
   if (!insts.length) return null;
   const parts = new Map(S.parts.map((p) => [p.id, p.geom]));
-  return bedDesign(parts, insts, {offset: [S.settings.sheet.x, S.settings.sheet.y], name: `${S.projectPath ? S.projectPath.split(/[\\/]/).pop().replace(/\.lznest$/, '') : 'LZ Nest'} · hoja ${k + 1}`});
+  return bedDesign(parts, insts, {offset: [S.settings.sheet.x, S.settings.sheet.y], scaleY: forMachine && rotaryOn() ? S.settings.rotary.scale : 1, name: `${S.projectPath ? S.projectPath.split(/[\\/]/).pop().replace(/\.lznest$/, '') : 'LZ Nest'} · hoja ${k + 1}`});
 }
 function analyzeSheet() {
   const box = $('estimate'), summary = $('jobSummary');
@@ -547,6 +607,12 @@ function analyzeSheet() {
 async function buildJob({bed, mode, origin, profile}) {
   const design = currentBedDesign();
   if (!design) throw Error('La hoja actual está vacía.');
+  const rot = S.settings.rotary;
+  if (rot.enabled) {
+    if (origin !== 'current') throw Error('Con rotativo usa «Posición actual» como origen (Home no sirve: el eje Y mueve el rodillo).');
+    const flat = currentBedDesign(S.sheet, {forMachine: false});
+    if (rot.diameter > 0 && flat.bbox.height > Math.PI * rot.diameter + 0.01) throw Error(`El diseño mide ${fmt(flat.bbox.height)} mm de alto y la circunferencia del objeto es ${fmt(Math.PI * rot.diameter)} mm: se encimaría al dar la vuelta.`);
+  }
   if (problems().size) throw Error('Hay piezas encimadas o fuera de la hoja. Corrígelas (o vuelve a acomodar) antes de enviar.');
   const sb = S.settings.sheet;
   if (origin === 'home' && (sb.x + sb.width > bed.width + 1e-6 || sb.y + sb.height > bed.height + 1e-6)) throw Error(`La hoja (${fmt(sb.x + sb.width)} × ${fmt(sb.y + sb.height)} mm desde Home) no cabe en la cama del conector (${bed.width} × ${bed.height} mm).`);
@@ -558,8 +624,9 @@ async function buildJob({bed, mode, origin, profile}) {
   const renders = new Map();
   for (const o of active) if (o.op.type === 'raster') renders.set(o.op.id, await renderRaster(o.data.area, o.op));
   const job = await buildJobV2({design, placement, plan: S.plan, bed, name: design.name, profile: {board: profile.board, maxPower: profile.maxPower}}, a, renders);
+  interleave(job, active.filter((o) => o.op.type !== 'raster' || renders.get(o.op.id)?.sweep.burnPixels));
   job.summarySeconds = a.seconds;
-  job.summary = {pieces: sheetInstances().length, ops: active.map((o) => ({name: o.op.name, type: o.op.type, speed: o.op.speed, passes: o.op.passes, power: o.op.power})), bounds: a.bounds, pauses: active.filter((o, i) => pausesBefore(o.op, i, profile.board, active[i - 1]?.op)).length};
+  job.summary = {pieces: sheetInstances().length, ops: active.map((o) => ({name: o.op.name, type: o.op.type, speed: o.op.speed, passes: o.op.passes, power: o.op.power, interleave: o.op.type === 'raster' && !!o.op.interleave})), bounds: a.bounds, pauses: active.filter((o, i) => pausesBefore(o.op, i, profile.board, active[i - 1]?.op)).length};
   return job;
 }
 function describeJob(job, {origin, simulation, profile}) {
@@ -570,6 +637,9 @@ function describeJob(job, {origin, simulation, profile}) {
     list,
     el('p', '', origin === 'home' ? `Hará Home y cortará desde X ${fmt(s.bounds.x)} · Y ${fmt(s.bounds.y)} mm.` : 'Empezará en la posición actual del cabezal (sin Home).'),
   ];
+  if (S.settings.rotary.enabled) body.push(el('p', '', `Rotativo: eje Y × ${S.settings.rotary.scale}. Empieza donde dejaste el cabezal y el objeto.`));
+  const inter = s.ops.filter((o) => o.interleave && o.passes > 1);
+  if (inter.length) body.push(el('p', '', `${inter.map((o) => o.name).join(', ')}: ${inter.length === 1 ? 'pasadas intercaladas' : 'pasadas intercaladas'} (cada pasada se corre una fracción de línea).`));
   if (profile.board === 'M2' && s.pauses) body.push(el('p', 'warnbox', `Se pausará ${s.pauses} vez${s.pauses === 1 ? '' : 'es'} antes del corte: sube la perilla de potencia y pulsa Continuar.`));
   if (simulation) body.push(el('p', 'warnbox', 'El conector está en SIMULACIÓN: no se abrirá el USB.'));
   else body.push(el('p', 'warnbox', 'El láser se encenderá. Ten la tapa cerrada, el extractor y el agua funcionando y la mano cerca del paro.'));
@@ -578,7 +648,7 @@ function describeJob(job, {origin, simulation, profile}) {
 
 /* ------------------------------------------------------------ máquina */
 const machine = createMachine({
-  api: lz.k40, $, buildJob, describeJob, toast,
+  api: lz.k40, $, buildJob, describeJob, toast, rotary: rotaryOn,
   confirm: async ({title, body}) => (await modal(title, body, [{label: 'No enviar', value: 'no'}, {label: 'Iniciar', value: 'yes', kind: 'primary'}])) === 'yes',
   onChange: () => view.redraw(),
 });
@@ -591,7 +661,7 @@ function load(text) {
   const d = JSON.parse(text);
   if (d.app !== 'lz-nest' || !Array.isArray(d.parts) || !Array.isArray(d.instances)) throw Error('No es un proyecto de LZ Nest.');
   for (const p of d.parts) if (!p.geom || !Array.isArray(p.geom.rings) || !Array.isArray(p.geom.elements)) throw Error('El proyecto está dañado.');
-  S.settings = {...DEFAULTS, ...d.settings, bed: {...DEFAULTS.bed, ...d.settings?.bed}, sheet: {...DEFAULTS.sheet, ...d.settings?.sheet}};
+  S.settings = mergeSettings(d.settings);
   S.parts = d.parts; S.instances = d.instances; S.plan = d.plan || {operations: [], assignment: {}}; S.sheet = d.sheet || 0;
   S.selection.clear(); reindex(); undo.length = 0; redo.length = 0;
   saveSettings(); paintFields(); machine.paint(); refreshAll(); view.fit();
@@ -614,7 +684,7 @@ function paintTitle() { $('projectName').textContent = (S.projectPath ? S.projec
 async function pickFiles() { if (window.lz) importFiles(await lz.files.openDesigns()); else $('devFile').click(); }
 
 function exportSheetSVG() {
-  const design = currentBedDesign();
+  const design = currentBedDesign(S.sheet, {forMachine: false});
   if (!design) { toast('La hoja actual está vacía.', 'warn'); return; }
   const {width, height} = S.settings.bed, f = (n) => Math.round(n * 1000) / 1000;
   let body = '';
