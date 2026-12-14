@@ -1,0 +1,133 @@
+{
+ "app": "lz-nest",
+ "version": "1.9.0",
+ "electron": "45.7.0",
+ "files": {
+  "main.js": {
+   "sha256": "19e0f6c023a166e62c9c3b55fc007b628c7e16107911b4c5da18842bf502bce1",
+   "size": 37729
+  },
+  "preload.js": {
+   "sha256": "e40e77daeeae58026bd99fd8452d766e40cd3520b3ba382a2f84edd131e1bf58",
+   "size": 2615
+  },
+  "package.json": {
+   "sha256": "76c836cd2906ebcd82c7bc4d0e7ad2970eb041b0c74d140ded248b6f2cf385ec",
+   "size": 1591
+  },
+  "build/icon.png": {
+   "sha256": "cb800ac604edf3a9452176bb8df50a41e2ac27ba7a0e5935c519aa68449ba539",
+   "size": 30423
+  },
+  "renderer/.impeccable/hook.cache.json": {
+   "sha256": "1640b4d257747431203f461dcf171e9d7af5c044854abb5789fc2f0dc8575958",
+   "size": 408
+  },
+  "renderer/app.js": {
+   "sha256": "276f34f315350b27cb41b3ef8d28330ea02ac7a3d2ff67438e61feb22b59048a",
+   "size": 173074
+  },
+  "renderer/camera.js": {
+   "sha256": "e6e6d70bac987891a4dee30f761f410c8875695aaba8feebe50a94079ab94715",
+   "size": 3908
+  },
+  "renderer/canvas.js": {
+   "sha256": "d27e0ee9ff6fad078d73b35a7eada04ccaccc1d8d2b944b329d057dd7f7aab0d",
+   "size": 16973
+  },
+  "renderer/design.js": {
+   "sha256": "cb94479d5b1eb6f7862215387341987586d4d9b750f0d25a8830ee3be0e3ec29",
+   "size": 10721
+  },
+  "renderer/icon.png": {
+   "sha256": "aaaa150416156ffc46c5e6db1ca6050bc44cdf445eccf954980368364cae5186",
+   "size": 14891
+  },
+  "renderer/imaging.js": {
+   "sha256": "bfb10eca16ce2a3b82f729fc38216f05dad2a017c102babf71fe45a82dd50f3d",
+   "size": 1714
+  },
+  "renderer/index.html": {
+   "sha256": "b2f78c441081fc2111ee3b5c127559b8fd90a53805546c4919adaca2b73dca72",
+   "size": 26963
+  },
+  "renderer/job-extra.js": {
+   "sha256": "96ac79518452e61fa1e6d612b768e1e5c86f31dbdaeb42bd52759ece93dbdb28",
+   "size": 19475
+  },
+  "renderer/lib/cut-optimizer.js": {
+   "sha256": "97aa03cc16a30e1091c057da8e08def41e1d14e86127249947d7a2092abba0bd",
+   "size": 14411
+  },
+  "renderer/lib/job-ops.js": {
+   "sha256": "429e878c41706b1c51746a544feaaecba31294ccf277479928076912447e6feb",
+   "size": 29363
+  },
+  "renderer/lib/svg-import.js": {
+   "sha256": "b4bbcbfd77db6d63b01d564bc96fdaee0cb989ca03f0a9ce5c0803f5c87821a5",
+   "size": 35108
+  },
+  "renderer/machine.js": {
+   "sha256": "df944e4d951ec197f5a9ccb98f3172e6b358891a8c5f2bad305f60ca6598db3b",
+   "size": 19414
+  },
+  "renderer/nest-core.js": {
+   "sha256": "c1a407e744d0dd7dd1d9fc6df31d7e5ad9ca0545a0f87cc28f4c4c5791b07ef8",
+   "size": 16677
+  },
+  "renderer/nest-worker.js": {
+   "sha256": "85a280b59b2b15f0a547e7f3815c5d61822fad2a1cca0f2c74a82877660de0f7",
+   "size": 684
+  },
+  "renderer/nesting.js": {
+   "sha256": "81116eb1770ab1783ec7f0a9abd38e34b86cd85aeff0ad19b4e1e2f64d16530a",
+   "size": 1937
+  },
+  "renderer/package.json": {
+   "sha256": "1239d4d885dcad42201a27ed9324f8f0f760b78700d8db9ced39a511cffe7eae",
+   "size": 18
+  },
+  "renderer/parts.js": {
+   "sha256": "d9a6b76f8387b85b7262607b688b0607187def328e0a4fa779adc1e0ad6478c5",
+   "size": 9104
+  },
+  "renderer/preview.js": {
+   "sha256": "83d0c01c715d191dcbfae6c60820c19c356602cc4ca51d13fd8153d6d968164c",
+   "size": 11212
+  },
+  "renderer/pro.css": {
+   "sha256": "da4d1a5913652d71e98071c0b8f70b4a896b52bf4a1112f443d57cd699954f3c",
+   "size": 14651
+  },
+  "renderer/production.js": {
+   "sha256": "74ee4fd5b06384a00ecfb22cf322ce74b4012201dc4e8c1c120711991bdcb150",
+   "size": 10178
+  },
+  "renderer/shell.js": {
+   "sha256": "26825d53d4b62e71ddf5f737083b3f9b88d856549c115a9bb69e9a437d8eb5fe",
+   "size": 8358
+  },
+  "renderer/styles.css": {
+   "sha256": "17359692c25195259234a3370f36272809a4e4e2f27abe0a6202909059734aed",
+   "size": 20837
+  },
+  "renderer/vendor/clipper.js": {
+   "sha256": "a650c6946682edc1a64016f6553eeb5c32ce45eb7ca0ad5d8221961af011d97c",
+   "size": 203786
+  },
+  "renderer/vendor/icons.js": {
+   "sha256": "cd7e62c3e9cb11a93a4d804d428511195fb76d69343f583128f5175c82d92fcc",
+   "size": 9917
+  },
+  "renderer/vendor/inter.woff2": {
+   "sha256": "7607354f1c7c3affaa83d5efbc70b35528d5f4a9d2976f5537c21a5ffc9caa90",
+   "size": 48368
+  },
+  "renderer/vendor/opentype.module.js": {
+   "sha256": "8d79d17388114a29d74681dfaed84068b1d7d9b4e39a9544fb6406d25579ad8f",
+   "size": 464140
+  }
+ },
+ "notes": "Actualizaciones sin instalador, biblioteca de materiales, grabado por partes, mesa con colores reales, zoom en la vista previa, mandril, ubicar el diseño (centro o esquinas), recargar diseño y ajustes avanzados.",
+ "published": "2026-12-14T09:00:10.086Z"
+}

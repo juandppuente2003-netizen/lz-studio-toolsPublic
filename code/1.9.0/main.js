@@ -1,0 +1,543 @@
+'use strict';
+/**
+ * LZ Nest — proceso principal.
+ *
+ * - Sirve la interfaz desde app://local (sin servidor, sin red).
+ * - Habla con el conector K40 ya instalado (127.0.0.1:17840) con su código guardado en
+ *   %LOCALAPPDATA%\LZStudioTools\K40\pairing.json. No modifica el conector.
+ * - Nada aquí mueve la máquina por sí solo: solo reenvía lo que la interfaz pide tras un clic.
+ */
+const {app, BrowserWindow, ipcMain, dialog, protocol, net, shell, Menu, session} = require('electron');
+const crypto = require('node:crypto');
+const os = require('node:os');
+const path = require('node:path');
+const fs = require('node:fs');
+const http = require('node:http');
+const {spawn} = require('node:child_process');
+const {pathToFileURL} = require('node:url');
+
+const PORT = 17840;
+// Origen que el conector ya acepta (el de la web oficial): no hace falta cambiar el conector.
+const ORIGIN = 'https://www.lzstudiotools.com';
+const CONNECTOR_ZIP = 'https://raw.githubusercontent.com/juandppuente2003-netizen/lz-studio-toolsPublic/main/connectors/k40/LZ-K40-Windows.zip?v=0.7.4';
+// Código activo: el del instalador o uno más nuevo descargado sin instalador (ver boot.js).
+const CODE = global.__LZ_CODE || {root: __dirname, version: app.getVersion(), bundled: app.getVersion(), file: null};
+const ROOT = CODE.root, VERSION = CODE.version;
+const RENDERER = path.join(ROOT, 'renderer');
+
+protocol.registerSchemesAsPrivileged([
+  {scheme: 'app', privileges: {standard: true, secure: true, supportFetchAPI: true}},
+  // Copia local de lzstudiotools.com: funciona sin internet.
+  {scheme: 'lzweb', privileges: {standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true}},
+]);
+
+function k40Folder() {
+  const base = process.platform === 'win32' ? (process.env.LOCALAPPDATA || path.join(app.getPath('home'), 'AppData', 'Local')) : (process.env.XDG_CONFIG_HOME || path.join(app.getPath('home'), '.config'));
+  return path.join(base, 'LZStudioTools', 'K40');
+}
+function readToken() {
+  try {
+    const data = JSON.parse(fs.readFileSync(path.join(k40Folder(), 'pairing.json'), 'utf8'));
+    return typeof data.token === 'string' && /^[A-Za-z0-9_-]{40,100}$/.test(data.token) ? data.token : null;
+  } catch { return null; }
+}
+
+/** Petición al conector. Host y Origin exactos: el conector rechaza cualquier otro. */
+function bridge(route, body, timeout) {
+  return new Promise((resolve) => {
+    const token = readToken();
+    if (!token) return resolve({ok: false, status: 0, data: {error: 'No se encontró el código del conector en esta computadora. Instala el conector K40 (una vez) y vuelve a intentar.'}, missing: 'token'});
+    const payload = body === undefined ? null : Buffer.from(JSON.stringify(body));
+    const req = http.request({host: '127.0.0.1', port: PORT, path: route, method: payload ? 'POST' : 'GET', timeout,
+      headers: {Host: `127.0.0.1:${PORT}`, Origin: ORIGIN, Authorization: 'Bearer ' + token, ...(payload ? {'Content-Type': 'application/json', 'Content-Length': payload.length} : {})}}, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        let data = {};
+        try { data = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { data = {error: 'Respuesta no válida del conector.'}; }
+        resolve({ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, data});
+      });
+    });
+    req.on('timeout', () => { req.destroy(Object.assign(new Error('timeout'), {code: 'TIMEOUT'})); });
+    req.on('error', (e) => resolve({ok: false, status: 0, data: {error: e.code === 'TIMEOUT' ? 'El conector no respondió a tiempo.' : 'El conector no está iniciado en esta computadora.'}, offline: e.code !== 'TIMEOUT', timeout: e.code === 'TIMEOUT'}));
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+const ALLOWED = new Set(['/health', '/status', '/connect', '/disconnect', '/prepare', '/run', '/cancel', '/pause', '/resume', '/recover', '/continue', '/acknowledge', '/motion', '/pulse']);
+
+function connectorInstall() {
+  const folder = path.join(k40Folder(), 'connector');
+  const pythonw = path.join(folder, '.venv', 'Scripts', 'pythonw.exe'), script = path.join(folder, 'background.pyw');
+  return {folder, pythonw, script, installed: fs.existsSync(pythonw) && fs.existsSync(script)};
+}
+
+
+/* ------------------------------------------------------------ apartados de la web (Box, Gorras, Termos…) */
+// Se cargan en vivo desde lzstudiotools.com: cada mejora de la web llega sola, sin reinstalar.
+const SITE = /^lzweb:\/\/site(\/|$)/;
+const SITE_PARTITION = 'persist:lzsite';
+const siteDownloads = new Set();
+
+/* ------------------------------------------------------------ herramientas de la web sin internet */
+/*
+ * Toda la carpeta web/ del repositorio (la misma que publica lzstudiotools.com) se copia a esta computadora
+ * y se sirve como lzweb://site/. Funciona sin internet. Cuando la rama main cambia (se sube algo a la web),
+ * la app baja solo los archivos que cambiaron, comprueba cada uno con su SHA de git y los cambia de golpe.
+ */
+const GH = 'juandppuente2003-netizen/lz-studio-toolsPublic';
+const webDir = () => path.join(app.getPath('userData'), 'web');
+const webIndexFile = () => path.join(app.getPath('userData'), 'web-index.json');
+let web = {state: 'idle'};
+const sendWeb = () => win?.webContents.send('web:status', web);
+const readWebIndex = () => { try { return JSON.parse(fs.readFileSync(webIndexFile(), 'utf8')); } catch { return {commit: null, files: {}}; } };
+const gitSha = (buf) => crypto.createHash('sha1').update(`blob ${buf.length}\0`).update(buf).digest('hex');
+async function gh(url, accept = 'application/vnd.github+json') {
+  const r = await net.fetch(url, {headers: {'User-Agent': 'LZ-Nest', Accept: accept}, cache: 'no-store'});
+  if (!r.ok) throw new Error(r.status === 403 ? 'GitHub limitó las consultas; se reintenta más tarde.' : 'GitHub respondió ' + r.status);
+  return r;
+}
+let webBusy = false;
+async function syncWeb() {
+  if (webBusy) return web;
+  webBusy = true;
+  const index = readWebIndex();
+  try {
+    web = {state: 'checking', commit: index.commit, files: Object.keys(index.files).length}; sendWeb();
+    const head = (await (await gh(`https://api.github.com/repos/${GH}/commits/main`, 'application/vnd.github.sha')).text()).trim();
+    if (!/^[0-9a-f]{40}$/.test(head)) throw new Error('Respuesta inválida de GitHub.');
+    if (head === index.commit) { web = {state: 'current', commit: head, files: Object.keys(index.files).length, checked: Date.now()}; sendWeb(); return web; }
+    const tree = await (await gh(`https://api.github.com/repos/${GH}/git/trees/${head}?recursive=1`)).json();
+    if (tree.truncated) throw new Error('El repositorio es demasiado grande para leerlo de una vez.');
+    const wanted = {};
+    for (const t of tree.tree) if (t.type === 'blob' && t.path.startsWith('web/')) wanted[t.path.slice(4)] = {sha: t.sha, size: t.size || 0};
+    const changed = Object.entries(wanted).filter(([p, f]) => index.files[p] !== f.sha || !fs.existsSync(path.join(webDir(), p)));
+    const removed = Object.keys(index.files).filter((p) => !(p in wanted));
+    const total = changed.reduce((s, [, f]) => s + f.size, 0);
+    web = {state: 'downloading', commit: index.commit, target: head, done: 0, count: changed.length, bytes: 0, total, first: !index.commit}; sendWeb();
+    const stage = path.join(app.getPath('userData'), 'web-nuevo');
+    fs.rmSync(stage, {recursive: true, force: true});
+    let next = 0;
+    const worker = async () => {
+      while (next < changed.length) {
+        const [p, f] = changed[next++];
+        const url = `https://raw.githubusercontent.com/${GH}/${head}/web/` + p.split('/').map(encodeURIComponent).join('/');
+        let buf;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try { const r = await net.fetch(url, {cache: 'no-store'}); if (!r.ok) throw new Error('HTTP ' + r.status); buf = Buffer.from(await r.arrayBuffer()); if (gitSha(buf) !== f.sha) throw new Error('firma'); break; }
+          catch (e) { buf = null; if (attempt === 2) throw new Error(`No se pudo bajar ${p} (${e.message}).`); }
+        }
+        const dst = path.join(stage, p); fs.mkdirSync(path.dirname(dst), {recursive: true}); fs.writeFileSync(dst, buf);
+        web.done++; web.bytes += buf.length; sendWeb();
+      }
+    };
+    await Promise.all(Array.from({length: 4}, worker));
+    // Todo llegó y se comprobó: ahora se cambia de golpe.
+    for (const [p] of changed) { const dst = path.join(webDir(), p); fs.mkdirSync(path.dirname(dst), {recursive: true}); fs.renameSync(path.join(stage, p), dst); }
+    for (const p of removed) fs.rmSync(path.join(webDir(), p), {force: true});
+    fs.rmSync(stage, {recursive: true, force: true});
+    const files = {}; for (const [p, f] of Object.entries(wanted)) files[p] = f.sha;
+    const tmp = webIndexFile() + '.tmp'; fs.writeFileSync(tmp, JSON.stringify({commit: head, files, updated: Date.now()})); fs.renameSync(tmp, webIndexFile());
+    web = {state: 'updated', commit: head, files: Object.keys(files).length, changed: changed.length, removed: removed.length, checked: Date.now(), first: !index.commit}; sendWeb();
+  } catch (e) {
+    web = {state: index.commit ? 'offline' : 'missing', commit: index.commit, files: Object.keys(index.files).length, error: e.message}; sendWeb();
+    logLine('web', `Sincronización de herramientas: ${e.message}`);
+  } finally { webBusy = false; }
+  return web;
+}
+const MIME = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.ico': 'image/x-icon', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.bin': 'application/octet-stream', '.wasm': 'application/wasm', '.onnx': 'application/octet-stream', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf', '.mp4': 'video/mp4', '.webm': 'video/webm', '.txt': 'text/plain; charset=utf-8', '.pdf': 'application/pdf'};
+function serveWeb(request) {
+  const u = new URL(request.url);
+  if (u.pathname.startsWith('/api/')) return new Response(JSON.stringify({message: 'En la app de escritorio no hay cuenta ni biblioteca en línea: todo se guarda en esta computadora.'}), {status: 503, headers: {'content-type': 'application/json'}});
+  let rel = decodeURIComponent(u.pathname).replace(/^\/+/, '');
+  if (!rel || rel.endsWith('/')) rel += 'index.html';
+  if (rel === 'box') rel = 'box/index.html';
+  // En la app no hay inicio de sesión: el menú de cuenta de la web (que manda a «Mi cuenta» sin sesión) se sustituye.
+  if (rel === 'account/account-nav.js') return new Response('export {};\n', {status: 200, headers: {'content-type': 'text/javascript; charset=utf-8'}});
+  const file = path.normalize(path.join(webDir(), rel));
+  if (!file.startsWith(webDir())) return new Response('no', {status: 403});
+  if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return new Response(web.state === 'downloading' ? 'Descargando las herramientas…' : 'No encontrado', {status: 404, headers: {'content-type': 'text/plain; charset=utf-8'}});
+  return net.fetch(pathToFileURL(file).toString()).then((r) => new Response(r.body, {status: 200, headers: {'content-type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-cache'}}));
+}
+
+function setupSite() {
+  const ses = session.fromPartition(SITE_PARTITION);
+  ses.protocol.handle('lzweb', serveWeb);
+  // Permisos (portapapeles, red local para el conector K40…) solo para la web oficial.
+  ses.setPermissionRequestHandler((_wc, permission, cb, details) => cb(SITE.test(details.requestingUrl || '') && !['geolocation', 'media', 'openExternal'].includes(permission)));
+  ses.setPermissionCheckHandler((_wc, permission, origin) => SITE.test(origin || '') && !['geolocation', 'media'].includes(permission));
+  ses.on('will-download', (_e, item, contents) => {
+    const from = (() => { try { return new URL(contents?.getURL() || '').pathname; } catch { return ''; } })();
+    const dir = app.getPath('downloads'), name = item.getFilename().replace(/[<>:"/\\|?*]/g, '_') || 'archivo';
+    const ext = path.extname(name), base = path.basename(name, ext);
+    let target = path.join(dir, name);
+    for (let i = 1; fs.existsSync(target); i++) target = path.join(dir, `${base} (${i})${ext}`);
+    item.setSavePath(target);
+    item.once('done', (_ev, state) => {
+      if (state === 'completed') siteDownloads.add(target);
+      win?.webContents.send('site:download', {path: target, name: path.basename(target), state, fromBox: from.startsWith('/box/')});
+    });
+  });
+  app.on('web-contents-created', (_e, contents) => {
+    if (contents.getType() !== 'webview') return;
+    contents.setWindowOpenHandler(({url}) => {
+      if (SITE.test(url)) contents.loadURL(url);
+      else if (/^https:\/\//.test(url)) shell.openExternal(url);
+      return {action: 'deny'};
+    });
+  });
+}
+
+/* ------------------------------------------------------------ actualizaciones desde GitHub */
+// Canal de actualizaciones: rama `nest-updates` del repositorio con latest.json y el instalador en partes
+// (GitHub no acepta archivos de más de 100 MB). Se comprueba el SHA-256 completo antes de instalar.
+const CHANNEL = 'https://raw.githubusercontent.com/juandppuente2003-netizen/lz-studio-toolsPublic/nest-updates/';
+let update = {state: 'idle'};
+const sendUpdate = () => win?.webContents.send('update:status', update);
+const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+const CHANNEL_URL = process.env.LZ_UPDATE_CHANNEL || CHANNEL;
+const codeDir = () => path.join(app.getPath('userData'), 'code');
+const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+const SAFE_REL = /^(main\.js|preload\.js|boot\.js|package\.json|build\/icon\.png|renderer\/[A-Za-z0-9._\/-]+)$/;
+/**
+ * Busca actualizaciones. Primero la de código (unos pocos MB, sin instalador: se aplica al reiniciar la app);
+ * solo si cambia Electron hace falta el instalador completo. Todo se verifica con SHA-256 antes de usarse.
+ */
+async function checkUpdates() {
+  if ((!app.isPackaged && !process.env.LZ_UPDATE_CHANNEL) || ['checking', 'downloading', 'ready'].includes(update.state)) return update;
+  update = {state: 'checking'}; sendUpdate();
+  try {
+    const rc = await net.fetch(CHANNEL_URL + 'code.json?t=' + Date.now(), {cache: 'no-store'}).catch(() => null);
+    const code = rc?.ok ? await rc.json().catch(() => null) : null;
+    // Una versión de código que ya falló al abrir en esta PC no se vuelve a instalar (se espera la siguiente).
+    const failed = (() => { try { const c = JSON.parse(fs.readFileSync(path.join(codeDir(), 'current.json'), 'utf8')); return c.bad ? c.version : null; } catch { return null; } })();
+    if (code && /^\d+\.\d+\.\d+$/.test(code.version || '') && code.files && newer(code.version, VERSION) && code.electron === process.versions.electron && code.version !== failed) return await codeUpdate(code);
+    const r0 = await net.fetch(CHANNEL_URL + 'latest.json?t=' + Date.now(), {cache: 'no-store'});
+    if (!r0.ok) throw new Error('No se pudo consultar las actualizaciones (' + r0.status + ').');
+    const info = await r0.json();
+    if (!/^\d+\.\d+\.\d+$/.test(info.version || '') || !Array.isArray(info.parts) || !/^[0-9a-f]{64}$/.test(info.sha256 || '')) throw new Error('Información de actualización inválida.');
+    if (!newer(info.version, VERSION)) { update = {state: 'current', version: VERSION}; sendUpdate(); return update; }
+    const target = path.join(os.tmpdir(), `LZ-Nest-${info.version}-instalador.exe`);
+    update = {state: 'downloading', version: info.version, percent: 0, notes: info.notes || ''}; sendUpdate();
+    const hash = crypto.createHash('sha256'), out = fs.createWriteStream(target), total = info.size || 1;
+    let got = 0, last = -1;
+    for (const part of info.parts) {
+      if (!/^[A-Za-z0-9._-]+$/.test(part.name)) throw new Error('Parte inválida.');
+      const r = await net.fetch(CHANNEL_URL + encodeURIComponent(part.name), {cache: 'no-store'});
+      if (!r.ok) throw new Error('No se pudo descargar (' + r.status + ').');
+      const reader = r.body.getReader();
+      for (;;) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        hash.update(value); got += value.length;
+        if (!out.write(Buffer.from(value))) await new Promise((res) => out.once('drain', res));
+        const pct = Math.min(100, Math.floor(got * 100 / total));
+        if (pct !== last) { last = pct; update.percent = pct; sendUpdate(); }
+      }
+    }
+    await new Promise((res, rej) => out.end((e) => (e ? rej(e) : res())));
+    if (hash.digest('hex') !== info.sha256) { fs.rmSync(target, {force: true}); throw new Error('La descarga no coincide con la firma publicada; se descartó.'); }
+    update = {state: 'ready', kind: 'installer', version: info.version, file: target, notes: info.notes || ''}; sendUpdate();
+  } catch (e) { update = {state: 'error', error: e.message}; sendUpdate(); logLine('update', e.message); }
+  return update;
+}
+/** Actualización de código: reutiliza los archivos que no cambiaron y baja solo los nuevos. */
+async function codeUpdate(code) {
+  const entries = Object.entries(code.files);
+  if (!entries.length || entries.some(([rel, f]) => !SAFE_REL.test(rel) || rel.includes('..') || !/^[0-9a-f]{64}$/.test(f.sha256 || ''))) throw new Error('Lista de archivos de la actualización inválida.');
+  if (!code.files['main.js'] || !code.files['renderer/index.html']) throw new Error('Actualización incompleta.');
+  const dir = codeDir(), final = path.join(dir, code.version), stage = final + '.descargando';
+  fs.rmSync(stage, {recursive: true, force: true}); fs.mkdirSync(stage, {recursive: true});
+  const total = entries.reduce((s, [, f]) => s + (f.size || 0), 0) || 1;
+  let done = 0, downloaded = 0, last = -1;
+  update = {state: 'downloading', kind: 'code', version: code.version, percent: 0, notes: code.notes || ''}; sendUpdate();
+  for (const [rel, f] of entries) {
+    let buf = null;
+    try { const local = fs.readFileSync(path.join(ROOT, rel)); if (sha256(local) === f.sha256) buf = local; } catch {}
+    if (!buf) {
+      const url = CHANNEL_URL + `code/${code.version}/` + rel.split('/').map(encodeURIComponent).join('/');
+      const r = await net.fetch(url, {cache: 'no-store'});
+      if (!r.ok) throw new Error(`No se pudo bajar ${rel} (${r.status}).`);
+      buf = Buffer.from(await r.arrayBuffer());
+      if (sha256(buf) !== f.sha256) throw new Error(`${rel} no coincide con la firma publicada; se descartó la actualización.`);
+      downloaded += buf.length;
+    }
+    const out = path.join(stage, rel); fs.mkdirSync(path.dirname(out), {recursive: true}); fs.writeFileSync(out, buf);
+    done += f.size || buf.length;
+    const pct = Math.min(100, Math.floor(done * 100 / total)); if (pct !== last) { last = pct; update.percent = pct; sendUpdate(); }
+  }
+  fs.rmSync(final, {recursive: true, force: true}); fs.renameSync(stage, final);
+  const tmp = path.join(dir, 'current.json.tmp');
+  fs.writeFileSync(tmp, JSON.stringify({version: code.version, electron: process.versions.electron, installed: Date.now(), tries: 0})); fs.renameSync(tmp, path.join(dir, 'current.json'));
+  // Limpieza: se conservan la versión nueva y la que está corriendo.
+  for (const d of fs.readdirSync(dir)) if (/^\d+\.\d+\.\d+/.test(d) && d !== code.version && d !== VERSION) fs.rmSync(path.join(dir, d), {recursive: true, force: true});
+  logLine('update', `Código ${code.version} listo (${Math.round(downloaded / 1024)} KB bajados).`);
+  update = {state: 'ready', kind: 'code', version: code.version, notes: code.notes || ''}; sendUpdate();
+  return update;
+}
+function installUpdate() {
+  if (update.state !== 'ready') return false;
+  if (update.kind === 'code') {
+    // Sin instalador: la app se reinicia y arranca con el código nuevo.
+    if (win) win.__closing = true;
+    app.relaunch(); app.exit(0);
+    return true;
+  }
+  if (!fs.existsSync(update.file)) return false;
+  // Instalación silenciosa: el instalador cierra la app, reemplaza archivos y la vuelve a abrir.
+  spawn(update.file, ['/S'], {detached: true, stdio: 'ignore'}).unref();
+  if (win) win.__closing = true;
+  app.quit();
+  return true;
+}
+/** El código descargado abrió bien: se borra el contador de intentos (ver boot.js). */
+function markCodeHealthy() {
+  if (!CODE.file) return;
+  try { const cur = JSON.parse(fs.readFileSync(CODE.file, 'utf8')); if (cur.version === VERSION && cur.tries) { cur.tries = 0; fs.writeFileSync(CODE.file, JSON.stringify(cur)); } } catch {}
+}
+
+let win = null;
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1440, height: 900, minWidth: 1100, minHeight: 680, backgroundColor: '#0f1216', show: false, title: 'LZ Nest',
+    icon: path.join(ROOT, 'build', 'icon.png'),
+    webPreferences: {preload: path.join(ROOT, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, webviewTag: true},
+  });
+  win.once('ready-to-show', () => { win.maximize(); win.show(); setTimeout(markCodeHealthy, 15000); });
+  // Enlaces externos en el navegador; la app nunca navega fuera de sí misma.
+  win.webContents.setWindowOpenHandler(({url}) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return {action: 'deny'}; });
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://local/')) e.preventDefault(); });
+  // Solo se permiten vistas de la web oficial, sin acceso a Node y en su propia sesión.
+  win.webContents.on('will-attach-webview', (e, prefs, params) => {
+    delete prefs.preload; prefs.nodeIntegration = false; prefs.contextIsolation = true; prefs.sandbox = true;
+    // Grabar videos de gorras/termos aunque la ventana no tenga el foco.
+    prefs.backgroundThrottling = false;
+    if (!SITE.test(params.src || '') || params.partition !== SITE_PARTITION) e.preventDefault();
+  });
+  // Si la interfaz deja de responder, la ventana se puede cerrar igual.
+  win.webContents.on('render-process-gone', (_e, d) => { win.__closing = true; logLine('crash', `La interfaz se cerró: ${d?.reason} (${d?.exitCode})`); });
+  // Paro de emergencia: Esc dos veces seguidas en cualquier parte de la app cancela el trabajo.
+  let lastEsc = 0;
+  const watchEsc = (contents) => contents.on('before-input-event', (_e, input) => {
+    if (input.type !== 'keyDown' || input.key !== 'Escape') return;
+    const now = Date.now(); if (now - lastEsc < 700) { win?.webContents.send('app:emergency'); lastEsc = 0; } else lastEsc = now;
+  });
+  watchEsc(win.webContents);
+  app.on('web-contents-created', (_e, c) => { if (c.getType() === 'webview') watchEsc(c); });
+  win.on('close', (e) => {
+    if (win.__closing) return;
+    e.preventDefault();
+    win.webContents.send('app:before-close');
+  });
+  win.loadURL('app://local/index.html');
+}
+
+/* ------------------------------------------------------------ registro de errores (para diagnosticar en otra PC) */
+const logFile = () => path.join(app.getPath('userData'), 'logs', 'lz-nest.log');
+function logLine(level, msg) {
+  try {
+    const f = logFile(); fs.mkdirSync(path.dirname(f), {recursive: true});
+    try { if (fs.statSync(f).size > 1024 * 1024) fs.renameSync(f, f.replace(/\.log$/, '.anterior.log')); } catch {}
+    fs.appendFileSync(f, `${new Date().toISOString()} [${level}] ${String(msg).replace(/\s+$/, '').slice(0, 4000)}\n`);
+  } catch {}
+}
+process.on('uncaughtException', (e) => logLine('main', e?.stack || e));
+process.on('unhandledRejection', (e) => logLine('main', e?.stack || e));
+if (process.platform === 'win32') app.setAppUserModelId('com.lzstudiotools.nest');
+app.whenReady().then(() => {
+  logLine('info', `LZ Nest ${VERSION}${VERSION !== CODE.bundled ? ` (instalador ${CODE.bundled})` : ''} · ${process.platform} ${process.arch} · Electron ${process.versions.electron}`);
+  Menu.setApplicationMenu(null);
+  protocol.handle('app', (request) => {
+    const url = new URL(request.url);
+    const file = path.normalize(path.join(RENDERER, decodeURIComponent(url.pathname)));
+    if (!file.startsWith(RENDERER)) return new Response('no', {status: 403});
+    return net.fetch(pathToFileURL(file).toString()).then((r) => {
+      const headers = new Headers(r.headers);
+      headers.set('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; worker-src 'self' blob:; connect-src 'self' blob: data:");
+      if (file.endsWith('.js')) headers.set('Content-Type', 'text/javascript');
+      return new Response(r.body, {status: r.status, headers});
+    });
+  });
+
+  ipcMain.handle('k40:request', async (_e, route, body) => {
+    if (!ALLOWED.has(route)) return {ok: false, status: 0, data: {error: 'Ruta no permitida.'}};
+    const r = await bridge(route, body, route === '/prepare' ? 180000 : 12000);
+    if (!r.ok && route !== '/health' && route !== '/status') logLine('k40', `${route} → ${r.status} ${r.data?.error || r.data?.message || ''}`);
+    return r;
+  });
+  ipcMain.handle('k40:info', () => { const c = connectorInstall(); return {installed: c.installed, folder: c.folder, token: !!readToken(), platform: process.platform, download: CONNECTOR_ZIP}; });
+  // Solo inicia el proceso del conector ya instalado (igual que el inicio con Windows). No mueve nada.
+  ipcMain.handle('k40:start', async () => {
+    const c = connectorInstall();
+    if (!c.installed) return {ok: false, error: 'El conector no está instalado en esta computadora.'};
+    const child = spawn(c.pythonw, [c.script], {cwd: c.folder, detached: true, stdio: 'ignore', windowsHide: true});
+    child.unref();
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      const h = await bridge('/health', undefined, 1500);
+      if (h.ok) return {ok: true, health: h.data};
+    }
+    return {ok: false, error: 'El conector no respondió. Revisa connector.log en ' + c.folder};
+  });
+  ipcMain.handle('k40:download', () => shell.openExternal(CONNECTOR_ZIP));
+
+  ipcMain.handle('file:openSvg', async () => {
+    const r = await dialog.showOpenDialog(win, {title: 'Importar diseños', properties: ['openFile', 'multiSelections'], filters: [{name: 'Diseños', extensions: ['svg', 'png', 'jpg', 'jpeg']}]});
+    if (r.canceled) return [];
+    return r.filePaths.map(readDesignFile).filter(Boolean);
+  });
+  ipcMain.handle('file:readPaths', (_e, paths) => (Array.isArray(paths) ? paths : []).slice(0, 50).map(readDesignFile).filter(Boolean));
+  ipcMain.handle('file:openProject', async () => {
+    const r = await dialog.showOpenDialog(win, {title: 'Abrir proyecto', properties: ['openFile'], filters: [{name: 'Proyecto LZ Nest', extensions: ['lznest']}]});
+    if (r.canceled) return null;
+    return {path: r.filePaths[0], text: fs.readFileSync(r.filePaths[0], 'utf8')};
+  });
+  ipcMain.handle('file:saveProject', async (_e, text, current, saveAs) => {
+    let target = current && !saveAs ? current : null;
+    if (!target) {
+      const r = await dialog.showSaveDialog(win, {title: 'Guardar proyecto', defaultPath: 'proyecto.lznest', filters: [{name: 'Proyecto LZ Nest', extensions: ['lznest']}]});
+      if (r.canceled) return null;
+      target = r.filePath;
+    }
+    const tmp = target + '.tmp';
+    fs.writeFileSync(tmp, text, 'utf8'); fs.renameSync(tmp, target);
+    return target;
+  });
+  ipcMain.handle('file:exportSvg', async (_e, text, name) => {
+    const r = await dialog.showSaveDialog(win, {title: 'Exportar SVG', defaultPath: name || 'hoja.svg', filters: [{name: 'SVG', extensions: ['svg']}]});
+    if (r.canceled) return null;
+    fs.writeFileSync(r.filePath, text, 'utf8');
+    return r.filePath;
+  });
+  // Copia de seguridad automática (local, en esta computadora).
+  const autosave = path.join(app.getPath('userData'), 'sesion.lznest');
+  ipcMain.handle('session:save', (_e, text) => { const tmp = autosave + '.tmp'; fs.writeFileSync(tmp, text, 'utf8'); fs.renameSync(tmp, autosave); return true; });
+  ipcMain.handle('session:load', () => { try { return fs.readFileSync(autosave, 'utf8'); } catch { return null; } });
+  ipcMain.handle('app:close', () => { if (win) { win.__closing = true; win.close(); } });
+  ipcMain.handle('app:version', () => VERSION);
+  ipcMain.on('log:write', (_e, level, msg) => logLine(String(level).slice(0, 12), msg));
+  ipcMain.handle('log:show', () => { const f = logFile(); if (!fs.existsSync(f)) logLine('info', 'Registro creado.'); shell.showItemInFolder(f); return f; });
+  ipcMain.handle('backup:save', async (_e, text, kind) => {
+    const stamp = new Date().toISOString().slice(0, 10), mats = kind === 'materials';
+    const r = await dialog.showSaveDialog(win, {title: mats ? 'Exportar materiales' : 'Respaldar ajustes', defaultPath: `LZ-Nest-${mats ? 'materiales' : 'ajustes'}-${stamp}.json`, filters: [{name: mats ? 'Materiales de LZ Nest' : 'Respaldo de LZ Nest', extensions: ['json']}]});
+    if (r.canceled) return null;
+    fs.writeFileSync(r.filePath, text, 'utf8'); return r.filePath;
+  });
+  ipcMain.handle('backup:open', async (_e, kind) => {
+    const r = await dialog.showOpenDialog(win, {title: kind === 'materials' ? 'Importar materiales' : 'Restaurar ajustes', properties: ['openFile'], filters: [{name: 'LZ Nest', extensions: ['json']}]});
+    if (r.canceled || !r.filePaths[0]) return null;
+    const st = fs.statSync(r.filePaths[0]); if (st.size > 20 * 1024 * 1024) return null;
+    return fs.readFileSync(r.filePaths[0], 'utf8');
+  });
+  // Pedidos: lista y proyecto de cada pedido, guardados en esta computadora.
+  const ordersDir = () => { const d = path.join(app.getPath('userData'), 'pedidos'); fs.mkdirSync(d, {recursive: true}); return d; };
+  const safeId = (id) => /^[a-z0-9]{4,40}$/i.test(String(id)) ? String(id) : null;
+  ipcMain.handle('orders:load', () => { try { return JSON.parse(fs.readFileSync(path.join(ordersDir(), 'pedidos.json'), 'utf8')); } catch { return []; } });
+  ipcMain.handle('orders:save', (_e, list) => { const f = path.join(ordersDir(), 'pedidos.json'); fs.writeFileSync(f + '.tmp', JSON.stringify(list)); fs.renameSync(f + '.tmp', f); return true; });
+  ipcMain.handle('orders:saveProject', (_e, id, text) => { id = safeId(id); if (!id) return false; fs.writeFileSync(path.join(ordersDir(), id + '.lznest'), text); return true; });
+  ipcMain.handle('orders:readProject', (_e, id) => { id = safeId(id); if (!id) return null; try { return fs.readFileSync(path.join(ordersDir(), id + '.lznest'), 'utf8'); } catch { return null; } });
+  // Fuentes instaladas (para la herramienta de texto). Solo se leen archivos de estas carpetas.
+  const fontDirs = () => process.platform === 'win32'
+    ? [path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts'), path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'Windows', 'Fonts')]
+    : ['/usr/share/fonts', '/usr/local/share/fonts', path.join(app.getPath('home'), '.fonts'), path.join(app.getPath('home'), '.local', 'share', 'fonts')];
+  let fontList = null;
+  /** Nombre real de la fuente (familia y estilo) leyendo solo la tabla «name» del archivo. */
+  const styleRank = (st) => { const x = String(st).toLowerCase(); return x === 'regular' || x === 'normal' ? 0 : x === 'italic' ? 1 : x === 'bold' ? 2 : x === 'bold italic' ? 3 : 4; };
+  function fontNames(file) {
+    let fd;
+    try {
+      fd = fs.openSync(file, 'r');
+      const rd = (pos, len) => { const b = Buffer.alloc(len); const n = fs.readSync(fd, b, 0, len, pos); return b.subarray(0, n); };
+      const head = rd(0, 12);
+      if (head.length < 12) return null;
+      const numTables = head.readUInt16BE(4);
+      if (numTables > 200) return null;
+      const dir = rd(12, numTables * 16);
+      let off = -1, len = 0;
+      for (let i = 0; i < numTables; i++) if (dir.toString('latin1', i * 16, i * 16 + 4) === 'name') { off = dir.readUInt32BE(i * 16 + 8); len = dir.readUInt32BE(i * 16 + 12); }
+      if (off < 0 || len > 1 << 20) return null;
+      const t = rd(off, len), count = t.readUInt16BE(2), strOff = t.readUInt16BE(4), found = {};
+      for (let i = 0; i < count; i++) {
+        const r = 6 + i * 12; if (r + 12 > t.length) break;
+        const plat = t.readUInt16BE(r), lang = t.readUInt16BE(r + 4), id = t.readUInt16BE(r + 6), l = t.readUInt16BE(r + 8), o = t.readUInt16BE(r + 10);
+        if (![1, 2, 4, 16, 17].includes(id)) continue;
+        const raw = t.subarray(strOff + o, strOff + o + l); let str;
+        if (plat === 3 || plat === 0) { const sw = Buffer.from(raw); sw.swap16?.(); str = sw.toString('utf16le'); } else if (plat === 1 && lang === 0) str = raw.toString('latin1'); else continue;
+        // Preferencia: español, luego inglés (EE. UU.), luego cualquiera.
+        const score = lang === 0x0C0A || lang === 0x080A ? 3 : lang === 0x0409 || (plat === 1 && lang === 0) ? 2 : 1;
+        if (!found[id] || found[id].score < score) found[id] = {str: str.replace(/\0/g, '').trim(), score};
+      }
+      const family = (found[16] || found[1])?.str, style = (found[17] || found[2])?.str, full = found[4]?.str;
+      return family ? {family, style: style || 'Regular', full} : null;
+    } catch { return null; } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch {} }
+  }
+  ipcMain.handle('fonts:list', () => {
+    if (fontList) return fontList;
+    const out = [], walk = (d, depth = 0) => { let items = []; try { items = fs.readdirSync(d, {withFileTypes: true}); } catch { return; } for (const it of items) { const p = path.join(d, it.name); if (it.isDirectory() && depth < 4) walk(p, depth + 1); else if (/\.(ttf|otf)$/i.test(it.name)) out.push(p); } };
+    for (const d of fontDirs()) walk(d);
+    fontList = out.map((file) => {
+      const fallback = path.basename(file).replace(/\.(ttf|otf)$/i, '').replace(/[-_]+/g, ' ');
+      const n = fontNames(file) || {};
+      return {file, family: n.family || fallback, style: n.style || 'Regular', name: n.full || (n.family ? `${n.family} ${n.style || ''}`.trim() : fallback)};
+    }).sort((a, b) => a.family.localeCompare(b.family, 'es') || styleRank(a.style) - styleRank(b.style) || a.style.localeCompare(b.style, 'es'));
+    return fontList;
+  });
+  ipcMain.handle('fonts:read', (_e, file) => {
+    if (!fontList?.some((f) => f.file === file)) return null;
+    const b = fs.readFileSync(file); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+  });
+  ipcMain.handle('update:check', () => checkUpdates());
+  ipcMain.handle('update:get', () => update);
+  ipcMain.handle('update:install', () => installUpdate());
+  // Archivos bajados desde Box u otros apartados: solo los que bajó esta sesión.
+  ipcMain.handle('site:readDownload', (_e, p) => {
+    if (!siteDownloads.has(p)) return null;
+    if (/\.zip$/i.test(p)) return readZipSvgs(p);
+    const f = readDesignFile(p); return f ? [f] : [];
+  });
+  ipcMain.handle('web:get', () => ({...web, installed: !!readWebIndex().commit}));
+  ipcMain.handle('web:check', () => syncWeb());
+  ipcMain.handle('site:showFile', (_e, p) => { if (siteDownloads.has(p)) shell.showItemInFolder(p); });
+  setupSite();
+  // Herramientas de la web: al abrir y cada 30 minutos (una consulta corta si no hay cambios).
+  setTimeout(syncWeb, 2500);
+  setInterval(syncWeb, 30 * 60 * 1000);
+  // Revisa al abrir y cada 6 horas.
+  setTimeout(checkUpdates, 8000);
+  setInterval(checkUpdates, 6 * 3600 * 1000);
+
+  createWindow();
+});
+app.on('window-all-closed', () => app.quit());
+
+function readDesignFile(p) {
+  try {
+    const ext = path.extname(p).toLowerCase(), stat = fs.statSync(p);
+    if (stat.size > 25 * 1024 * 1024) return {name: path.basename(p), error: 'El archivo supera 25 MB.'};
+    if (ext === '.svg') return {name: path.basename(p), path: p, mtime: stat.mtimeMs, kind: 'svg', text: fs.readFileSync(p, 'utf8')};
+    if (['.png', '.jpg', '.jpeg'].includes(ext)) return {name: path.basename(p), path: p, mtime: stat.mtimeMs, kind: 'image', dataUrl: `data:image/${ext === '.png' ? 'png' : 'jpeg'};base64,` + fs.readFileSync(p).toString('base64')};
+    return {name: path.basename(p), error: 'Formato no compatible.'};
+  } catch (e) { return {name: path.basename(p), error: 'No se pudo leer el archivo.'}; }
+}
+
+/** Lee los SVG de un ZIP sin comprimir (los de Box usan «store»). Los comprimidos se omiten. */
+function readZipSvgs(p) {
+  try {
+    const buf = fs.readFileSync(p), out = [];
+    let eocd = -1;
+    for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+    if (eocd < 0) return [];
+    let at = buf.readUInt32LE(eocd + 16);
+    const count = buf.readUInt16LE(eocd + 10);
+    for (let k = 0; k < count && buf.readUInt32LE(at) === 0x02014b50; k++) {
+      const method = buf.readUInt16LE(at + 10), size = buf.readUInt32LE(at + 20), nameLen = buf.readUInt16LE(at + 28), extra = buf.readUInt16LE(at + 30), comment = buf.readUInt16LE(at + 32), local = buf.readUInt32LE(at + 42);
+      const name = buf.toString('utf8', at + 46, at + 46 + nameLen);
+      at += 46 + nameLen + extra + comment;
+      if (method !== 0 || !/\.svg$/i.test(name) || size > 25 * 1024 * 1024) continue;
+      const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+      out.push({name: path.basename(name), kind: 'svg', text: buf.toString('utf8', start, start + size)});
+    }
+    return out;
+  } catch { return []; }
+}

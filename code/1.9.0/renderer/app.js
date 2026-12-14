@@ -1,0 +1,2259 @@
+/**
+ * LZ Nest — interfaz.
+ * Importa diseños, los separa en piezas, los acomoda en la hoja y prepara el trabajo para la K40.
+ */
+import {importSVG, imageDesign, layersOf} from './lib/svg-import.js';
+import {OP_TYPES, makeOperation, analyzePlan, buildJobV2, pausesBefore, rasterSVG, rasterPixels, sweepStats} from './lib/job-ops.js';
+import {splitDesign, makePart, bedDesign, identityPlacement, instanceBounds, instanceMatrix, pointInRing} from './parts.js';
+import {rasterize, Sheet, dilation} from './nest-core.js';
+import {interleave, FIXED, fixedAssignment, renderEngrave, halftoneCurve, DEFAULT_ENGRAVE, fitRegistration, referencePoints} from './job-extra.js';
+import {runNesting, autoThreads} from './nesting.js';
+import {createView} from './canvas.js';
+import {createMachine} from './machine.js';
+import {initShell} from './shell.js';
+import {ICONS} from './vendor/icons.js';
+import {adjustImage} from './imaging.js';
+import {openPreview} from './preview.js';
+import {offsetRing, ROLES, loadFont, fontName, textGeometry, shapeGeometry, maskFromImage, traceMask, ringsToImage, offsetRings} from './design.js';
+import {loadImage} from './imaging.js';
+import {createCamera, homography} from './camera.js';
+import {smartOrder, compensateCut, engraveClusters} from './job-extra.js';
+import {DEFAULT_MATERIALS, MATERIAL_CATEGORIES, OP_KEY, costOf, buildTestGrid, loadHistory, addHistory, saveHistory, loadMaint, saveMaint, dueTasks, MAINT} from './production.js';
+import {mul, apply as applyM, boundsOf} from './lib/svg-import.js';
+
+const $ = (id) => document.getElementById(id);
+const lz = window.lz || devBridge();
+const SETTINGS_KEY = 'lznest-settings-v1';
+// Registro de errores: lo que falle en la interfaz queda en un archivo que se puede mandar.
+const logErr = (kind, e) => { try { lz.log?.write(kind, e?.stack || e?.message || String(e)); } catch {} };
+window.addEventListener('error', (e) => logErr('ui', e.error || `${e.message} @ ${e.filename}:${e.lineno}`));
+window.addEventListener('unhandledrejection', (e) => logErr('ui', e.reason));
+const DEFAULTS = {
+  bed: {width: 400, height: 400},
+  sheet: {width: 400, height: 400, x: 0, y: 0},
+  spacing: 2, margin: 3, rotation: 90, precision: 0.5, time: 20, threads: 0, earlyStop: true, earlyStopSec: 8,
+  useHoles: true, multiSheet: true, split: true, smartOrder: true, board: 'M3', maxPower: 100,
+  rotary: {enabled: false, scale: 1, diameter: 0, type: 'rollers', chuckK: 0},
+  materials: null, material: 'mdf3', rate: 60, currency: '$',
+  kerf: 0, tabs: {enabled: false, count: 2, width: 0.6},
+  settingsVersion: 2,
+};
+const mergeSettings = (v) => ({...DEFAULTS, materials: structuredClone(DEFAULT_MATERIALS), ...v, bed: {...DEFAULTS.bed, ...v?.bed}, sheet: {...DEFAULTS.sheet, ...v?.sheet}, rotary: {...DEFAULTS.rotary, ...v?.rotary}, tabs: {...DEFAULTS.tabs, ...v?.tabs}});
+
+/* ------------------------------------------------------------ estado */
+const S = {
+  settings: loadSettings(),
+  parts: [],          // {id, name, file, rotate, geom:{elements, images, rings, area, width, height}}
+  instances: [],      // {id, part, sheet (-1 = bandeja), x, y, rot}
+  plan: {operations: [], assignment: {}},
+  sheet: 0,
+  sheetCount: 1,
+  selection: new Set(),
+  projectPath: null,
+  dirty: false,
+  nesting: null,
+};
+let serial = 1;
+const uid = (p) => `${p}${Date.now().toString(36)}${(serial++).toString(36)}`;
+const partById = new Map();
+const geomOf = (id) => partById.get(id)?.geom;
+
+function loadSettings() {
+  // v2: el taller usa la M3 (las versiones anteriores guardaban la M2 por defecto).
+  try { const v = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); if (v) { if (!(v.settingsVersion >= 2)) { v.board = 'M3'; v.settingsVersion = 2; } return mergeSettings(v); } } catch {}
+  return structuredClone(DEFAULTS);
+}
+function ensureMaterials() {
+  if (!Array.isArray(S.settings.materials)) S.settings.materials = [];
+  // Los materiales de fábrica nuevos se agregan solos (salvo los que el usuario borró); los suyos no se tocan.
+  const have = new Set(S.settings.materials.map((m) => m.id)), gone = new Set(S.settings.deletedMaterials || []);
+  let added = false;
+  for (const d of DEFAULT_MATERIALS) if (!have.has(d.id) && !gone.has(d.id)) { S.settings.materials.push(structuredClone(d)); added = true; }
+  for (const m of S.settings.materials) { const d = DEFAULT_MATERIALS.find((x) => x.id === m.id); if (d && !m.category) { m.category = d.category; m.thickness ??= d.thickness; m.notes ??= d.notes; m.factory = true; added = true; } m.category ||= 'Otros'; }
+  if (added) saveSettings();
+}
+function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(S.settings)); } catch {} }
+
+/* ------------------------------------------------------------ deshacer */
+const undo = [], redo = [];
+const snapshot = () => ({instances: structuredClone(S.instances), parts: S.parts.map((p) => ({...p})), plan: structuredClone(S.plan), sheetCount: S.sheetCount, sheet: S.sheet});
+function commit() { undo.push(snapshot()); if (undo.length > 80) undo.shift(); redo.length = 0; markDirty(); paintUndo(); }
+function restore(s) { S.instances = s.instances; S.parts = s.parts; S.plan = s.plan; S.sheetCount = s.sheetCount; S.sheet = Math.min(s.sheet, s.sheetCount - 1); reindex(); S.selection.clear(); refreshAll(); }
+function doUndo() { if (!undo.length || S.nesting) return; redo.push(snapshot()); restore(undo.pop()); markDirty(); paintUndo(); }
+function doRedo() { if (!redo.length || S.nesting) return; undo.push(snapshot()); restore(redo.pop()); markDirty(); paintUndo(); }
+function paintUndo() { $('btnUndo').disabled = !undo.length; $('btnRedo').disabled = !redo.length; }
+function reindex() { partById.clear(); for (const p of S.parts) partById.set(p.id, p); }
+let autosaveTimer = null;
+function markDirty() {
+  S.dirty = true; paintTitle();
+  clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(() => lz.session.save(serialize()).catch(() => {}), 1500);
+}
+
+/* ------------------------------------------------------------ avisos */
+function toast(text, kind = 'info', ms = 4200, actions = []) {
+  if (kind === 'err') logErr('aviso', text);
+  const t = document.createElement('div'); t.className = 'toast ' + kind; t.textContent = text;
+  if (actions.length) {
+    const row = document.createElement('div'); row.className = 'toast-actions';
+    for (const a of actions) { const b = document.createElement('button'); b.className = 'btn'; b.textContent = a.label; b.onclick = () => { t.remove(); a.run(); }; row.append(b); }
+    t.append(row);
+  }
+  $('toasts').append(t); setTimeout(() => t.remove(), ms);
+}
+function status(text, err = false) { const s = $('statusText'); s.textContent = text; s.classList.toggle('err', err); if (err) logErr('aviso', text); }
+/** Diálogo propio. Devuelve el valor del botón pulsado (o '' si se cierra). */
+function modal(title, bodyNode, actions) {
+  const d = $('modal');
+  $('modalTitle').textContent = title;
+  const body = $('modalBody'); body.replaceChildren(...(Array.isArray(bodyNode) ? bodyNode : [bodyNode]));
+  const menu = $('modalActions'); menu.replaceChildren();
+  for (const a of actions) { const b = document.createElement('button'); b.className = 'btn ' + (a.kind || ''); b.value = a.value; b.textContent = a.label; menu.append(b); }
+  d.returnValue = '';
+  d.showModal();
+  menu.lastElementChild?.focus();
+  return new Promise((resolve) => d.addEventListener('close', () => resolve(d.returnValue), {once: true}));
+}
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+const fmt = (n, d = 1) => Number(n).toFixed(d).replace(/\.0+$/, '');
+const fmtTime = (s) => s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;
+
+/* ------------------------------------------------------------ geometría */
+const sheetBox = () => S.settings.sheet;
+function sheetInstances(k = S.sheet) { return S.instances.filter((i) => i.sheet === k); }
+function placedRings(inst) {
+  const g = geomOf(inst.part), m = instanceMatrix(inst);
+  return g.rings.map((r) => r.map((p) => [m[0] * p[0] + m[2] * p[1] + m[4], m[1] * p[0] + m[3] * p[1] + m[5]]));
+}
+/** Piezas encimadas o fuera de la hoja (en la hoja visible). */
+let problemCache = {key: '', set: new Set()};
+function problems() {
+  const list = sheetInstances();
+  const key = JSON.stringify([list.map((i) => [i.id, i.x, i.y, i.rot]), sheetBox().width, sheetBox().height]);
+  if (key === problemCache.key) return problemCache.set;
+  const bad = new Set(), sb = sheetBox();
+  const data = list.map((i) => { const rings = placedRings(i); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const r of rings) for (const p of r) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); } return {i, rings, box: {x0, y0, x1, y1}}; });
+  for (const d of data) if (d.box.x0 < -1e-6 || d.box.y0 < -1e-6 || d.box.x1 > sb.width + 1e-6 || d.box.y1 > sb.height + 1e-6) bad.add(d.i.id);
+  const inMat = (p, rings) => rings.reduce((c, r) => pointInRing(p, r) ? !c : c, false);
+  const cross = (a, b, c, d) => { const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); return o(a, b, c) * o(a, b, d) < -1e-9 && o(c, d, a) * o(c, d, b) < -1e-9; };
+  for (let a = 0; a < data.length; a++) for (let b = a + 1; b < data.length; b++) {
+    const A = data[a], B = data[b];
+    if (A.box.x1 < B.box.x0 || B.box.x1 < A.box.x0 || A.box.y1 < B.box.y0 || B.box.y1 < A.box.y0) continue;
+    let hitAB = A.rings.some((r) => r.some((p) => inMat(p, B.rings))) || B.rings.some((r) => r.some((p) => inMat(p, A.rings)));
+    if (!hitAB) outer: for (const ra of A.rings) for (let i = 0; i < ra.length; i++) for (const rb of B.rings) for (let j = 0; j < rb.length; j++) if (cross(ra[i], ra[(i + 1) % ra.length], rb[j], rb[(j + 1) % rb.length])) { hitAB = true; break outer; }
+    if (hitAB) { bad.add(A.i.id); bad.add(B.i.id); }
+  }
+  problemCache = {key, set: bad};
+  return bad;
+}
+
+/* ------------------------------------------------------------ vista */
+const view = createView($('view'), {
+  bed: () => S.settings.bed,
+  sheet: () => S.settings.sheet,
+  margin: () => S.settings.margin,
+  visibleInstances: () => sheetInstances(),
+  part: geomOf,
+  selection: () => S.selection,
+  problems,
+  head: () => machine?.head(),
+  locked: () => !!S.nesting,
+  select(ids) { S.selection = new Set(ids); paintSelection(); },
+  toggleSelect(id) { S.selection.has(id) ? S.selection.delete(id) : S.selection.add(id); paintSelection(); },
+  selectInRect(r, add) {
+    const sb = sheetBox(), ids = add ? new Set(S.selection) : new Set();
+    for (const i of sheetInstances()) { const b = instanceBounds(geomOf(i.part), i); if (b.x + sb.x >= r.x0 && b.y + sb.y >= r.y0 && b.x + b.width + sb.x <= r.x1 && b.y + b.height + sb.y <= r.y1) ids.add(i.id); }
+    S.selection = ids; paintSelection();
+  },
+  beginChange() { commit(); },
+  moveSelection(dx, dy) {
+    // Tope en las orillas de la cama: el diseño no puede salir del área de trabajo.
+    const b = selectionBounds(), sh = S.settings.sheet, bed = S.settings.bed;
+    if (b) { const x0 = b.x + sh.x, y0 = b.y + sh.y; dx = Math.max(-x0, Math.min(dx, bed.width - (x0 + b.width))); dy = Math.max(-y0, Math.min(dy, bed.height - (y0 + b.height))); if (b.width > bed.width) dx = -x0; if (b.height > bed.height) dy = -y0; }
+    for (const i of S.instances) if (S.selection.has(i.id)) { i.x += dx; i.y += dy; }
+    paintSelection();
+    return [dx, dy];
+  },
+  // Guías inteligentes: la selección se pega a orillas y centros de la hoja y de las otras piezas.
+  snapTargets() {
+    const sb = sheetBox(), xs = [0, sb.width / 2, sb.width], ys = [0, sb.height / 2, sb.height];
+    for (const i of sheetInstances()) { if (S.selection.has(i.id)) continue; const b = instanceBounds(geomOf(i.part), i); xs.push(b.x, b.x + b.width / 2, b.x + b.width); ys.push(b.y, b.y + b.height / 2, b.y + b.height); }
+    return {xs, ys};
+  },
+  endChange() { afterLayoutChange(); },
+  onZoom: (z) => { $('zoomLabel').textContent = Math.round(z * 100 / 2) + '%'; },
+  onContext: (ev, inst, mm) => openContextMenu(ev, inst, mm),
+  onDoubleClick: (inst) => { const p = inst && partById.get(inst.part); if (p?.text) textDialog(p); },
+  camera: () => cameraLayer(),
+  selectionBox: () => selectionBounds(),
+  // Estirar en un solo eje solo si todas las piezas están a 0/90/180/270° (si no, se deformaría).
+  canStretch: () => selected().every((i) => Math.abs(((i.rot % 90) + 90) % 90) < 0.01 || Math.abs(((i.rot % 90) + 90) % 90 - 90) < 0.01),
+  resizeSelection: (sx, sy, anchor) => resizeSelection(sx, sy, anchor),
+  onCursor: (mm) => { $('cursorPos').textContent = mm ? `X ${fmt(mm[0])} · Y ${fmt(mm[1])} mm` : ''; },
+});
+
+/* ------------------------------------------------------------ importación */
+async function importFiles(files, {fromBox = false} = {}) {
+  if (S.nesting) return;
+  const added = [];
+  const keepLayout = sheetInstances(0).length === 0 && S.instances.length === 0;
+  for (const f of files) {
+    if (f.error) { toast(`${f.name}: ${f.error}`, 'err'); continue; }
+    try {
+      let design, source = f.path ? {path: f.path, kind: f.kind, mtime: f.mtime || 0} : null;
+      if (f.kind === 'svg') {
+        design = importSVG(f.text, {DOMParser, name: f.name});
+        // Sin medidas físicas: se pregunta la escala (como K40 Whisperer). 72 = Illustrator.
+        if (!design.unitsDeclared) {
+          const upi = await askSvgScale(f.name, design);
+          if (!upi) continue;
+          if (upi !== 96) design = scaleDesign(design, 96 / upi);
+          if (source) source.upi = upi;
+          design.issues = design.issues.filter((i) => i.code !== 'no-units');
+        }
+      }
+      else {
+        const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(Error('No se pudo leer la imagen.')); im.src = f.dataUrl; });
+        const widthMm = await askImageSize(f.name, img.naturalWidth, img.naturalHeight);
+        if (!widthMm) continue;
+        design = imageDesign({name: f.name, href: f.dataUrl, pixelWidth: img.naturalWidth, pixelHeight: img.naturalHeight, widthMm});
+        if (source) source.widthMm = widthMm;
+      }
+      for (const issue of design.issues) if (issue.level !== 'info') toast(`${f.name}: ${issue.message}`, issue.level === 'error' ? 'err' : 'warn', 7000);
+      const pieces = splitDesign(design, {split: S.settings.split, name: f.name.replace(/\.[a-z]+$/i, '')});
+      if (fromBox) for (const g of pieces) for (const e of g.elements) e.noKerf = true; // Box ya compensa el kerf
+      added.push({file: f.name, design, pieces, source});
+    } catch (e) { toast(`${f.name}: ${e.message}`, 'err', 7000); }
+  }
+  if (!added.length) return;
+  commit();
+  let placed = 0, tray = 0;
+  // Desde Box: cada hoja exportada va a su propia hoja, tal cual la acomodó Box.
+  let nextSheet = Math.max(-1, ...S.instances.map((i) => i.sheet)) + 1, firstBoxSheet = null;
+  if (fromBox) added.sort((x, y) => x.file.localeCompare(y.file, 'es', {numeric: true}));
+  for (const a of added) {
+    const boxSheet = fromBox && a.design.bbox.x >= -0.01 && a.design.bbox.y >= -0.01 && a.design.bbox.x + a.design.bbox.width <= sheetBox().width + 0.01 && a.design.bbox.y + a.design.bbox.height <= sheetBox().height + 0.01 ? nextSheet++ : null;
+    if (boxSheet !== null && firstBoxSheet === null) firstBoxSheet = boxSheet;
+    // Las piezas conservan la posición del archivo si es lo primero que entra y cabe en la hoja.
+    const fits = keepLayout && added.length === 1 && a.design.bbox.x >= -0.01 && a.design.bbox.y >= -0.01 && a.design.bbox.x + a.design.bbox.width <= sheetBox().width + 0.01 && a.design.bbox.y + a.design.bbox.height <= sheetBox().height + 0.01;
+    for (const geom of a.pieces) {
+      const part = {id: uid('p'), name: geom.name, file: a.file, rotate: true, geom, ...(a.source ? {source: a.source} : {})};
+      S.parts.push(part); partById.set(part.id, part);
+      const inst = {id: uid('i'), part: part.id, sheet: -1, x: 0, y: 0, rot: 0};
+      if (boxSheet !== null) { inst.sheet = boxSheet; inst.x = geom.center[0]; inst.y = geom.center[1]; placed++; }
+      else if (fits) { inst.sheet = 0; inst.x = geom.center[0]; inst.y = geom.center[1]; placed++; } else tray++;
+      S.instances.push(inst);
+    }
+  }
+  syncPlan();
+  if (firstBoxSheet !== null) S.sheet = firstBoxSheet;
+  refreshAll();
+  const n = added.reduce((s, a) => s + a.pieces.length, 0);
+  status(`${n} pieza${n === 1 ? '' : 's'} importada${n === 1 ? '' : 's'}${placed ? ' en su posición del archivo' : ''}.`);
+  if (tray) toast(`${tray} pieza${tray === 1 ? '' : 's'} en la bandeja. Pulsa Acomodar para colocarlas.`, 'info');
+}
+/**
+ * Recargar diseño (como K40 Whisperer): vuelve a leer del disco los archivos de las piezas seleccionadas (o de
+ * todas) con la misma escala con que se abrieron. Si el archivo sigue teniendo las mismas piezas, cada una
+ * conserva su lugar, giro y copias; si cambió el número de piezas, las nuevas van a la bandeja.
+ */
+async function reloadDesigns() {
+  if (S.nesting) return;
+  if (!lz.files?.reread) { toast('Solo en la app de escritorio.', 'info'); return; }
+  const scope = S.selection.size ? [...new Set(selected().map((i) => i.part))].map((id) => partById.get(id)) : S.parts;
+  const paths = [...new Set(scope.map((p) => p?.source?.path).filter(Boolean))];
+  if (!paths.length) { toast(S.selection.size ? 'Lo seleccionado no viene de un archivo (texto, formas o Box).' : 'No hay diseños abiertos desde un archivo.', 'info'); return; }
+  let changed = 0, same = 0, moved = 0; const fails = [];
+  const results = [];
+  for (const path of paths) {
+    const [f] = (await lz.files.reread(path)) || [];
+    if (!f || f.error) { fails.push(`${path.split(/[\\/]/).pop()}: ${f?.error || 'no se encontró'}`); continue; }
+    const old = S.parts.filter((p) => p.source?.path === path), src = old[0].source;
+    try {
+      let design;
+      if (f.kind === 'svg') { design = importSVG(f.text, {DOMParser, name: f.name}); if (!design.unitsDeclared && src.upi && src.upi !== 96) design = scaleDesign(design, 96 / src.upi); }
+      else { const img = await loadImage(f.dataUrl); design = imageDesign({name: f.name, href: f.dataUrl, pixelWidth: img.naturalWidth, pixelHeight: img.naturalHeight, widthMm: src.widthMm}); }
+      const pieces = splitDesign(design, {split: S.settings.split, name: f.name.replace(/\.[a-z]+$/i, '')});
+      results.push({path, f, old, pieces, src});
+    } catch (e) { fails.push(`${f.name}: ${e.message}`); }
+  }
+  if (results.length) commit();
+  for (const {f, old, pieces, src} of results) {
+    const source = {...src, mtime: f.mtime || 0};
+    if (pieces.length === old.length) {
+      // Cada pieza nueva va con la vieja que estaba en el mismo lugar del archivo (el orden puede cambiar).
+      const pairs = [];
+      old.forEach((p, i) => pieces.forEach((g, j) => pairs.push([Math.hypot((p.geom.center?.[0] ?? 0) - (g.center?.[0] ?? 0), (p.geom.center?.[1] ?? 0) - (g.center?.[1] ?? 0)), i, j])));
+      pairs.sort((a, b) => a[0] - b[0]);
+      const usedO = new Set(), usedN = new Set();
+      for (const [, i, j] of pairs) { if (usedO.has(i) || usedN.has(j)) continue; usedO.add(i); usedN.add(j); old[i].geom = pieces[j]; old[i].source = source; old[i].text = null; }
+      if (f.mtime && f.mtime === src.mtime) same++; else changed++;
+    } else {
+      const ids = new Set(old.map((p) => p.id));
+      S.instances = S.instances.filter((i) => !ids.has(i.part)); S.parts = S.parts.filter((p) => !ids.has(p.id));
+      for (const geom of pieces) { const part = {id: uid('p'), name: geom.name, file: f.name, rotate: true, geom, source}; S.parts.push(part); S.instances.push({id: uid('i'), part: part.id, sheet: -1, x: 0, y: 0, rot: 0}); }
+      moved++;
+    }
+  }
+  reindex(); S.selection.clear(); syncPlan(); refreshAll();
+  const msg = [changed && `${changed} archivo${changed === 1 ? '' : 's'} recargado${changed === 1 ? '' : 's'} en su lugar`, same && `${same} sin cambios`, moved && `${moved} cambió el número de piezas: quedaron en la bandeja`].filter(Boolean).join(' · ');
+  if (msg) toast(msg + '.', moved ? 'warn' : 'ok', 7000);
+  for (const x of fails) toast(x, 'err', 8000);
+}
+/** Diálogo de escala para SVG sin unidades. Devuelve unidades por pulgada o null si se cancela. */
+async function askSvgScale(name, design) {
+  const st = S.settings.svgScale || {upi: 72, ask: true};
+  if (st.ask === false) return st.upi;
+  const base = {w: design.bbox.width || design.widthMm, h: design.bbox.height || design.heightMm};
+  const opts = [[96, 'Inkscape 0.92 o más nuevo'], [90, 'Inkscape 0.91 o más viejo'], [72, 'Adobe Illustrator'], [0, 'Personalizado']];
+  const wrap = el('div', 'scale-opts'); let chosen = st.upi, customIn;
+  const wIn = el('input'), hIn = el('input'); wIn.type = hIn.type = 'number'; wIn.step = hIn.step = '0.01';
+  const paint = () => { const u = chosen || Number(customIn.value) || 72; wIn.value = (base.w * 96 / u).toFixed(3); hIn.value = (base.h * 96 / u).toFixed(3); };
+  for (const [u, label] of opts) {
+    const l = el('label', 'check'); const r = el('input'); r.type = 'radio'; r.name = 'svgu'; r.checked = u ? u === st.upi : ![96, 90, 72].includes(st.upi);
+    r.onchange = () => { chosen = u; paint(); };
+    l.append(r, document.createTextNode(u ? ` ${u} unidades por pulgada · ${label}` : ' Personalizado: '));
+    if (!u) { customIn = el('input'); customIn.type = 'number'; customIn.className = 'inline'; customIn.value = [96, 90, 72].includes(st.upi) ? 72 : st.upi; customIn.oninput = () => { chosen = 0; r.checked = true; paint(); }; l.append(customIn, document.createTextNode(' unidades/in')); }
+    wrap.append(l);
+  }
+  // Escribir el ancho o alto real también calcula la escala.
+  wIn.oninput = () => { const v = Number(wIn.value); if (v > 0) { chosen = 0; customIn.value = (base.w * 96 / v).toFixed(4); wrap.querySelectorAll('input[type=radio]')[3].checked = true; hIn.value = (base.h * v / base.w).toFixed(3); } };
+  hIn.oninput = () => { const v = Number(hIn.value); if (v > 0) { chosen = 0; customIn.value = (base.h * 96 / v).toFixed(4); wrap.querySelectorAll('input[type=radio]')[3].checked = true; wIn.value = (base.w * v / base.h).toFixed(3); } };
+  const lw = el('label', '', 'Ancho (mm)'); lw.append(wIn); const lh = el('label', '', 'Alto (mm)'); lh.append(hIn);
+  const g = el('div', 'grid2'); g.append(lw, lh);
+  const remember = el('label', 'check'); const rc = el('input'); rc.type = 'checkbox'; remember.append(rc, document.createTextNode(' Usar siempre esta escala y no volver a preguntar (se cambia en ⚙)'));
+  paint();
+  const r = await modal('Escala del SVG', [el('p', '', `«${name}» no dice su tamaño físico. ¿En qué escala se guardó?`), wrap, g, remember], [{label: 'Cancelar', value: 'no'}, {label: 'Abrir', value: 'yes', kind: 'primary'}]);
+  if (r !== 'yes') return null;
+  const upi = chosen || Number(customIn.value);
+  if (!(upi > 1 && upi < 10000)) { toast('Escala no válida.', 'warn'); return null; }
+  S.settings.svgScale = {upi, ask: !rc.checked}; saveSettings();
+  return upi;
+}
+/** Tamaño de una foto al importarla: por resolución (ppp) o escribiendo el ancho/alto. Devuelve el ancho en mm. */
+async function askImageSize(name, pw, ph) {
+  const st = S.settings.imgSize || {dpi: 254, ask: true};
+  const fitW = (w) => { const sb = sheetBox(); const k = Math.min(1, sb.width / w, sb.height / (w * ph / pw)); return w * k; };
+  if (st.ask === false) return fitW(pw * 25.4 / st.dpi);
+  const dpi = numIn(st.dpi, 10, 2400, 1), wIn = numIn(0, 0.1, 5000, 0.1), hIn = numIn(0, 0.1, 5000, 0.1);
+  const paint = () => { const w = pw * 25.4 / (Number(dpi.value) || 254); wIn.value = w.toFixed(1); hIn.value = (w * ph / pw).toFixed(1); };
+  dpi.oninput = paint;
+  wIn.oninput = () => { const v = Number(wIn.value); if (v > 0) { dpi.value = (pw * 25.4 / v).toFixed(1); hIn.value = (v * ph / pw).toFixed(1); } };
+  hIn.oninput = () => { const v = Number(hIn.value); if (v > 0) { const w = v * pw / ph; dpi.value = (pw * 25.4 / w).toFixed(1); wIn.value = w.toFixed(1); } };
+  paint();
+  const presets = el('div', 'row gap wrap');
+  for (const [v, t] of [[96, '96 ppp (pantalla)'], [254, '254 ppp (grabado)'], [300, '300 ppp (impresión)']]) { const b = el('button', 'btn', t); b.type = 'button'; b.onclick = () => { dpi.value = v; paint(); }; presets.append(b); }
+  const g = el('div', 'grid3'); g.append(labeled('Resolución (ppp)', dpi), labeled('Ancho (mm)', wIn), labeled('Alto (mm)', hIn));
+  const remember = el('label', 'check'); const rc = el('input'); rc.type = 'checkbox'; remember.append(rc, document.createTextNode(' Usar siempre esta resolución y no volver a preguntar (se cambia en ⚙)'));
+  const r = await modal('Tamaño de la imagen', [el('p', '', `«${name}» mide ${pw} × ${ph} píxeles. ¿De qué tamaño la quieres?`), presets, g, remember], [{label: 'Cancelar', value: 'no'}, {label: 'Abrir', value: 'yes', kind: 'primary'}]);
+  if (r !== 'yes') return null;
+  const d = Number(dpi.value);
+  if (!(d >= 10 && d <= 2400)) { toast('Resolución no válida.', 'warn'); return null; }
+  S.settings.imgSize = {dpi: d, ask: !rc.checked}; saveSettings();
+  return pw * 25.4 / d;
+}
+/** Escala un diseño entero (coordenadas del documento) por f. */
+function scaleDesign(d, f) {
+  const m = [f, 0, 0, f, 0, 0], p = (q) => [q[0] * f, q[1] * f];
+  const elements = d.elements.map((e) => ({...e, stroke: e.stroke ? {...e.stroke, widthMm: e.stroke.widthMm * f} : null, subpaths: e.subpaths.map((sp) => ({...sp, points: sp.points.map(p)}))}));
+  const images = d.images.map((im) => ({...im, matrix: mul(m, im.matrix), corners: im.corners.map(p)}));
+  return {...d, elements, images, widthMm: d.widthMm * f, heightMm: d.heightMm * f, bbox: {x: d.bbox.x * f, y: d.bbox.y * f, width: d.bbox.width * f, height: d.bbox.height * f}};
+}
+function projectLayers() {
+  const els = [], ims = [];
+  for (const p of S.parts) { els.push(...p.geom.elements); ims.push(...p.geom.images); }
+  return layersOf(els, ims);
+}
+
+/* ------------------------------------------------------------ lista de piezas */
+function thumb(geom) {
+  const s = Math.max(geom.width, geom.height) || 1, k = 44 / s;
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '-24 -24 48 48');
+  const add = (d, stroke, fill) => { const p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); p.setAttribute('fill', fill); p.setAttribute('stroke', stroke); p.setAttribute('stroke-width', '0.9'); p.setAttribute('fill-rule', 'evenodd'); svg.append(p); };
+  const dOf = (rings) => rings.map((r) => 'M' + r.map((p) => `${(p[0] * k).toFixed(2)} ${(p[1] * k).toFixed(2)}`).join('L') + 'Z').join('');
+  // Fondo claro como la hoja: negro, azul y rojo se ven igual que en la mesa.
+  const bg = document.createElementNS(ns, 'rect'); for (const [k2, v] of [['x', -24], ['y', -24], ['width', 48], ['height', 48], ['rx', 4], ['fill', '#ece6da']]) bg.setAttribute(k2, v); svg.append(bg);
+  add(dOf(geom.rings), 'none', 'rgba(120,90,50,.10)');
+  for (const e of geom.elements) if (e.fill && /^#[0-9a-f]{6}$/.test(e.fill.color)) add(e.subpaths.map((s) => 'M' + s.points.map((p) => `${(p[0] * k).toFixed(2)} ${(p[1] * k).toFixed(2)}`).join('L') + 'Z').join(''), 'none', e.fill.color);
+  for (const e of geom.elements) if (e.stroke) add(e.subpaths.map((s) => 'M' + s.points.map((p) => `${(p[0] * k).toFixed(2)} ${(p[1] * k).toFixed(2)}`).join('L') + (s.closed ? 'Z' : '')).join(''), /^#[0-9a-f]{6}$/.test(e.stroke.color) ? e.stroke.color : '#666', 'none');
+  if (geom.images.length) add(dOf([geom.rings[0]]), '#8c97a5', 'rgba(140,151,165,.25)');
+  return svg;
+}
+function paintParts() {
+  const list = $('partList'); list.replaceChildren();
+  $('emptyParts').hidden = S.parts.length > 0;
+  $('partCount').textContent = S.parts.length;
+  const selParts = new Set([...S.selection].map((id) => S.instances.find((i) => i.id === id)?.part));
+  for (const p of S.parts) {
+    const mine = S.instances.filter((i) => i.part === p.id), tray = mine.filter((i) => i.sheet < 0).length;
+    const row = el('div', 'part' + (selParts.has(p.id) ? ' sel' : ''));
+    row.draggable = true; row.dataset.part = p.id;
+    const t = el('div', 'thumb'); t.append(thumb(p.geom));
+    const info = el('div', 'info');
+    info.append(el('div', 'name', p.name), el('div', 'dims', `${fmt(p.geom.width)} × ${fmt(p.geom.height)} mm`));
+    const ctl = el('div', 'ctl');
+    const copies = el('input'); copies.type = 'number'; copies.min = 0; copies.max = 500; copies.value = mine.length; copies.title = 'Copias';
+    copies.onchange = () => setCopies(p.id, Math.max(0, Math.min(500, Math.round(Number(copies.value) || 0))));
+    const rot = el('label', 'check small'); const rc = el('input'); rc.type = 'checkbox'; rc.checked = p.rotate !== false; rc.onchange = () => { commit(); p.rotate = rc.checked; };
+    rot.title = 'Permitir girar esta pieza al acomodar (desmárcalo si tiene veta o texto que debe quedar derecho)';
+    rot.append(rc, document.createTextNode('girar'));
+    const x = el('button', 'x', '✕'); x.title = 'Quitar pieza'; x.onclick = () => removePart(p.id);
+    ctl.append(document.createTextNode('copias'), copies, rot, x);
+    info.append(ctl);
+    if (tray) info.append(el('div', 'tray', `${tray} en la bandeja`));
+    row.append(t, info);
+    row.onclick = (e) => { if (e.target.closest('input,button,label')) return; S.selection = new Set(mine.filter((i) => i.sheet === S.sheet).map((i) => i.id)); paintSelection(); };
+    row.ondragstart = (e) => e.dataTransfer.setData('text/lz-part', p.id);
+    list.append(row);
+  }
+}
+function setCopies(partId, n) {
+  if (S.nesting) return;
+  const mine = S.instances.filter((i) => i.part === partId);
+  if (n === mine.length) return;
+  commit();
+  if (n > mine.length) for (let k = mine.length; k < n; k++) S.instances.push({id: uid('i'), part: partId, sheet: -1, x: 0, y: 0, rot: 0});
+  else {
+    // Primero se quitan las de la bandeja, luego las últimas colocadas.
+    const order = [...mine].sort((a, b) => (a.sheet < 0 ? -1 : 1) - (b.sheet < 0 ? -1 : 1));
+    const drop = new Set(order.slice(0, mine.length - n).map((i) => i.id));
+    S.instances = S.instances.filter((i) => !drop.has(i.id));
+  }
+  refreshAll();
+}
+function removePart(id) {
+  if (S.nesting) return;
+  commit();
+  S.parts = S.parts.filter((p) => p.id !== id); S.instances = S.instances.filter((i) => i.part !== id); reindex();
+  // Capas que ya no existen se quitan de la asignación.
+  const keys = new Set(projectLayers().map((l) => l.key));
+  for (const k of Object.keys(S.plan.assignment)) if (!keys.has(k)) delete S.plan.assignment[k];
+  refreshAll();
+}
+
+/* ------------------------------------------------------------ hojas */
+function paintSheets() {
+  const used = Math.max(0, ...S.instances.map((i) => i.sheet)) + 1;
+  S.sheetCount = Math.max(1, used);
+  if (S.sheet >= S.sheetCount) S.sheet = S.sheetCount - 1;
+  const tabs = $('sheetTabs'); tabs.replaceChildren();
+  for (let k = 0; k < S.sheetCount; k++) {
+    const b = el('button', 'sheet-tab' + (k === S.sheet ? ' active' : ''));
+    b.append(document.createTextNode(`Hoja ${k + 1}`), el('small', '', `${sheetInstances(k).length} piezas`));
+    b.onclick = () => { S.sheet = k; S.selection.clear(); refreshAll(); };
+    tabs.append(b);
+  }
+  $('dropHint').hidden = S.parts.length > 0;
+  const tray = S.instances.filter((i) => i.sheet < 0).length;
+  $('trayBanner').hidden = !tray || !!S.nesting;
+  $('trayBanner').textContent = `${tray} pieza${tray === 1 ? '' : 's'} sin colocar · pulsa Acomodar o arrastra una pieza de la lista a la hoja`;
+}
+function paintSelection() {
+  paintNumbar();
+  const n = S.selection.size;
+  $('selInfo').textContent = n ? `${n} seleccionada${n === 1 ? '' : 's'} · R gira 90° · [ ] giran 15° · flechas mueven · Supr quita · Ctrl+D duplica` : `${sheetInstances().length} piezas en la hoja`;
+  view.redraw();
+  paintPartsSel();
+}
+function paintPartsSel() {
+  const selParts = new Set([...S.selection].map((id) => S.instances.find((i) => i.id === id)?.part));
+  for (const row of $('partList').children) row.classList.toggle('sel', selParts.has(row.dataset.part));
+}
+/** Regresa a la cama cualquier pieza que haya quedado fuera (girar, escalar, teclear una posición…). */
+function keepInBed() {
+  const sh = S.settings.sheet, bed = S.settings.bed;
+  for (const i of S.instances) {
+    if (i.sheet < 0 || !geomOf(i.part)) continue;
+    const b = instanceBounds(geomOf(i.part), i), x0 = b.x + sh.x, y0 = b.y + sh.y;
+    const dx = b.width > bed.width ? -x0 : Math.max(-x0, Math.min(0, bed.width - (x0 + b.width))), dy = b.height > bed.height ? -y0 : Math.max(-y0, Math.min(0, bed.height - (y0 + b.height)));
+    if (Math.abs(dx) > 1e-9 || Math.abs(dy) > 1e-9) { i.x += dx; i.y += dy; }
+  }
+}
+function afterLayoutChange() { keepInBed(); problemCache.key = ''; markDirty(); paintSheets(); paintSelection(); scheduleAnalysis(); }
+function refreshAll() { keepInBed(); problemCache.key = ''; paintParts(); paintSheets(); paintSelection(); paintPlan(); scheduleAnalysis(); paintTitle(); paintUndo(); }
+
+/* ------------------------------------------------------------ edición con teclado */
+function rotateSelection(deg) {
+  if (!S.selection.size || S.nesting) return;
+  commit();
+  const sel = S.instances.filter((i) => S.selection.has(i.id));
+  // Un grupo gira alrededor de su centro común.
+  const cx = sel.reduce((s, i) => s + i.x, 0) / sel.length, cy = sel.reduce((s, i) => s + i.y, 0) / sel.length;
+  const r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+  for (const i of sel) { const dx = i.x - cx, dy = i.y - cy; i.x = cx + c * dx - s * dy; i.y = cy + s * dx + c * dy; i.rot = ((i.rot + deg) % 360 + 360) % 360; }
+  afterLayoutChange();
+}
+function nudge(dx, dy) { if (!S.selection.size || S.nesting) return; commit(); for (const i of S.instances) if (S.selection.has(i.id)) { i.x += dx; i.y += dy; } afterLayoutChange(); }
+function deleteSelection() {
+  if (!S.selection.size || S.nesting) return;
+  commit(); S.instances = S.instances.filter((i) => !S.selection.has(i.id)); S.selection.clear(); refreshAll();
+}
+function duplicateSelection() {
+  if (!S.selection.size || S.nesting) return;
+  commit();
+  const ids = [];
+  for (const i of S.instances.filter((x) => S.selection.has(x.id))) { const c = {...i, id: uid('i'), x: i.x + 5, y: i.y + 5}; S.instances.push(c); ids.push(c.id); }
+  S.selection = new Set(ids); refreshAll();
+}
+/* Portapapeles interno: copias de piezas (también entre hojas). */
+let clip = null;
+function copySelection(cut = false) {
+  const sel = selected(); if (!sel.length || S.nesting) return;
+  clip = {items: sel.map((i) => ({part: i.part, x: i.x, y: i.y, rot: i.rot, sheet: i.sheet})), parts: new Map(sel.map((i) => [i.part, partById.get(i.part)])), pastes: 0};
+  if (cut) { commit(); S.instances = S.instances.filter((i) => !S.selection.has(i.id)); S.selection.clear(); refreshAll(); status(`${sel.length} pieza${sel.length === 1 ? '' : 's'} cortada${sel.length === 1 ? '' : 's'}. Ctrl+V para pegar.`); }
+  else status(`${sel.length} pieza${sel.length === 1 ? '' : 's'} copiada${sel.length === 1 ? '' : 's'}. Ctrl+V para pegar (también en otra hoja).`);
+}
+function pasteClip(at = null) {
+  if (!clip || S.nesting) return;
+  commit();
+  for (const [id, part] of clip.parts) if (!partById.has(id) && part) { S.parts.push(part); partById.set(id, part); }
+  const same = clip.items.some((i) => i.sheet === S.sheet), k = same || at ? ++clip.pastes : 0;
+  let ox = same && !at ? 5 * k : 0, oy = ox;
+  if (at) { const sh = sheetBox(), cx = clip.items.reduce((s, i) => s + i.x, 0) / clip.items.length, cy = clip.items.reduce((s, i) => s + i.y, 0) / clip.items.length; ox = at[0] - sh.x - cx; oy = at[1] - sh.y - cy; }
+  const ids = [];
+  for (const it of clip.items) { if (!partById.has(it.part)) continue; const inst = {id: uid('i'), part: it.part, sheet: S.sheet, x: it.x + ox, y: it.y + oy, rot: it.rot}; S.instances.push(inst); ids.push(inst.id); }
+  S.selection = new Set(ids); syncPlan(); refreshAll();
+}
+window.addEventListener('keydown', (e) => {
+  if ($('modal').open || document.querySelector('main.layout').hidden) return;
+  const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName);
+  const ctrl = e.ctrlKey || e.metaKey;
+  if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); saveProject(e.shiftKey); return; }
+  if (ctrl && e.key.toLowerCase() === 'o') { e.preventDefault(); openProject(); return; }
+  if (ctrl && e.key.toLowerCase() === 'i') { e.preventDefault(); pickFiles(); return; }
+  if ((ctrl && e.key.toLowerCase() === 'r') || e.key === 'F5') { e.preventDefault(); reloadDesigns(); return; }
+  if (typing) return;
+  if (ctrl && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); return; }
+  if (ctrl && e.key.toLowerCase() === 'y') { e.preventDefault(); doRedo(); return; }
+  if (ctrl && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicateSelection(); return; }
+  if (ctrl && e.key.toLowerCase() === 'c') { e.preventDefault(); copySelection(); return; }
+  if (ctrl && e.key.toLowerCase() === 'x') { e.preventDefault(); copySelection(true); return; }
+  if (ctrl && e.key.toLowerCase() === 'v') { e.preventDefault(); pasteClip(); return; }
+  if (ctrl && e.key.toLowerCase() === 'g') { e.preventDefault(); e.shiftKey ? ungroupSelection() : groupSelection(); return; }
+  if (ctrl && e.key.toLowerCase() === 'a') { e.preventDefault(); S.selection = new Set(sheetInstances().map((i) => i.id)); paintSelection(); return; }
+  const step = e.shiftKey ? 10 : 1;
+  switch (e.key) {
+    case 'r': case 'R': rotateSelection(e.shiftKey ? -90 : 90); break;
+    case '[': rotateSelection(-15); break;
+    case ']': rotateSelection(15); break;
+    case 'Delete': case 'Backspace': deleteSelection(); break;
+    case 'ArrowLeft': nudge(-step, 0); break;
+    case 'ArrowRight': nudge(step, 0); break;
+    case 'ArrowUp': nudge(0, -step); break;
+    case 'ArrowDown': nudge(0, step); break;
+    case 'f': case 'F': view.fit(); break;
+    case 'p': case 'P': previewJob(); break;
+    case 't': case 'T': textDialog(); break;
+    case 'Escape': S.selection.clear(); paintSelection(); break;
+    default: return;
+  }
+  e.preventDefault();
+});
+
+
+/* ------------------------------------------------------------ edición tipo LightBurn */
+const selected = () => S.instances.filter((i) => S.selection.has(i.id));
+function selectionBounds(list = selected()) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const i of list) { const b = instanceBounds(geomOf(i.part), i); x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.width); y1 = Math.max(y1, b.y + b.height); }
+  return list.length ? {x: x0, y: y0, width: x1 - x0, height: y1 - y0} : null;
+}
+/** Transforma la geometría de una pieza (todas sus copias): escala o espejo alrededor de su centro. */
+function transformPart(partId, m) {
+  const p = partById.get(partId); if (!p) return;
+  const g = p.geom, f = (q) => applyM(m, q), det = Math.abs(m[0] * m[3] - m[1] * m[2]);
+  const geom = {...g,
+    elements: g.elements.map((e) => ({...e, subpaths: e.subpaths.map((sp) => ({...sp, points: sp.points.map(f)}))})),
+    images: g.images.map((im) => ({...im, matrix: mul(m, im.matrix), corners: im.corners.map(f)})),
+    rings: g.rings.map((r) => r.map(f)), area: g.area * det,
+    width: Math.abs(m[0]) * g.width + Math.abs(m[2]) * g.height, height: Math.abs(m[1]) * g.width + Math.abs(m[3]) * g.height};
+  p.geom = geom;
+  // Texto editable: una escala pareja se recuerda en el alto; espejo o estirado lo dejan como dibujo.
+  if (p.text) { const uni = Math.abs(m[1]) < 1e-9 && Math.abs(m[2]) < 1e-9 && m[0] > 0 && Math.abs(m[0] - m[3]) < 1e-6; p.text = uni ? {...p.text, height: p.text.height * m[0], spacing: p.text.spacing * m[0]} : null; }
+}
+let numLock = true;
+function paintNumbar() {
+  const sel = selected(), b = selectionBounds(sel), bar = $('numbar');
+  bar.classList.toggle('off', !b);
+  const set = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v === '' ? '' : Number(v).toFixed(id === 'nbR' ? 0 : 2); };
+  set('nbX', b ? b.x : ''); set('nbY', b ? b.y : ''); set('nbW', b ? b.width : ''); set('nbH', b ? b.height : '');
+  set('nbR', sel.length === 1 ? sel[0].rot : '');
+  $('nbR').disabled = sel.length !== 1;
+  const one = new Set(sel.map((i) => i.part)).size === 1;
+  for (const id of ['nbW', 'nbH']) { $(id).disabled = !one; $(id).title = one ? 'Cambia el tamaño de la pieza (todas sus copias)' : 'Selecciona copias de una sola pieza para cambiar su tamaño'; }
+  $('nbLock').setAttribute('aria-pressed', String(numLock));
+}
+function initNumbar() {
+  $('nbLock').onclick = () => { numLock = !numLock; paintNumbar(); };
+  const num = (id) => Number($(id).value);
+  $('nbX').onchange = $('nbY').onchange = () => { const b = selectionBounds(); if (!b) return; const dx = num('nbX') - b.x, dy = num('nbY') - b.y; if (!Number.isFinite(dx + dy)) return; commit(); for (const i of selected()) { i.x += dx; i.y += dy; } document.activeElement?.blur(); afterLayoutChange(); };
+  const resize = (axis) => {
+    const sel = selected(), b = selectionBounds(sel); if (!b || new Set(sel.map((i) => i.part)).size !== 1) return;
+    const w = num('nbW'), h = num('nbH');
+    if (!(w > 0.1 && h > 0.1)) { paintNumbar(); return; }
+    let sx = w / b.width, sy = h / b.height;
+    if (numLock) { if (axis === 'w') sy = sx; else sx = sy; }
+    // El tamaño se mide en la hoja (ya girada): se convierte al sistema de la pieza.
+    const r = (sel[0].rot % 180 + 180) % 180;
+    const [px, py] = Math.abs(r - 90) < 45 ? [sy, sx] : [sx, sy];
+    commit();
+    // Como en LightBurn: la esquina superior izquierda de cada copia se queda en su lugar.
+    const copies = S.instances.filter((i) => i.part === sel[0].part), before = copies.map((i) => instanceBounds(geomOf(i.part), i));
+    transformPart(sel[0].part, [px, 0, 0, py, 0, 0]);
+    copies.forEach((i, k) => { const a = instanceBounds(geomOf(i.part), i); i.x += before[k].x - a.x; i.y += before[k].y - a.y; });
+    document.activeElement?.blur(); refreshAll();
+  };
+  $('nbW').onchange = () => resize('w'); $('nbH').onchange = () => resize('h');
+  $('nbR').onchange = () => { const i = selected()[0], v = num('nbR'); if (!i || !Number.isFinite(v)) return; commit(); i.rot = ((v % 360) + 360) % 360; document.activeElement?.blur(); afterLayoutChange(); };
+}
+/** Escala la selección desde una orilla (ancla en coordenadas de la hoja). Afecta a la pieza y a todas sus copias. */
+function resizeSelection(sx, sy, anchor) {
+  const sel = selected(); if (!sel.length) return;
+  const parts = [...new Set(sel.map((i) => i.part))];
+  commit();
+  const before = new Map(S.instances.filter((i) => parts.includes(i.part)).map((i) => [i.id, instanceBounds(geomOf(i.part), i)]));
+  for (const id of parts) {
+    const ref = sel.find((i) => i.part === id), r = (((ref.rot % 180) + 180) % 180);
+    const [px, py] = Math.abs(r - 90) < 45 ? [sy, sx] : [sx, sy];
+    transformPart(id, [px, 0, 0, py, 0, 0]);
+  }
+  for (const i of S.instances) {
+    const b0 = before.get(i.id); if (!b0) continue;
+    const b1 = instanceBounds(geomOf(i.part), i);
+    // Seleccionadas: crecen desde el ancla. Otras copias: su esquina superior izquierda no se mueve.
+    const tx = S.selection.has(i.id) ? anchor[0] + (b0.x - anchor[0]) * sx : b0.x, ty = S.selection.has(i.id) ? anchor[1] + (b0.y - anchor[1]) * sy : b0.y;
+    i.x += tx - b1.x; i.y += ty - b1.y;
+  }
+  refreshAll();
+  const b = selectionBounds(); if (b) status(`Tamaño: ${fmt(b.width)} × ${fmt(b.height)} mm (todas las copias de la pieza).`);
+}
+function mirrorSelection(horizontal) {
+  const parts = [...new Set(selected().map((i) => i.part))]; if (!parts.length) return;
+  commit();
+  for (const id of parts) transformPart(id, horizontal ? [-1, 0, 0, 1, 0, 0] : [1, 0, 0, -1, 0, 0]);
+  refreshAll(); toast(`Espejo aplicado a ${parts.length === 1 ? 'la pieza' : parts.length + ' piezas'} (todas sus copias).`, 'ok');
+}
+function alignSelection(how) {
+  const sel = selected(); if (!sel.length) return;
+  const sb = sheetBox(), all = sel.length === 1 ? {x: 0, y: 0, width: sb.width, height: sb.height} : selectionBounds(sel);
+  commit();
+  for (const i of sel) {
+    const b = instanceBounds(geomOf(i.part), i);
+    if (how === 'left') i.x += all.x - b.x;
+    if (how === 'right') i.x += all.x + all.width - (b.x + b.width);
+    if (how === 'top') i.y += all.y - b.y;
+    if (how === 'bottom') i.y += all.y + all.height - (b.y + b.height);
+    if (how === 'hcenter') i.x += all.x + all.width / 2 - (b.x + b.width / 2);
+    if (how === 'vcenter') i.y += all.y + all.height / 2 - (b.y + b.height / 2);
+  }
+  afterLayoutChange();
+}
+function centerOnSheet() {
+  const sel = selected(), b = selectionBounds(sel); if (!b) return;
+  const sb = sheetBox(), dx = sb.width / 2 - (b.x + b.width / 2), dy = sb.height / 2 - (b.y + b.height / 2);
+  commit(); for (const i of sel) { i.x += dx; i.y += dy; } afterLayoutChange();
+}
+function toTray() { const sel = selected(); if (!sel.length) return; commit(); for (const i of sel) i.sheet = -1; S.selection.clear(); refreshAll(); }
+
+/* Imágenes: se aplican a la pieza (todas sus copias) y siempre se puede volver al original. */
+const imageParts = () => [...new Set(selected().map((i) => i.part))].map((id) => partById.get(id)).filter((p) => p?.geom.images.length);
+async function applyImage(adj, label) {
+  const parts = imageParts(); if (!parts.length) return;
+  status('Procesando imagen…');
+  try {
+    const next = [];
+    for (const p of parts) {
+      const images = [];
+      for (const im of p.geom.images) {
+        const orig = im.origHref || im.href, prevAdj = im.adjust || {};
+        const a = typeof adj === 'function' ? adj(prevAdj) : adj;
+        images.push({...im, origHref: orig, adjust: a, href: a ? await adjustImage(orig, a) : orig});
+      }
+      next.push([p, images]);
+    }
+    commit();
+    for (const [p, images] of next) p.geom = {...p.geom, images};
+    refreshAll(); status(label);
+  } catch (e) { toast('No se pudo procesar la imagen: ' + e.message, 'err'); }
+}
+async function imageAdjustDialog() {
+  const parts = imageParts(); if (!parts.length) return;
+  const first = parts[0].geom.images[0], base = first.origHref || first.href, a = {gray: true, invert: false, brightness: 0, contrast: 0, gamma: 1, ...(first.adjust || {})};
+  const prev = el('img', 'adj-preview'); prev.src = first.href;
+  const slider = (label, key, min, max, step) => { const l = el('label', '', `${label} `); const v = el('b', '', String(a[key])); const r = el('input'); r.type = 'range'; r.min = min; r.max = max; r.step = step; r.value = a[key]; r.oninput = () => { a[key] = Number(r.value); v.textContent = String(a[key]); update(); }; l.append(v, r); return l; };
+  const check = (label, key) => { const l = el('label', 'check'); const c = el('input'); c.type = 'checkbox'; c.checked = !!a[key]; c.onchange = () => { a[key] = c.checked; update(); }; l.append(c, document.createTextNode(label)); return l; };
+  let pending = 0;
+  const update = () => { const n = ++pending; setTimeout(async () => { if (n !== pending) return; try { prev.src = await adjustImage(base, a); } catch {} }, 120); };
+  const body = [prev, check(' Escala de grises', 'gray'), check(' Invertir (para materiales oscuros, vidrio o acrílico por detrás)', 'invert'), slider('Brillo', 'brightness', -100, 100, 1), slider('Contraste', 'contrast', -100, 100, 1), slider('Gamma', 'gamma', 0.2, 3, 0.05),
+    el('p', 'note', 'Se aplica a la imagen de la pieza y a todas sus copias. «Original» la regresa como la importaste.')];
+  update();
+  const r = await modal('Ajustar imagen', body, [{label: 'Original', value: 'orig'}, {label: 'Cancelar', value: 'no'}, {label: 'Aplicar', value: 'yes', kind: 'primary'}]);
+  if (r === 'yes') applyImage({...a}, 'Imagen ajustada.');
+  if (r === 'orig') applyImage(null, 'Imagen original restaurada.');
+}
+
+function openContextMenu(ev, inst, mm = null) {
+  const menu = $('ctxmenu'), sel = selected(), any = sel.length > 0, imgs = imageParts().length > 0;
+  const items = [];
+  const add = (label, run, {key = '', disabled = false} = {}) => items.push({label, run, key, disabled});
+  const sep = (head) => items.push({sep: true, head});
+  if (any) {
+    add('Copiar', () => copySelection(), {key: 'Ctrl+C'});
+    if (sel.some((i) => partById.get(i.part)?.source?.path)) add('Recargar desde el archivo', reloadDesigns, {key: 'Ctrl+R'});
+    add('Cortar', () => copySelection(true), {key: 'Ctrl+X'});
+    add('Duplicar', duplicateSelection, {key: 'Ctrl+D'});
+    add('Girar 90° a la derecha', () => rotateSelection(90), {key: 'R'});
+    add('Girar 90° a la izquierda', () => rotateSelection(-90), {key: 'Shift+R'});
+    add('Espejo horizontal', () => mirrorSelection(true));
+    add('Espejo vertical', () => mirrorSelection(false));
+    if (sel.length === 1 && partById.get(sel[0].part)?.text) add('Editar texto…', () => textDialog(partById.get(sel[0].part)), {key: 'Doble clic'});
+    add('Repetir en matriz…', arrayDialog, {disabled: sel.length !== 1});
+    add('Contorno desplazado (offset)…', offsetDialog, {disabled: sel.length !== 1});
+    if (imgs) add('Trazar imagen (a vector)…', traceDialog, {disabled: sel.length !== 1});
+    add('Agrupar', groupSelection, {key: 'Ctrl+G', disabled: sel.length < 2});
+    add('Desagrupar', ungroupSelection, {key: 'Ctrl+Shift+G'});
+    add('Cambiar tamaño…', () => { $('nbW').focus(); $('nbW').select(); }, {disabled: new Set(sel.map((i) => i.part)).size !== 1});
+    sep('Posición');
+    add('Centrar en la hoja', centerOnSheet);
+    add(sel.length > 1 ? 'Alinear a la izquierda' : 'Pegar a la izquierda de la hoja', () => alignSelection('left'));
+    add(sel.length > 1 ? 'Alinear a la derecha' : 'Pegar a la derecha de la hoja', () => alignSelection('right'));
+    add(sel.length > 1 ? 'Alinear arriba' : 'Pegar arriba de la hoja', () => alignSelection('top'));
+    add(sel.length > 1 ? 'Alinear abajo' : 'Pegar abajo de la hoja', () => alignSelection('bottom'));
+    add(sel.length > 1 ? 'Centrar en horizontal' : 'Centrar en horizontal en la hoja', () => alignSelection('hcenter'));
+    add(sel.length > 1 ? 'Centrar en vertical' : 'Centrar en vertical en la hoja', () => alignSelection('vcenter'));
+    if (imgs) {
+      sep('Imagen');
+      add('Escala de grises', () => applyImage((p) => ({...p, gray: true}), 'Imagen en escala de grises.'));
+      add('Invertir', () => applyImage((p) => ({gray: true, ...p, invert: !p.invert}), 'Imagen invertida.'));
+      add('Ajustar brillo, contraste…', imageAdjustDialog);
+      add('Volver al original', () => applyImage(null, 'Imagen original restaurada.'));
+    }
+    sep('');
+    add('Llenar la hoja con esta pieza', fillSheet, {disabled: sel.length !== 1});
+    add('Mandar a la bandeja', toTray);
+    add('Eliminar de la hoja', deleteSelection, {key: 'Supr'});
+  } else {
+    add('Pegar aquí', () => pasteClip(mm), {key: 'Ctrl+V', disabled: !clip});
+    add('Recargar diseños desde sus archivos', reloadDesigns, {key: 'Ctrl+R'});
+    add('Importar diseños…', pickFiles, {key: 'Ctrl+I'});
+    add('Seleccionar todo', () => { S.selection = new Set(sheetInstances().map((i) => i.id)); paintSelection(); }, {key: 'Ctrl+A'});
+    add('Acomodar todo', () => startNesting());
+    add('Ver toda la cama', () => view.fit(), {key: 'F'});
+  }
+  menu.replaceChildren(...items.map((it) => {
+    if (it.sep) { const f = document.createDocumentFragment(); f.append(el('hr')); if (it.head) f.append(el('div', 'head', it.head)); return f; }
+    const b = el('button'); b.type = 'button'; b.disabled = it.disabled; b.append(el('span', '', it.label), el('kbd', '', it.key));
+    b.onclick = () => { closeMenu(); it.run(); }; return b;
+  }));
+  menu.hidden = false;
+  const r = menu.getBoundingClientRect();
+  menu.style.left = Math.min(ev.clientX, innerWidth - r.width - 6) + 'px';
+  menu.style.top = Math.min(ev.clientY, innerHeight - r.height - 6) + 'px';
+}
+function closeMenu() { $('ctxmenu').hidden = true; }
+window.addEventListener('pointerdown', (e) => { if (!$('ctxmenu').hidden && !e.target.closest('#ctxmenu')) closeMenu(); }, true);
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); }, true);
+window.addEventListener('blur', closeMenu);
+
+
+
+/* ------------------------------------------------------------ crear: texto, formas, trazar, offset, matriz */
+/** Lugar libre en la hoja para una pieza nueva (sin encimarse con lo que ya está). */
+function freeSpot(geom) {
+  const sb = sheetBox(), cell = 1, {pad, radius} = dilation(S.settings.spacing / cell);
+  const W = Math.floor(sb.width / cell), H = Math.floor(sb.height / cell), sheet = new Sheet(W, H, Math.max(0, Math.ceil(S.settings.margin / cell) - Math.floor(radius)));
+  for (const i of sheetInstances()) {
+    const g = geomOf(i.part); if (!g) continue;
+    const m = rasterize(g.rings, i.rot || 0, cell, pad, radius), gx = Math.floor((i.x + m.ox) / cell), gy = Math.floor((i.y + m.oy) / cell);
+    // Se marca lo que cae dentro de la hoja (las piezas fuera no estorban).
+    for (let k = 0; k < m.spans.length; k += 3) { const y = gy + m.spans[k]; if (y < 0 || y >= H) continue; const a = Math.max(0, gx + m.spans[k + 1]), b = Math.min(W, gx + m.spans[k + 1] + m.spans[k + 2]); if (b > a) sheet.occ.fill(1, y * W + a, y * W + b); }
+  }
+  for (let j = 0; j < H; j++) sheet.refreshRow(j);
+  const m = rasterize(geom.rings, 0, cell, pad, radius), at = sheet.find(m);
+  return at ? [at[0] * cell - m.ox, at[1] * cell - m.oy] : null;
+}
+/** Agrega una pieza nueva en un lugar libre de la hoja actual (o donde se indique). */
+function addPart(geom, name, at = null) {
+  commit();
+  const part = {id: uid('p'), name, file: 'creado', rotate: true, geom};
+  S.parts.push(part); partById.set(part.id, part);
+  const sb = sheetBox(), spot = at || freeSpot(geom), inst = {id: uid('i'), part: part.id, sheet: S.sheet, x: spot ? spot[0] : sb.width / 2, y: spot ? spot[1] : sb.height / 2, rot: 0};
+  S.instances.push(inst); syncPlan();
+  S.selection = new Set([inst.id]); refreshAll();
+  return inst;
+}
+const roleSelect = (def) => { const sel = el('select'); for (const [k, r] of Object.entries(ROLES)) sel.append(new Option(r.label, k)); sel.value = def; return sel; };
+const labeled = (label, input) => { const l = el('label', '', label); l.append(input); return l; };
+const numIn = (v, min, max, step = 'any') => { const i = el('input'); i.type = 'number'; i.value = v; i.min = min; i.max = max; i.step = step; return i; };
+let fonts = null, lastFont = null;
+/** Texto: se elige familia y estilo; el texto queda editable (doble clic) y se rehace al cambiarlo. */
+async function textDialog(editPart = null) {
+  if (!lz.fonts) { toast('El texto solo está disponible en la app de escritorio.', 'warn'); return; }
+  fonts ||= await lz.fonts.list();
+  if (!fonts.length) { toast('No se encontraron fuentes instaladas.', 'warn'); return; }
+  const prevT = editPart?.text || null;
+  const families = new Map(); for (const f of fonts) { const k = f.family || f.name; if (!families.has(k)) families.set(k, []); families.get(k).push(f); }
+  const ta = el('textarea'); ta.rows = 3; ta.value = prevT?.content ?? 'LZ Studio'; ta.className = 'ta';
+  const search = el('input'); search.type = 'text'; search.placeholder = `Buscar entre ${families.size} fuentes…`;
+  const fam = el('select'); fam.size = 7; fam.className = 'font-list';
+  const style = el('select');
+  const startFile = prevT?.file || lastFont, startFam = fonts.find((f) => f.file === startFile)?.family;
+  const fillStyles = (pick = null) => { const list = families.get(fam.value) || []; style.replaceChildren(...list.map((f) => new Option(f.style || 'Regular', f.file))); if (pick && list.some((f) => f.file === pick)) style.value = pick; };
+  const fill = () => {
+    const q = search.value.trim().toLowerCase(), keep = fam.value || startFam;
+    fam.replaceChildren(...[...families.keys()].filter((k) => k.toLowerCase().includes(q)).slice(0, 500).map((k) => new Option(families.get(k).length > 1 ? `${k}  ·  ${families.get(k).length} estilos` : k, k)));
+    if (keep && [...fam.options].some((o) => o.value === keep)) fam.value = keep; else if (fam.options.length) fam.selectedIndex = 0;
+    fillStyles(startFile);
+  };
+  search.oninput = () => { fill(); draw(); };
+  fam.onchange = () => { fillStyles(); draw(); };
+  const h = numIn(prevT?.height ?? 10, 1, 300), sp = numIn(prevT?.spacing ?? 0, -20, 50), align = el('select'); for (const [v, t] of [['left', 'Izquierda'], ['center', 'Centro'], ['right', 'Derecha']]) align.append(new Option(t, v));
+  align.value = prevT?.align || 'left';
+  const role = roleSelect(prevT?.role || 'raster');
+  const prev = el('canvas'); prev.width = 760; prev.height = 150; prev.className = 'text-prev';
+  const prevName = el('small', 'muted');
+  let busy = 0;
+  const draw = async () => {
+    const n = ++busy;
+    if (!style.value) { prevName.textContent = 'Sin fuentes con ese nombre.'; return; }
+    try {
+      const font = await loadFont(await lz.fonts.read(style.value), style.value);
+      if (n !== busy) return;
+      const g = textGeometry(font, ta.value || ' ', {height: 10, spacing: Number(sp.value) || 0, align: align.value, role: role.value});
+      const ctx = prev.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, prev.width, prev.height);
+      const all = g.rings.flat(); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of all) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      const k = Math.min((prev.width - 20) / (x1 - x0 || 1), (prev.height - 20) / (y1 - y0 || 1));
+      ctx.beginPath(); for (const r of g.rings) r.forEach(([x, y], i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, 10 + (x - x0) * k, 10 + (y - y0) * k));
+      if (role.value === 'raster') { ctx.fillStyle = '#000'; ctx.fill('nonzero'); } else { ctx.strokeStyle = role.value === 'cut' ? '#e00' : '#00c'; ctx.lineWidth = 1.5; ctx.stroke(); }
+      prevName.textContent = fontName(font);
+    } catch { prevName.textContent = 'No se pudo leer esta fuente.'; }
+  };
+  fill();
+  for (const x of [ta, sp, align, role]) x.addEventListener('input', draw); style.addEventListener('change', draw);
+  draw();
+  const g = el('div', 'grid2'); g.append(labeled('Estilo', style), labeled('Alto de mayúsculas (mm)', h), labeled('Espacio entre letras (mm)', sp), labeled('Alineación', align), labeled('Qué hacer', role));
+  const r = await modal(editPart ? 'Editar texto' : 'Agregar texto', [labeled('Texto', ta), search, fam, prev, prevName, g, el('p', 'note', 'Doble clic sobre el texto en la hoja para volver a editarlo.')], [{label: 'Cancelar', value: 'no'}, {label: editPart ? 'Aplicar' : 'Agregar', value: 'yes', kind: 'primary'}]);
+  if (r !== 'yes' || !ta.value.trim() || !style.value) return;
+  try {
+    lastFont = style.value;
+    const spec = {content: ta.value, file: style.value, height: Math.max(0.5, Number(h.value) || 10), spacing: Number(sp.value) || 0, align: align.value, role: role.value};
+    const font = await loadFont(await lz.fonts.read(spec.file), spec.file);
+    const t = textGeometry(font, spec.content, {height: spec.height, spacing: spec.spacing, align: spec.align, role: spec.role});
+    const label = spec.content.split('\n')[0];
+    const geom = makePart(t.elements, [], spec.role === 'cut' ? t.rings.map((points) => ({points, depth: 0, area: Math.abs(area(points))})) : [], label.slice(0, 30));
+    if (editPart) {
+      commit();
+      editPart.geom = geom; editPart.text = spec; editPart.name = `Texto «${label.slice(0, 20)}»`;
+      syncPlan(); refreshAll(); toast('Texto actualizado (todas sus copias).', 'ok');
+    } else {
+      const inst = addPart(geom, `Texto «${label.slice(0, 20)}»`);
+      partById.get(inst.part).text = spec;
+    }
+  } catch (e) { toast(e.message, 'warn'); }
+}
+async function shapeDialog() {
+  const kind = el('select'); for (const [v, t] of [['rect', 'Rectángulo'], ['ellipse', 'Círculo / elipse'], ['polygon', 'Polígono'], ['star', 'Estrella']]) kind.append(new Option(t, v));
+  const w = numIn(50, 1, 2000), h = numIn(50, 1, 2000), rad = numIn(0, 0, 500), sides = numIn(6, 3, 64, 1), inner = numIn(0.5, 0.1, 0.95, 0.05), role = roleSelect('cut');
+  const g = el('div', 'grid2'); g.append(labeled('Forma', kind), labeled('Qué hacer', role), labeled('Ancho (mm)', w), labeled('Alto (mm)', h), labeled('Radio de esquinas (mm)', rad), labeled('Lados / puntas', sides), labeled('Hundimiento de la estrella', inner));
+  const r = await modal('Agregar forma', [g, el('p', 'note', 'Para un círculo pon el mismo ancho y alto.')], [{label: 'Cancelar', value: 'no'}, {label: 'Agregar', value: 'yes', kind: 'primary'}]);
+  if (r !== 'yes') return;
+  const s = shapeGeometry({kind: kind.value, width: Number(w.value) || 50, height: Number(h.value) || 50, radius: Number(rad.value) || 0, sides: Number(sides.value) || 6, inner: Number(inner.value) || 0.5, role: role.value});
+  addPart(makePart(s.elements, [], role.value === 'cut' ? s.rings.map((points) => ({points, depth: 0, area: Math.abs(area(points))})) : [], kind.selectedOptions[0].text), kind.selectedOptions[0].text);
+}
+async function traceDialog() {
+  const inst = selected()[0], part = inst && partById.get(inst.part), im = part?.geom.images[0];
+  if (!im) { toast('Selecciona una pieza con imagen para trazarla.', 'info'); return; }
+  const img = await loadImage(im.href);
+  const mode = el('select'); mode.append(new Option('Lo oscuro de la imagen', 'dark'), new Option('La silueta (fondo transparente)', 'alpha'));
+  const th = numIn(128, 1, 254, 1), smooth = numIn(1, 0.2, 5, 0.1), role = roleSelect('engrave');
+  const inv = el('input'); inv.type = 'checkbox'; const li = el('label', 'check'); li.append(inv, document.createTextNode(' Invertir (trazar lo claro)'));
+  const keep = el('input'); keep.type = 'checkbox'; keep.checked = true; const lk = el('label', 'check'); lk.append(keep, document.createTextNode(' Conservar la imagen además del trazo'));
+  const prev = el('canvas'); prev.width = 520; prev.height = 300; prev.className = 'text-prev';
+  let result = null;
+  const run = () => {
+    const {mask, w, h} = maskFromImage(img, {maxSide: 900, threshold: Number(th.value), mode: mode.value, invert: inv.checked});
+    const rings = traceMask(mask, w, h);
+    const geomRings = ringsToImage(rings, w, h, im, Number(smooth.value));
+    result = geomRings.filter((r) => Math.abs(area(r)) > 0.5);
+    const ctx = prev.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, prev.width, prev.height);
+    const k = Math.min((prev.width - 10) / im.width, (prev.height - 10) / im.height);
+    ctx.save(); ctx.translate(5, 5); ctx.scale(k, k); ctx.globalAlpha = 0.25; ctx.drawImage(img, 0, 0, im.width, im.height); ctx.restore();
+    const inv2 = (p) => { const m = im.matrix, det = m[0] * m[3] - m[1] * m[2], x = p[0] - m[4], y = p[1] - m[5]; return [(m[3] * x - m[2] * y) / det - im.x, (-m[1] * x + m[0] * y) / det - im.y]; };
+    ctx.beginPath(); for (const r of result) r.forEach((p, i) => { const q = inv2(p); (i ? ctx.lineTo : ctx.moveTo).call(ctx, 5 + q[0] * k, 5 + q[1] * k); });
+    ctx.strokeStyle = '#e00'; ctx.lineWidth = 1; ctx.stroke();
+    info.textContent = `${result.length} contornos · ${result.reduce((n, r) => n + r.length, 0)} puntos`;
+  };
+  const info = el('small', 'muted');
+  for (const x of [mode, th, smooth, inv]) x.addEventListener('input', run);
+  run();
+  const g = el('div', 'grid2'); g.append(labeled('Trazar', mode), labeled('Umbral (más alto = más oscuro entra)', th), labeled('Suavizado (px)', smooth), labeled('Qué hacer con el trazo', role));
+  const r = await modal('Trazar imagen', [prev, info, g, li, lk], [{label: 'Cancelar', value: 'no'}, {label: 'Crear trazo', value: 'yes', kind: 'primary'}]);
+  if (r !== 'yes' || !result?.length) return;
+  // Trazo en coordenadas locales de la pieza: se agrega a la misma pieza (se mueve con la imagen).
+  const els = [{id: uid('t'), z: 9999, tag: 'path', fill: ROLES[role.value].fill ? {...ROLES[role.value].fill, rule: 'evenodd'} : null, stroke: ROLES[role.value].stroke ? {...ROLES[role.value].stroke} : null, subpaths: result.map((points) => ({points, closed: true}))}];
+  commit();
+  const g0 = part.geom;
+  part.geom = {...g0, elements: [...g0.elements, ...els], images: keep.checked ? g0.images : [], rings: role.value === 'cut' ? result : g0.rings};
+  syncPlan(); refreshAll(); toast(`Trazo creado: ${result.length} contornos.`, 'ok');
+}
+async function offsetDialog() {
+  const inst = selected()[0], part = inst && partById.get(inst.part);
+  if (!part) { toast('Selecciona una pieza.', 'info'); return; }
+  const d = numIn(2, -50, 50, 0.1), role = roleSelect('cut');
+  const src = el('select'); src.append(new Option('El contorno de la pieza', 'rings'), new Option('Todo lo que tiene la pieza (trazos e imagen)', 'all'));
+  if (part.geom.images.length) src.value = 'all';
+  const g = el('div', 'grid2'); g.append(labeled('Distancia (mm, negativo = hacia adentro)', d), labeled('Qué hacer con el contorno', role), labeled('Alrededor de', src));
+  const r = await modal('Contorno desplazado (offset)', [g, el('p', 'note', 'Ideal para stickers y para cortar alrededor de un grabado. El contorno se agrega a la pieza y se mueve con ella.')], [{label: 'Cancelar', value: 'no'}, {label: 'Crear', value: 'yes', kind: 'primary'}]);
+  if (r !== 'yes') return;
+  try {
+    let base = part.geom.rings;
+    if (src.value === 'all') {
+      base = [];
+      for (const e of part.geom.elements) for (const sp of e.subpaths) if (sp.closed && sp.points.length > 2) base.push(sp.points);
+      for (const im of part.geom.images) {
+        const img = await loadImage(im.href), alphaish = (() => { const c = document.createElement('canvas'); c.width = 8; c.height = 8; const x = c.getContext('2d'); x.drawImage(img, 0, 0, 8, 8); const dd = x.getImageData(0, 0, 8, 8).data; for (let i = 3; i < dd.length; i += 4) if (dd[i] < 200) return true; return false; })();
+        const {mask, w, h} = maskFromImage(img, {maxSide: 600, mode: alphaish ? 'alpha' : 'dark', threshold: 200});
+        base.push(...ringsToImage(traceMask(mask, w, h), w, h, im, 1.2));
+      }
+      if (!base.length) base = part.geom.rings;
+    }
+    const rings = offsetRings(base, Number(d.value) || 0);
+    if (!rings.length) throw Error('El contorno quedó vacío (distancia muy grande hacia adentro).');
+    commit();
+    const el0 = {id: uid('o'), z: 9998, tag: 'path', fill: null, stroke: {...(ROLES[role.value].stroke || {color: '#000000', widthMm: 0.1})}, subpaths: rings.map((points) => ({points, closed: true}))};
+    if (role.value === 'raster') el0.fill = {color: '#000000', rule: 'evenodd'};
+    // El contorno nuevo define el material de la pieza si es de corte (para acomodar).
+    const g0 = part.geom, all = [...g0.elements, el0];
+    const geom = makePart(all, g0.images, role.value === 'cut' ? rings.map((points) => ({points, depth: 0, area: Math.abs(area(points))})) : g0.rings.map((points) => ({points, depth: 0, area: Math.abs(area(points))})), part.name);
+    const shift = geom.center; // makePart recentra: se compensa la posición de cada copia
+    part.geom = geom;
+    for (const i of S.instances.filter((x) => x.part === part.id)) { const c = applyM(instanceMatrix({...i, x: 0, y: 0}), shift); i.x += c[0]; i.y += c[1]; }
+    syncPlan(); refreshAll(); toast('Contorno agregado a la pieza.', 'ok');
+  } catch (e) { toast(e.message, 'warn', 7000); }
+}
+async function arrayDialog() {
+  const inst = selected()[0]; if (!inst) { toast('Selecciona una pieza.', 'info'); return; }
+  const b = instanceBounds(geomOf(inst.part), inst);
+  const cols = numIn(3, 1, 50, 1), rows = numIn(2, 1, 50, 1), gx = numIn(3, 0, 200), gy = numIn(3, 0, 200);
+  const g = el('div', 'grid2'); g.append(labeled('Columnas', cols), labeled('Filas', rows), labeled('Separación horizontal (mm)', gx), labeled('Separación vertical (mm)', gy));
+  const r = await modal('Repetir en matriz', [g, el('p', 'note', `Pieza de ${fmt(b.width)} × ${fmt(b.height)} mm. Las copias que no quepan en la cama se omiten.`)], [{label: 'Cancelar', value: 'no'}, {label: 'Crear', value: 'yes', kind: 'primary'}]);
+  if (r !== 'yes') return;
+  const C = Math.round(Number(cols.value) || 1), R = Math.round(Number(rows.value) || 1), sx = b.width + (Number(gx.value) || 0), sy = b.height + (Number(gy.value) || 0);
+  const sh = S.settings.sheet, bed = S.settings.bed;
+  commit();
+  const ids = [inst.id]; let skipped = 0;
+  for (let rr = 0; rr < R; rr++) for (let cc = 0; cc < C; cc++) {
+    if (!rr && !cc) continue;
+    const nx = b.x + cc * sx, ny = b.y + rr * sy;
+    if (nx + sh.x + b.width > bed.width + 1e-6 || ny + sh.y + b.height > bed.height + 1e-6) { skipped++; continue; }
+    const n = {...inst, id: uid('i'), x: inst.x + cc * sx, y: inst.y + rr * sy}; S.instances.push(n); ids.push(n.id);
+  }
+  S.selection = new Set(ids); refreshAll();
+  toast(`${ids.length} piezas en matriz${skipped ? ` (${skipped} no cabían en la cama)` : ''}.`, 'ok');
+}
+
+
+/* ------------------------------------------------------------ cámara */
+const cam = createCamera();
+let camTimer = null, camH = null;
+function camCal() { return S.settings.camera || {}; }
+function computeCamH() {
+  const c = camCal(); camH = null;
+  if (!c.points || c.points.length !== 4 || !c.rect) return;
+  const {x, y, width: w, height: h} = c.rect;
+  try { camH = homography([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], c.points); } catch { camH = null; }
+}
+function cameraLayer() {
+  if (!cam.on || !cam.ready() || !camH) return null;
+  return {source: cam.video, w: cam.video.videoWidth, h: cam.video.videoHeight, H: camH, alpha: S.settings.camAlpha || 0.85};
+}
+async function cameraToggle(on = !cam.on) {
+  try {
+    if (on) {
+      await cam.start(camCal().deviceId || '');
+      computeCamH();
+      clearInterval(camTimer); camTimer = setInterval(() => view.redraw(), 200);
+      if (!camH) toast('Cámara encendida. Calíbrala una vez para que la imagen coincida con la cama.', 'info', 7000);
+      paintCameraDevices();
+    } else { cam.stop(); clearInterval(camTimer); view.redraw(); }
+  } catch (e) { toast('No se pudo abrir la cámara: ' + (e.message || e), 'warn', 7000); }
+  $('camToggle').textContent = cam.on ? 'Apagar' : 'Encender'; $('btnCam').classList.toggle('on', cam.on);
+}
+async function paintCameraDevices() {
+  try {
+    const list = await cam.devices(), sel = $('camDevice');
+    sel.replaceChildren(new Option('Predeterminada', ''), ...list.map((d, i) => new Option(d.label || `Cámara ${i + 1}`, d.deviceId)));
+    sel.value = camCal().deviceId || '';
+  } catch {}
+}
+async function cameraCalibrate() {
+  if (!cam.on) await cameraToggle(true);
+  if (!cam.ready()) { toast('La cámara todavía no da imagen.', 'warn'); return; }
+  const vw = cam.video.videoWidth, vh = cam.video.videoHeight;
+  const shot = el('canvas'); shot.width = vw; shot.height = vh; shot.getContext('2d').drawImage(cam.video, 0, 0);
+  const view2 = el('canvas'); view2.className = 'cam-cal'; view2.width = 760; view2.height = Math.round(760 * vh / vw);
+  const pts = [], names = ['arriba a la izquierda', 'arriba a la derecha', 'abajo a la derecha', 'abajo a la izquierda'];
+  const tip = el('p', 'note');
+  const paint = () => {
+    const g = view2.getContext('2d'); g.drawImage(shot, 0, 0, view2.width, view2.height);
+    g.strokeStyle = '#ff4d5e'; g.fillStyle = '#ff4d5e'; g.lineWidth = 2; g.font = '14px Segoe UI';
+    pts.forEach((p, i) => { const x = p[0] * view2.width, y = p[1] * view2.height; g.beginPath(); g.arc(x, y, 6, 0, 7); g.stroke(); g.fillText(String(i + 1), x + 8, y - 8); });
+    if (pts.length > 1) { g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo : g.moveTo).call(g, p[0] * view2.width, p[1] * view2.height)); if (pts.length === 4) g.closePath(); g.stroke(); }
+    tip.textContent = pts.length < 4 ? `Haz clic en la esquina ${names[pts.length]} del rectángulo de referencia (${pts.length + 1} de 4).` : 'Listo. Revisa las medidas del rectángulo y guarda.';
+  };
+  view2.onclick = (e) => { if (pts.length >= 4) pts.length = 0; const r = view2.getBoundingClientRect(); pts.push([(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]); paint(); };
+  const c = camCal(), rect = c.rect || {x: 0, y: 0, width: S.settings.bed.width, height: S.settings.bed.height};
+  const rx = numIn(rect.x, 0, 2000), ry = numIn(rect.y, 0, 2000), rw = numIn(rect.width, 10, 2000), rh = numIn(rect.height, 10, 2000);
+  const g = el('div', 'grid2'); g.append(labeled('Rectángulo X (mm)', rx), labeled('Rectángulo Y (mm)', ry), labeled('Ancho (mm)', rw), labeled('Alto (mm)', rh));
+  paint();
+  const r = await modal('Calibrar cámara', [view2, tip, g, el('p', 'note', 'Más preciso: corta o marca con el láser un rectángulo grande en cartón (p. ej. 300 × 300 mm en X 50, Y 50), déjalo en la cama y marca sus esquinas. Si no, usa las esquinas de la cama.')], [{label: 'Cancelar', value: 'no'}, {label: 'Guardar calibración', value: 'yes', kind: 'primary'}]);
+  if (r !== 'yes') return;
+  if (pts.length !== 4) { toast('Marca las 4 esquinas.', 'warn'); return; }
+  S.settings.camera = {...c, points: pts, rect: {x: Number(rx.value) || 0, y: Number(ry.value) || 0, width: Number(rw.value) || 100, height: Number(rh.value) || 100}};
+  saveSettings(); computeCamH(); view.redraw(); toast('Cámara calibrada.', 'ok');
+}
+
+/* ------------------------------------------------------------ agrupar / desagrupar */
+/** Separa una pieza en sus partes (por contornos de corte; si no hay, por cada trazo). Mantiene la posición de cada parte. */
+function ungroupSelection() {
+  const ids = [...new Set(selected().map((i) => i.part))]; if (!ids.length) return;
+  let made = 0;
+  const plans = [];
+  for (const id of ids) {
+    const part = partById.get(id), g = part.geom;
+    const design = {name: part.name, elements: g.elements, images: g.images, layers: layersOf(g.elements, g.images), bbox: boundsOf(g.elements, g.images)};
+    let pieces = splitDesign(design, {split: true, name: part.name});
+    if (pieces.length < 2) {
+      // Sin contornos que separar: cada trazo o imagen queda como pieza propia.
+      const units = [...g.elements.map((e) => ({els: [e], ims: []})), ...g.images.map((im) => ({els: [], ims: [im]}))];
+      if (units.length < 2) continue;
+      pieces = units.map((u, k) => makePart(u.els, u.ims, [], `${part.name} · ${k + 1}`));
+    }
+    plans.push([part, pieces]);
+  }
+  if (!plans.length) { toast('Esta pieza ya no se puede separar más.', 'info'); return; }
+  commit();
+  const newSel = [];
+  for (const [part, pieces] of plans) {
+    const copies = S.instances.filter((i) => i.part === part.id);
+    const newParts = pieces.map((geom) => ({id: uid('p'), name: geom.name, file: part.file, rotate: part.rotate, geom}));
+    for (const np of newParts) { S.parts.push(np); partById.set(np.id, np); }
+    for (const inst of copies) {
+      const m = instanceMatrix(inst);
+      newParts.forEach((np) => {
+        const c = applyM(m, np.geom.center);
+        const ni = {id: uid('i'), part: np.id, sheet: inst.sheet, x: c[0], y: c[1], rot: inst.rot};
+        S.instances.push(ni); if (S.selection.has(inst.id)) newSel.push(ni.id);
+      });
+    }
+    S.instances = S.instances.filter((i) => i.part !== part.id);
+    S.parts = S.parts.filter((p) => p !== part); made += newParts.length;
+  }
+  reindex(); S.selection = new Set(newSel); refreshAll();
+  toast(`Separado en ${made} piezas.`, 'ok');
+}
+/** Une las piezas seleccionadas (de la misma hoja) en una sola pieza. */
+function groupSelection() {
+  const sel = selected(); if (sel.length < 2) { toast('Selecciona dos o más piezas para agruparlas.', 'info'); return; }
+  const elements = [], images = [], rings = [];
+  for (const i of sel) {
+    const g = geomOf(i.part), m = instanceMatrix(i), f = (q) => applyM(m, q);
+    for (const e of g.elements) elements.push({...e, id: uid('e'), subpaths: e.subpaths.map((sp) => ({...sp, points: sp.points.map(f)}))});
+    for (const im of g.images) images.push({...im, id: uid('im'), matrix: mul(m, im.matrix), corners: im.corners.map(f)});
+    for (const r of g.rings) rings.push({points: r.map(f), depth: 0, area: Math.abs(area(r))});
+  }
+  // Material: los anillos de cada pieza (con sus huecos, par-impar).
+  const geom = makePart(elements, images, rings.map((r) => ({...r})), 'Grupo');
+  geom.area = sel.reduce((a, i) => a + geomOf(i.part).area, 0);
+  commit();
+  const part = {id: uid('p'), name: `Grupo de ${sel.length}`, file: 'grupo', rotate: true, geom};
+  S.parts.push(part); partById.set(part.id, part);
+  const inst = {id: uid('i'), part: part.id, sheet: sel[0].sheet, x: geom.center[0], y: geom.center[1], rot: 0};
+  const drop = new Set(sel.map((i) => i.id));
+  S.instances = S.instances.filter((i) => !drop.has(i.id)); S.instances.push(inst);
+  // Piezas que ya no tienen copias se quitan de la lista.
+  S.parts = S.parts.filter((p) => S.instances.some((i) => i.part === p.id)); reindex();
+  S.selection = new Set([inst.id]); refreshAll();
+  toast(`Agrupadas ${sel.length} piezas en una.`, 'ok');
+}
+
+/* ------------------------------------------------------------ paleta de colores (como LightBurn) */
+const PALETTE = [['raster', FIXED.raster, '#000000', 'Grabado'], ['engrave', FIXED.engrave, '#0000ff', 'Marcado'], ['cut', FIXED.cut, '#ff0000', 'Corte']];
+function paintPalette() {
+  const bar = $('palette'); if (!bar) return;
+  bar.replaceChildren(...PALETTE.map(([role, id, color, label]) => {
+    const o = opById(id), b = el('button', 'pal' + (o?.enabled ? '' : ' off'));
+    b.title = `${label}: clic con piezas seleccionadas = pasarlas a ${label.toLowerCase()}. Clic sin selección o clic derecho = ajustes del color.`;
+    const sw = el('span', 'sw'); sw.style.background = color;
+    b.append(sw, el('b', '', label), el('small', '', o ? `${o.speed} mm/s · ${o.passes}×${S.settings.board === 'M3' ? ` · ${o.power}%` : ''}` : ''));
+    b.onclick = () => (S.selection.size ? recolorSelection(role) : layerPopover(id, b));
+    b.oncontextmenu = (e) => { e.preventDefault(); layerPopover(id, b); };
+    return b;
+  }));
+}
+/** Cambia la operación de las piezas seleccionadas (todas sus copias) cambiando el color de sus trazos. */
+function recolorSelection(role) {
+  const parts = [...new Set(selected().map((i) => i.part))].map((id) => partById.get(id)).filter(Boolean);
+  if (!parts.length) return;
+  commit();
+  for (const p of parts) {
+    const color = PALETTE.find((x) => x[0] === role)[2];
+    p.geom = {...p.geom, elements: p.geom.elements.map((e) => role === 'raster'
+      ? {...e, fill: {color, rule: e.fill?.rule || 'nonzero'}, stroke: e.subpaths.some((sp) => sp.closed) ? null : {color, widthMm: e.stroke?.widthMm || 0.3}}
+      : {...e, fill: null, stroke: {color, widthMm: e.stroke?.widthMm || 0.1}})};
+  }
+  syncPlan(); refreshAll();
+  toast(`${parts.length === 1 ? 'Pieza pasada' : parts.length + ' piezas pasadas'} a ${PALETTE.find((x) => x[0] === role)[3].toLowerCase()}.`, 'ok');
+}
+async function layerPopover(id) {
+  const o = opById(id), m3 = S.settings.board === 'M3';
+  const f = (label, key, min, max) => { const l = el('label', '', label); const i = el('input'); i.type = 'number'; i.min = min; i.max = max; i.value = o[key]; i.dataset.key = key; l.append(i); return l; };
+  const g = el('div', 'grid2'); g.append(f('Velocidad (mm/s)', 'speed', id === FIXED.raster ? 10 : 1, id === FIXED.cut ? 100 : 500), f('Pasadas', 'passes', 1, 10)); if (m3) g.append(f('Potencia (%)', 'power', 1, 100));
+  const on = el('label', 'check'); const c = el('input'); c.type = 'checkbox'; c.checked = o.enabled; on.append(c, document.createTextNode(' Activo'));
+  const save = el('label', 'check'); const sc = el('input'); sc.type = 'checkbox'; save.append(sc, document.createTextNode(currentMaterial() ? ` Guardar también en el material «${currentMaterial().name}»` : ' (Elige un material en Corte para poder guardarlo)')); sc.disabled = !currentMaterial();
+  const r = await modal(`Ajustes de ${o.name}`, [g, on, save], [{label: 'Cancelar', value: 'no'}, {label: 'Aplicar', value: 'yes', kind: 'primary'}]);
+  if (r !== 'yes') return;
+  commit();
+  for (const i of g.querySelectorAll('input')) { const v = Number(i.value); if (v >= Number(i.min) && v <= Number(i.max)) o[i.dataset.key] = i.dataset.key === 'speed' ? v : Math.round(v); }
+  o.enabled = c.checked;
+  if (sc.checked && currentMaterial()) { currentMaterial().ops = opsSnapshot(); saveSettings(); }
+  paintPlan(); scheduleAnalysis();
+}
+
+/* ------------------------------------------------------------ acomodo */
+function nestItems({fill = null} = {}) {
+  const s = S.settings, items = [];
+  for (const p of S.parts) {
+    const count = fill ? (p.id === fill.part ? fill.copies : 0) : S.instances.filter((i) => i.part === p.id).length;
+    if (!count) continue;
+    // Sin huecos: solo el contorno exterior (el anillo de mayor área).
+    const rings = s.useHoles ? p.geom.rings : [p.geom.rings.reduce((a, r) => (Math.abs(area(r)) > Math.abs(area(a)) ? r : a), p.geom.rings[0])];
+    items.push({key: p.id, rings, area: p.geom.area, rotate: p.rotate !== false, copies: count});
+  }
+  return items;
+}
+const area = (r) => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j][0] + r[i][0]) * (r[j][1] - r[i][1]); return a / 2; };
+
+function startNesting({fill = null} = {}) {
+  if (S.nesting) return;
+  readNestFields();
+  const s = S.settings;
+  const items = nestItems({fill});
+  if (!items.length) { toast('No hay piezas para acomodar. Importa un diseño primero.', 'warn'); return; }
+  const input = {sheet: {width: s.sheet.width, height: s.sheet.height}, spacing: s.spacing, margin: s.margin, cell: s.precision,
+    rotationStep: s.rotation, maxSheets: fill ? 1 : s.multiSheet ? 50 : 1, items};
+  const total = items.reduce((a, it) => a + it.copies, 0);
+  const t0 = performance.now();
+  $('btnNest').hidden = true; $('btnStopNest').hidden = false; $('nestLive').hidden = false; $('trayBanner').hidden = true;
+  $('liveUsage').textContent = '—'; $('liveMeta').textContent = 'Preparando formas…'; $('liveProgress').value = 0;
+  let best = null;
+  S.selection.clear();
+  const timeLimitMs = s.time * 1000;
+  const run = runNesting(input, {
+    threads: s.threads, timeLimitMs, earlyStopMs: s.earlyStop ? s.earlyStopSec * 1000 : 0,
+    onBest(r) {
+      best = r;
+      // Vista en vivo de la hoja actual (como el plugin): las piezas se reacomodan mientras busca.
+      const ghost = r.placements.filter((p) => p.sheet === Math.min(S.sheet, r.sheets - 1)).map((p, k) => ({id: 'g' + k, part: p.key, x: p.x, y: p.y, rot: p.deg}));
+      view.setGhost(ghost);
+      $('liveUsage').textContent = Math.round(r.usage * 100) + '%';
+    },
+    onProgress({evaluations, elapsed, threads}) {
+      $('liveProgress').value = Math.min(1, elapsed / timeLimitMs);
+      $('liveMeta').innerHTML = '';
+      const lines = [best ? `${total - best.unplaced} de ${total} piezas · ${best.sheets} hoja${best.sheets === 1 ? '' : 's'}` : 'Buscando…', `${evaluations.toLocaleString('es')} pruebas · ${threads} hilo${threads === 1 ? '' : 's'} · ${(elapsed / 1000).toFixed(1)} s`];
+      $('liveMeta').append(...lines.flatMap((l, i) => i ? [document.createElement('br'), document.createTextNode(l)] : [document.createTextNode(l)]));
+    },
+    onDone({best: r, evaluations, reason, ms}) {
+      S.nesting = null; view.setGhost(null);
+      $('btnNest').hidden = false; $('btnStopNest').hidden = true; $('nestLive').hidden = true;
+      if (reason.startsWith('error:')) { toast('El acomodo falló: ' + reason.slice(6), 'err'); refreshAll(); return; }
+      if (!r) { toast('No se encontró acomodo.', 'warn'); refreshAll(); return; }
+      applyNest(r, {fill});
+      const res = $('nestResult'); res.hidden = false; res.replaceChildren();
+      const lines = [
+        ['Aprovechamiento', Math.round(r.usage * 100) + '% (sobre el área usada)'],
+        ['Hojas', String(r.sheets)],
+        ['Colocadas', `${total - r.unplaced} de ${total}${fill ? ' (llenado)' : ''}`],
+        ['Parte usada de la última hoja', r.used ? `${fmt(r.used.width)} × ${fmt(r.used.height)} mm` : '—'],
+        ['Búsqueda', `${evaluations.toLocaleString('es')} pruebas en ${(ms / 1000).toFixed(1)} s${reason === 'stopped' ? ' (detenida)' : ''}`],
+      ];
+      for (const [k, v] of lines) { const d = el('div'); d.append(document.createTextNode(k + ': '), el('b', '', v)); res.append(d); }
+      if (r.unplaced && !fill) toast(`${r.unplaced} pieza${r.unplaced === 1 ? '' : 's'} no caben en la hoja (más grandes que la hoja o sin hojas extra). Quedan en la bandeja.`, 'warn', 8000);
+      status(`Acomodo listo: ${Math.round(r.usage * 100)}% de aprovechamiento.`);
+    },
+  });
+  S.nesting = run;
+  status(`Acomodando ${total} piezas en ${run.threads} hilo${run.threads === 1 ? '' : 's'}…`);
+}
+function applyNest(r, {fill}) {
+  commit();
+  if (fill) {
+    // Llenar: se reemplazan las piezas de la hoja actual por el llenado.
+    S.instances = S.instances.filter((i) => i.sheet !== S.sheet);
+    for (const p of r.placements) S.instances.push({id: uid('i'), part: p.key, sheet: S.sheet, x: p.x, y: p.y, rot: p.deg});
+  } else {
+    const byPart = new Map();
+    for (const i of S.instances) { if (!byPart.has(i.part)) byPart.set(i.part, []); byPart.get(i.part).push(i); }
+    const next = [];
+    for (const p of r.placements) { const pool = byPart.get(p.key); const inst = pool.shift(); next.push({...inst, sheet: p.sheet, x: p.x, y: p.y, rot: p.deg}); }
+    for (const pool of byPart.values()) for (const inst of pool) next.push({...inst, sheet: -1, x: 0, y: 0, rot: 0});
+    S.instances = next;
+    S.sheet = 0;
+  }
+  refreshAll();
+}
+function fillSheet() {
+  const sel = S.instances.find((i) => S.selection.has(i.id));
+  if (!sel) { toast('Selecciona una pieza en la hoja (o en la lista) para llenar la hoja con ella.', 'warn'); return; }
+  const g = geomOf(sel.part), s = S.settings;
+  const copies = Math.min(500, Math.ceil((s.sheet.width * s.sheet.height) / Math.max(1, g.area)) + 2);
+  startNesting({fill: {part: sel.part, copies}});
+}
+
+/* ------------------------------------------------------------ campos */
+function bindNumber(id, path, {min = -Infinity, max = Infinity} = {}) {
+  const n = $(id), get = () => path.reduce((o, k) => o[k], S.settings);
+  const set = (v) => { const keys = path.slice(0, -1), last = path.at(-1); keys.reduce((o, k) => o[k], S.settings)[last] = v; };
+  n.addEventListener('change', () => {
+    const v = Number(n.value);
+    if (!Number.isFinite(v) || v < min || v > max) { n.setAttribute('aria-invalid', 'true'); toast(`Valor entre ${min} y ${max}.`, 'warn'); n.value = get(); return; }
+    n.removeAttribute('aria-invalid'); set(v); saveSettings(); afterSettings();
+  });
+  fieldPainters.push(() => { n.value = get(); n.removeAttribute('aria-invalid'); });
+}
+const fieldPainters = [];
+function readNestFields() {
+  const s = S.settings;
+  s.rotation = Number($('rotation').value); s.precision = Number($('precision').value); s.threads = Number($('threads').value);
+  s.earlyStop = $('earlyStop').checked; s.useHoles = $('useHoles').checked; s.multiSheet = $('multiSheet').checked;
+  saveSettings();
+}
+function afterSettings() { problemCache.key = ''; view.redraw(); scheduleAnalysis(); markDirty(); paintRotary(); }
+
+/* ------------------------------------------------------------ rotativo */
+const rotaryOn = () => !!S.settings.rotary?.enabled;
+function paintRotary() {
+  const r = S.settings.rotary;
+  if (!$('rotaryBox')) return;
+  $('rotaryBox').hidden = !r.enabled;
+  const circ = r.diameter > 0 ? Math.PI * r.diameter : 0;
+  $('rotaryType').value = r.type || 'rollers';
+  const eng = opById(FIXED.raster), st = eng?.step || 0, mst = st ? rotaryStep(st) : 0;
+  const chuck = r.type === 'chuck' ? (r.chuckK ? `Mandril calibrado: el factor se recalcula solo con el diámetro (${fmt(r.chuckK / Math.max(r.diameter || 1, 1e-6), 4)} para ${fmt(r.diameter)} mm). ` : 'Mandril sin calibrar: pon el diámetro del objeto, graba la línea de prueba y calcula el factor una vez; después, al cambiar de diámetro, el factor se ajusta solo. ') : '';
+  $('rotaryNote').textContent = chuck + (circ ? `Circunferencia: ${fmt(circ)} mm. ` : '') + `El eje Y se multiplica por ${r.scale}: 10 mm en el objeto = ${fmt(10 * r.scale, 2)} mm de motor.` + (st && mst !== st ? ` El paso del grabado se compensa (${mst} en vez de ${st} milésimas de motor) para que las líneas queden juntas sobre el objeto, sin rayas.` : '') + ' Sin Home: desbloquea el riel, coloca cabezal y objeto a mano y usa la posición actual como origen. Baja la velocidad de grabado si el objeto patina.';
+  $('rotaryBadge').hidden = !r.enabled;
+  $('rotaryBadge').textContent = `ROTATIVO · Y × ${r.scale}`;
+  if (r.enabled) $('origin').value = 'current';
+  machine?.paint();
+}
+/** Paso de línea en el motor para que, sobre el objeto, las líneas queden al paso elegido (el eje Y va escalado). */
+const rotaryStep = (step) => (rotaryOn() ? Math.max(1, Math.round(step * (S.settings.rotary.scale || 1))) : step);
+function addRotaryTest() {
+  if (S.nesting) return;
+  // Línea vertical de 50 mm con marcas de 10 mm arriba y abajo: se mide la distancia entre marcas.
+  const stroke = {color: '#0000ff', widthMm: 0.2};
+  const line = (pts) => ({subpaths: [{points: pts, closed: false}]});
+  const els = [line([[5, 0], [5, 50]]), line([[0, 0], [10, 0]]), line([[0, 50], [10, 50]])].map((e, i) => ({id: 'rt' + i, z: i + 1, tag: 'path', fill: null, stroke, ...e}));
+  const geom = makePart(els, [], [], 'Prueba rotativo 50 mm');
+  commit();
+  const part = {id: uid('p'), name: geom.name, file: 'prueba', rotate: false, geom};
+  S.parts.push(part); partById.set(part.id, part);
+  const sb = sheetBox();
+  S.instances.push({id: uid('i'), part: part.id, sheet: S.sheet, x: sb.width / 2, y: Math.min(sb.height / 2, 35), rot: 0});
+  syncPlan();
+  refreshAll();
+  toast('Línea de prueba agregada. Grábala con el rotativo, mide la distancia entre las marcas y escríbela en «La línea midió».', 'info', 8000);
+}
+function rotarySheet() {
+  const r = S.settings.rotary;
+  if (!(r.diameter > 0)) { toast('Escribe primero el diámetro del objeto.', 'warn'); return; }
+  S.settings.sheet.height = Math.round(Math.PI * r.diameter * 10) / 10;
+  S.settings.sheet.y = 0;
+  paintFields(); saveSettings(); afterSettings();
+  toast(`Hoja: ${S.settings.sheet.width} × ${S.settings.sheet.height} mm (alto = circunferencia). Ajusta el ancho al largo útil del objeto.`, 'ok', 7000);
+}
+function rotaryCalc() {
+  const r = S.settings.rotary, m = Number($('rotaryMeasured').value);
+  if (!(m > 1)) { toast('Escribe cuánto midió la línea de prueba (debería ser 50 mm).', 'warn'); return; }
+  const next = Math.round(r.scale * 50 / m * 10000) / 10000;
+  if (!(next >= 0.05 && next <= 20)) { toast('Esa medida da un factor fuera de rango. Revisa la prueba.', 'warn'); return; }
+  if (r.type === 'chuck') { if (!(r.diameter > 0)) { toast('Con mandril, escribe primero el diámetro del objeto con el que hiciste la prueba.', 'warn'); return; } r.chuckK = next * r.diameter; }
+  r.scale = next; $('rotaryMeasured').value = '';
+  paintFields(); saveSettings(); afterSettings();
+  toast(`Factor nuevo: ${next}. Repite la prueba si quieres confirmarlo.`, 'ok', 6000);
+}
+/** Los campos se enlazan una sola vez; paintFields los rellena desde S.settings (también al abrir un proyecto). */
+function initFields() {
+  bindNumber('sheetW', ['sheet', 'width'], {min: 10, max: 2500});
+  bindNumber('sheetH', ['sheet', 'height'], {min: 10, max: 2500});
+  bindNumber('sheetX', ['sheet', 'x'], {min: 0, max: 2500});
+  bindNumber('sheetY', ['sheet', 'y'], {min: 0, max: 2500});
+  bindNumber('spacing', ['spacing'], {min: 0, max: 30});
+  bindNumber('margin', ['margin'], {min: 0, max: 50});
+  bindNumber('nestTime', ['time'], {min: 2, max: 600});
+  bindNumber('earlyStopSec', ['earlyStopSec'], {min: 2, max: 120});
+  bindNumber('maxPower', ['maxPower'], {min: 1, max: 100});
+  bindNumber('rotaryScale', ['rotary', 'scale'], {min: 0.05, max: 20});
+  bindNumber('rotaryDiameter', ['rotary', 'diameter'], {min: 0, max: 300});
+  // Mandril: el objeto gira con el eje, así que el factor depende del diámetro (factor × diámetro = constante).
+  $('rotaryDiameter').addEventListener('change', () => { const r = S.settings.rotary; if (r.type === 'chuck' && r.chuckK > 0 && r.diameter > 0) { r.scale = Math.round(r.chuckK / r.diameter * 10000) / 10000; saveSettings(); paintFields(); afterSettings(); } });
+  $('rotaryType').onchange = () => { S.settings.rotary.type = $('rotaryType').value; saveSettings(); paintRotary(); };
+  $('rotaryOn').onchange = () => { S.settings.rotary.enabled = $('rotaryOn').checked; saveSettings(); paintRotary(); scheduleAnalysis(); };
+  $('btnRotaryTest').onclick = addRotaryTest;
+  $('btnRotarySheet').onclick = rotarySheet;
+  $('btnRotaryCalc').onclick = rotaryCalc;
+  const th = $('threads'); th.replaceChildren(new Option(`Auto (${autoThreads()})`, '0'), ...Array.from({length: 8}, (_, i) => new Option(String(i + 1), String(i + 1))));
+  $('optSplit').onchange = () => { S.settings.split = $('optSplit').checked; saveSettings(); };
+  $('board').addEventListener('change', () => { S.settings.board = $('board').value; saveSettings(); paintPlan(); scheduleAnalysis(); });
+  initPlanFields(); initEngraveDialog();
+  for (const id of ['btnRotarySettings', 'btnRotarySettings2']) $(id).onclick = () => $('rotaryDlg').showModal();
+  for (const id of ['rotation', 'precision', 'threads', 'earlyStop', 'useHoles', 'multiSheet']) $(id).addEventListener('change', readNestFields);
+  // Medidas rápidas de hoja.
+  const presets = [['Cama completa', () => [S.settings.bed.width, S.settings.bed.height]], ['300 × 200', () => [300, 200]], ['300 × 300', () => [300, 300]], ['200 × 200', () => [200, 200]], ['A4', () => [297, 210]]];
+  $('sheetPresets').replaceChildren(...presets.map(([label, f]) => { const b = el('button', 'chip', label); b.type = 'button'; b.onclick = () => { const [w, h] = f(); S.settings.sheet.width = w; S.settings.sheet.height = h; paintFields(); saveSettings(); afterSettings(); }; return b; }));
+  paintFields();
+}
+function paintFields() {
+  const s = S.settings;
+  for (const f of fieldPainters) f();
+  $('rotation').value = String(s.rotation); $('precision').value = String(s.precision); $('threads').value = String(s.threads);
+  $('earlyStop').checked = s.earlyStop; $('useHoles').checked = s.useHoles; $('multiSheet').checked = s.multiSheet;
+  $('optSplit').checked = s.split; $('board').value = s.board;
+  $('rotaryOn').checked = s.rotary.enabled;
+  $('smartOrder').checked = s.smartOrder !== false;
+  $('engraveParts').checked = s.engraveParts !== false;
+  paintKerf();
+  paintRotary();
+}
+
+/* ------------------------------------------------------------ operaciones (tres fijas por color) */
+/** Siempre tres operaciones: Grabado (negro/imágenes), Marcado (azul) y Corte (rojo), en ese orden. */
+function syncPlan() {
+  const old = S.plan?.operations || [];
+  const keep = (id, type, name) => {
+    const prev = old.find((o) => o.id === id) || old.find((o) => o.type === type);
+    const op = prev ? {...prev, id, type, name} : makeOperation(type, {id, name});
+    if (type === 'raster') op.engrave = {...DEFAULT_ENGRAVE, ...(op.engrave || {})};
+    return op;
+  };
+  S.plan = {operations: [keep(FIXED.raster, 'raster', 'Grabado'), keep(FIXED.engrave, 'engrave', 'Marcado'), keep(FIXED.cut, 'cut', 'Corte')], assignment: {}};
+  const {assignment, ignored} = fixedAssignment(projectLayers());
+  S.plan.assignment = assignment;
+  S.ignored = ignored;
+}
+const opById = (id) => S.plan.operations.find((o) => o.id === id);
+function initPlanFields() {
+  for (const card of document.querySelectorAll('.op3')) {
+    const id = card.dataset.op, q = (c) => card.querySelector(c);
+    q('.js-on').onchange = () => { commit(); opById(id).enabled = q('.js-on').checked; paintPlan(); scheduleAnalysis(); };
+    for (const [cls, key, round] of [['.js-speed', 'speed', false], ['.js-passes', 'passes', true], ['.js-power', 'power', true]]) {
+      const n = q(cls);
+      n.onchange = () => {
+        const v = Number(n.value), lo = Number(n.min), hi = Number(n.max);
+        if (!(v >= lo && v <= hi)) { n.setAttribute('aria-invalid', 'true'); toast(`Valor entre ${lo} y ${hi}.`, 'warn'); n.value = opById(id)[key]; return; }
+        n.removeAttribute('aria-invalid'); commit(); opById(id)[key] = round ? Math.round(v) : v; scheduleAnalysis();
+      };
+    }
+  }
+}
+function paintPlan() {
+  if (S.plan.operations.length !== 3 || S.plan.operations[0].id !== FIXED.raster) syncPlan();
+  const m3 = S.settings.board === 'M3';
+  for (const card of document.querySelectorAll('.op3')) {
+    const o = opById(card.dataset.op), q = (c) => card.querySelector(c);
+    card.classList.toggle('off', !o.enabled);
+    q('.js-on').checked = o.enabled;
+    for (const [cls, key] of [['.js-speed', 'speed'], ['.js-passes', 'passes'], ['.js-power', 'power']]) if (document.activeElement !== q(cls)) q(cls).value = o[key];
+    q('.js-power-row').hidden = !m3;
+  }
+  paintPalette();
+  const ig = S.ignored || [];
+  $('ignoredColors').textContent = ig.length ? `Se ignoran ${ig.length} color${ig.length === 1 ? '' : 'es'}: ${ig.map((l) => l.color).join(', ')}. Cámbialos a negro, azul o rojo en tu diseño.` : '';
+}
+
+/* ------------------------------------------------------------ configuración de grabado */
+function initEngraveDialog() {
+  const op = () => opById(FIXED.raster), e = () => op().engrave;
+  const paint = () => {
+    const o = op(), s = e();
+    $('engStep').value = (o.step / 1000).toFixed(3); $('engStepMm').textContent = `= ${(o.step * 0.0254).toFixed(4)} mm · ${Math.round(1000 / o.step)} líneas por pulgada`;
+    $('engHalftone').checked = s.halftone; $('engDpi').value = String(s.dpi);
+    $('engBlack').value = s.black; $('engWhite').value = s.white; $('engTrans').value = s.transition;
+    $('engBlackV').textContent = `(${s.black})`; $('engWhiteV').textContent = `(${s.white})`; $('engTransV').textContent = `(${s.transition})`;
+    for (const id of ['engDpi', 'engBlack', 'engWhite', 'engTrans']) $(id).disabled = !s.halftone;
+    $('engInterleave').checked = !!o.interleave; $('engBidir').checked = o.bidirectional !== false;
+    drawCurve();
+  };
+  const drawCurve = () => {
+    const c = $('engCurve'), ctx = c.getContext('2d'), W = c.width, H = c.height, s = e(), pad = 18;
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#000'; ctx.font = '22px Segoe UI, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Salida contra entrada', W / 2, 26);
+    const X = (v) => pad + v / 255 * (W - 2 * pad), Y = (v) => H - pad - v / 255 * (H - 2 * pad - 20);
+    ctx.strokeStyle = '#bbb'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.lineTo(X(255), Y(255)); ctx.stroke();
+    const {xs, ys} = halftoneCurve(s.black, s.white, s.transition);
+    ctx.strokeStyle = s.halftone ? '#000' : '#999'; ctx.lineWidth = 4; ctx.beginPath(); xs.forEach((x, i) => (i ? ctx.lineTo(X(x), Y(ys[i])) : ctx.moveTo(X(x), Y(ys[i])))); ctx.stroke();
+  };
+  const set = (fn) => { commit(); fn(); paint(); scheduleAnalysis(); };
+  $('engStep').onchange = () => { const v = Math.round(Number($('engStep').value) * 1000); if (!(v >= 1 && v <= 40)) { toast('Paso entre 0.001 y 0.040 in.', 'warn'); paint(); return; } set(() => { op().step = v; }); };
+  $('engHalftone').onchange = () => set(() => { e().halftone = $('engHalftone').checked; });
+  $('engDpi').onchange = () => set(() => { e().dpi = Number($('engDpi').value); });
+  for (const [id, key] of [['engBlack', 'black'], ['engWhite', 'white'], ['engTrans', 'transition']]) {
+    $(id).oninput = () => { e()[key] = Number($(id).value); $(id + 'V').textContent = `(${e()[key]})`; drawCurve(); };
+    $(id).onchange = () => { markDirty(); scheduleAnalysis(); };
+  }
+  $('engInterleave').onchange = () => set(() => { op().interleave = $('engInterleave').checked; });
+  $('engBidir').onchange = () => set(() => { op().bidirectional = $('engBidir').checked; });
+  $('engReset').onclick = () => set(() => { op().engrave = {...DEFAULT_ENGRAVE}; op().step = 2; });
+  $('btnEngraveSettings').onclick = () => { paint(); $('engraveDlg').showModal(); };
+}
+
+/* ------------------------------------------------------------ análisis de la hoja */
+let analysisTimer = null, lastAnalysis = null;
+function scheduleAnalysis() { clearTimeout(analysisTimer); analysisTimer = setTimeout(analyzeSheet, 350); }
+function currentBedDesign(k = S.sheet, {forMachine = true, post = null} = {}) {
+  const insts = sheetInstances(k);
+  if (!insts.length) return null;
+  const parts = new Map(S.parts.map((p) => [p.id, p.geom]));
+  return bedDesign(parts, insts, {offset: [S.settings.sheet.x, S.settings.sheet.y], scaleY: forMachine && rotaryOn() && !post ? S.settings.rotary.scale : 1, post, name: `${S.projectPath ? S.projectPath.split(/[\\/]/).pop().replace(/\.lznest$/, '') : 'LZ Nest'} · hoja ${k + 1}`});
+}
+function analyzeSheet() {
+  syncPlan(); paintPlan();
+  const box = $('estimate'), summary = $('jobSummary');
+  box.replaceChildren(); summary.replaceChildren();
+  const design = currentBedDesign();
+  if (!design) { box.append(el('div', 'muted', 'La hoja actual está vacía.')); summary.append(el('div', '', 'La hoja actual está vacía.')); lastAnalysis = null; return; }
+  let a;
+  try { a = analyzePlan(design, identityPlacement(design), S.plan, S.settings.bed); }
+  catch (e) { box.append(el('div', 'bad', e.message)); return; }
+  lastAnalysis = a;
+  for (const card of $('opList').children) {
+    const o = a.ops.find((x) => x.op.id === card.dataset.op), meta = card.querySelector('.js-meta');
+    if (!o || !meta) continue;
+    meta.textContent = o.empty ? 'Sin elementos en esta hoja.' : `${o.op.type === 'raster' ? `${o.data.pixels.widthPx} × ${o.data.pixels.heightPx} px` : `${o.data.paths.length} trayectorias · ${fmt(o.data.lengthMm / 1000, 2)} m`} · ≈ ${fmtTime(o.seconds)}`;
+  }
+  const bad = problems();
+  const c = sheetCost(a.seconds);
+  const lines = [['Tiempo mínimo estimado', fmtTime(a.seconds)], ['Piezas', String(sheetInstances().length)], ...(c.total > 0 ? [['Costo aproximado', `${money(c.total)} (material ${money(c.material)} · máquina ${money(c.machine)})`]] : [])];
+  for (const [k, v] of lines) { const d = el('div'); d.append(document.createTextNode(k + ': '), el('b', '', v)); box.append(d); summary.append(d.cloneNode(true)); }
+  if (bad.size) { const d = el('div', 'warn', `${bad.size} pieza${bad.size === 1 ? '' : 's'} encimada${bad.size === 1 ? '' : 's'} o fuera de la hoja (en rojo).`); box.append(d); summary.append(d.cloneNode(true)); }
+  for (const p of a.problems) { box.append(el('div', 'bad', p)); summary.append(el('div', 'bad', p)); }
+  const eng = opById(FIXED.raster);
+  if (eng.enabled && !eng.engrave?.halftone && design.images.length) box.append(el('div', 'warn', 'Hay fotos en la hoja: activa «Medio tono» en Configuración de grabado para que salgan con sombras.'));
+  for (const w of a.warnings) box.append(el('div', 'warn', w));
+}
+
+/* ------------------------------------------------------------ trabajo para la máquina */
+async function buildJob({bed, mode, origin, profile}) {
+  let design = currentBedDesign();
+  if (!design) throw Error('La hoja actual está vacía.');
+  let wireOrigin = null;
+  if (origin === 'registro') {
+    if (S.settings.rotary.enabled) throw Error('El corte a registro no se usa con rotativo.');
+    const fit = registro.fit();
+    design = currentBedDesign(S.sheet, {post: fit.matrix});
+    const b = design.bbox;
+    if (b.x < 0 || b.y < 0 || b.x + b.width > bed.width || b.y + b.height > bed.height) throw Error('Con el registro, parte del trabajo queda fuera de la cama.');
+    origin = 'home'; wireOrigin = 'home';
+  }
+  const rot = S.settings.rotary;
+  if (rot.enabled) {
+    if (origin !== 'current') throw Error('Con rotativo usa «Posición actual» como origen (Home no sirve: el eje Y mueve el rodillo).');
+    const flat = currentBedDesign(S.sheet, {forMachine: false});
+    if (rot.diameter > 0 && flat.bbox.height > Math.PI * rot.diameter + 0.01) throw Error(`El diseño mide ${fmt(flat.bbox.height)} mm de alto y la circunferencia del objeto es ${fmt(Math.PI * rot.diameter)} mm: se encimaría al dar la vuelta.`);
+  }
+  if (problems().size) throw Error('Hay piezas encimadas o fuera de la hoja. Corrígelas (o vuelve a acomodar) antes de enviar.');
+  const sb = S.settings.sheet;
+  if (origin === 'home' && (sb.x + sb.width > bed.width + 1e-6 || sb.y + sb.height > bed.height + 1e-6)) throw Error(`La hoja (${fmt(sb.x + sb.width)} × ${fmt(sb.y + sb.height)} mm desde Home) no cabe en la cama del conector (${bed.width} × ${bed.height} mm).`);
+  let plan = S.plan;
+  // Rotativo: el diseño va escalado en Y, así que el paso del grabado también, para no dejar rayas sobre el objeto.
+  if (rotaryOn()) plan = {...plan, operations: plan.operations.map((op) => (op.type === 'raster' ? {...op, step: rotaryStep(op.step)} : op))};
+  // Kerf y puentes: solo en lo que se manda a la máquina (la pantalla muestra la medida real de la pieza).
+  const kerf = Number(S.settings.kerf) || 0, tabs = S.settings.tabs;
+  if (kerf > 0 || tabs?.enabled) {
+    const elements = compensateCut(design.elements, {kerf, tabs, offset: offsetRing});
+    const bbox = boundsOf(elements, design.images);
+    // Lo que crece con el kerf no puede salir de la cama.
+    if (bbox.x < -1e-6 || bbox.y < -1e-6 || bbox.x + bbox.width > bed.width + 1e-6 || bbox.y + bbox.height > bed.height + 1e-6) throw Error('Con el kerf, el corte queda pegado a la orilla de la cama: deja al menos medio kerf de margen.');
+    design = {...design, elements, bbox, widthMm: bbox.width, heightMm: bbox.height, layers: layersOf(elements, design.images)};
+    plan = {...plan, assignment: fixedAssignment(design.layers).assignment};
+  }
+  const placement = identityPlacement(design);
+  const a = analyzePlan(design, placement, plan, bed);
+  if (a.problems.length) throw Error(a.problems[0]);
+  const active = a.ops.filter((o) => o.op.enabled && !o.empty);
+  if (profile.board === 'M3') for (const o of active) if (!(o.op.power >= 1 && o.op.power <= 100)) throw Error(`${o.op.name}: potencia entre 1 y 100 %.`);
+  const renders = new Map();
+  const prof = {board: profile.board, maxPower: profile.maxPower};
+  const parts = profile.board === 'M3' && S.settings.engraveParts !== false ? await engraveByParts(design, plan, a, active, bed, prof) : null;
+  let job;
+  if (parts) {
+    // Grabado por partes: cada grupo (logo, nombre…) se graba completo, uno tras otro; luego marcado y corte.
+    const rest = active.filter((o) => o.op.type !== 'raster');
+    const planRest = {...plan, operations: plan.operations.map((op) => (op.type === 'raster' ? {...op, enabled: false} : op))};
+    const aRest = rest.length ? analyzePlan(design, placement, planRest, bed) : null;
+    const main = rest.length ? await buildJobV2({design, placement, plan: planRest, bed, name: design.name, profile: prof}, aRest, new Map()) : {operations: []};
+    job = {...main, ...(rest.length ? {} : parts.shell), operations: [...parts.ops, ...main.operations]};
+    interleave(job, [...parts.ops.map(() => ({op: parts.op})), ...rest]);
+    a.seconds = (aRest?.seconds || 0) + parts.seconds;
+  } else {
+    for (const o of active) if (o.op.type === 'raster') renders.set(o.op.id, await renderEngrave(o.data.area, o.op, {rasterSVG, rasterPixels, sweepStats}));
+    job = await buildJobV2({design, placement, plan, bed, name: design.name, profile: prof}, a, renders);
+    interleave(job, active.filter((o) => o.op.type !== 'raster' || renders.get(o.op.id)?.sweep.burnPixels));
+  }
+  // Orden inteligente: pieza por pieza, de adentro hacia afuera, y por cercanía.
+  if (S.settings.smartOrder !== false) { let at = [0, 0]; for (const op of job.operations) if (op.type === 'vector' && op.paths.length) { op.paths = smartOrder(op.paths, at); const l = op.paths.at(-1); at = l.closed ? l.points[0] : l.points.at(-1); } }
+  Object.defineProperty(job, 'analysis', {value: a, enumerable: false});
+  job.summarySeconds = a.seconds;
+  if (wireOrigin) job.wireOrigin = wireOrigin;
+  if (job.operations.length > 12) throw Error(`El trabajo tiene ${job.operations.length} operaciones y el conector acepta 12: baja las pasadas intercaladas.`);
+  job.meta = {name: `Hoja ${S.sheet + 1}`, sheet: S.sheet};
+  job.summary = {pieces: sheetInstances().length, ops: active.map((o) => ({name: o.op.name, type: o.op.type, speed: o.op.speed, passes: o.op.passes, power: o.op.power, interleave: o.op.type === 'raster' && !!o.op.interleave})), bounds: a.bounds, pauses: active.filter((o, i) => pausesBefore(o.op, i, profile.board, active[i - 1]?.op)).length};
+  return job;
+}
+/**
+ * Grabado por partes: si lo negro está en grupos separados (p. ej. un logo y un nombre), cada grupo es su
+ * propio grabado. Así no barre el hueco entre ellos línea por línea y se graba uno y luego el otro.
+ * Devuelve null si hay un solo grupo (se graba como siempre).
+ */
+async function engraveByParts(design, plan, a, active, bed, prof) {
+  const src = active.find((o) => o.op.type === 'raster');
+  if (!src) return null;
+  const others = active.filter((o) => o.op.type !== 'raster').length, perGroup = src.op.interleave ? Math.max(1, src.op.passes) : 1;
+  let groups = null;
+  for (const gap of [4, 8, 16, 32]) { const g = engraveClusters(design, plan.assignment, FIXED.raster, gap); if (g.length < 2) return null; if (g.length * perGroup + others <= 12) { groups = g; break; } }
+  if (!groups) return null; // demasiados grupos para el conector: se graba todo junto
+  const onlyRaster = {...plan, operations: plan.operations.map((op) => ({...op, enabled: op.type === 'raster' ? op.enabled : false}))};
+  const ops = []; let seconds = 0, shell = null;
+  for (const g of groups) {
+    const elements = design.elements.filter((e) => g.elements.has(e.id)), images = design.images.filter((im) => g.images.has(im.id));
+    const bbox = boundsOf(elements, images);
+    const sub = {...design, elements, images, bbox, widthMm: bbox.width, heightMm: bbox.height, layers: layersOf(elements, images), objectCount: elements.length + images.length};
+    const pl = identityPlacement(sub), aG = analyzePlan(sub, pl, onlyRaster, bed);
+    const o = aG.ops.find((x) => x.op.type === 'raster' && !x.empty); if (!o) continue;
+    const render = await renderEngrave(o.data.area, o.op, {rasterSVG, rasterPixels, sweepStats});
+    if (!render.sweep.burnPixels) continue;
+    const jg = await buildJobV2({design: sub, placement: pl, plan: onlyRaster, bed, name: design.name, profile: prof}, aG, new Map([[o.op.id, render]]));
+    shell ||= jg;
+    for (const op of jg.operations) {
+      op.name = `${o.op.name} · parte ${ops.length + 1}`;
+      Object.defineProperty(op, 'estSeconds', {value: o.seconds / Math.max(1, o.op.passes), enumerable: false});
+      ops.push(op);
+    }
+    seconds += o.seconds;
+  }
+  if (ops.length < 2) return null;
+  ops.forEach((op, i) => { op.name = op.name.replace(/parte \d+$/, `parte ${i + 1} de ${ops.length}`); });
+  return {ops, seconds, op: src.op, shell: {...shell, operations: []}};
+}
+function describeJob(job, {origin, simulation, profile}) {
+  const s = job.summary, list = el('ul');
+  for (const o of s.ops) list.append(el('li', '', `${o.name}: ${o.speed} mm/s · ${o.passes} pasada${o.passes === 1 ? '' : 's'}${profile.board === 'M3' ? ` · ${o.power}%` : ''}`));
+  const body = [
+    el('p', '', `Hoja ${S.sheet + 1}: ${s.pieces} pieza${s.pieces === 1 ? '' : 's'} · ${fmt(s.bounds.width)} × ${fmt(s.bounds.height)} mm · tiempo mínimo ${fmtTime(job.summarySeconds)}.`),
+    list,
+    el('p', '', origin === 'registro' ? `Corte a registro: girado ${fmt(registro.fit().angle, 2)}° y alineado a ${registro.count()} puntos (error máximo ${fmt(registro.fit().max, 2)} mm). Hará Home antes.` : origin === 'home' ? `Hará Home y cortará desde X ${fmt(s.bounds.x)} · Y ${fmt(s.bounds.y)} mm.` : 'Empezará en la posición actual del cabezal (sin Home).'),
+  ];
+  { const c = sheetCost(job.summarySeconds); if (c.total > 0) body.push(el('p', '', `Costo aproximado: material ${money(c.material)} + máquina ${money(c.machine)} = ${money(c.total)}.`)); }
+  if (S.settings.rotary.enabled) body.push(el('p', '', `Rotativo: eje Y × ${S.settings.rotary.scale}. Empieza donde dejaste el cabezal y el objeto.`));
+  const inter = s.ops.filter((o) => o.interleave && o.passes > 1);
+  if (inter.length) body.push(el('p', '', `${inter.map((o) => o.name).join(', ')}: ${inter.length === 1 ? 'pasadas intercaladas' : 'pasadas intercaladas'} (cada pasada se corre una fracción de línea).`));
+  if (profile.board === 'M2' && s.pauses) body.push(el('p', 'warnbox', `Se pausará ${s.pauses} vez${s.pauses === 1 ? '' : 'es'} antes del corte: sube la perilla de potencia y pulsa Continuar.`));
+  if (simulation) body.push(el('p', 'warnbox', 'El conector está en SIMULACIÓN: no se abrirá el USB.'));
+  else body.push(el('p', 'warnbox', 'El láser se encenderá. Ten la tapa cerrada, el extractor y el agua funcionando y la mano cerca del paro.'));
+  return {title: 'Iniciar trabajo', body};
+}
+
+/* ------------------------------------------------------------ corte a registro */
+const registro = (() => {
+  let pairs = [], session = null, key = '';
+  const fingerprint = () => JSON.stringify([S.sheet, S.settings.sheet.x, S.settings.sheet.y, sheetInstances().map((i) => [i.part, i.x, i.y, i.rot])]);
+  const points = () => { const d = currentBedDesign(S.sheet, {forMachine: false}); return d ? referencePoints(d.bbox) : []; };
+  function clear(msg = '') { pairs = []; session = null; key = ''; paint(); $('regResult').textContent = msg; }
+  function check() {
+    if (pairs.length && (key !== fingerprint() || (session && session !== machine.sessionId))) clear('El diseño o la sesión USB cambió: vuelve a capturar los puntos.');
+  }
+  function paint() {
+    if (!$('regPoint')) return;
+    const pts = points(), sel = $('regPoint'), prev = sel.value;
+    sel.replaceChildren(...pts.map(([name, p], i) => new Option(`${name} · X ${fmt(p[0])} Y ${fmt(p[1])}${pairs.some((q) => q.index === i) ? ' ✓' : ''}`, String(i))));
+    if (prev && Number(prev) < pts.length) sel.value = prev;
+    const idle = machine?.idle, pos = machine?.head(), bed = machine?.machine?.bed || S.settings.bed, cur = pts[Number(sel.value)]?.[1];
+    const inside = !!cur && cur[0] >= 0 && cur[1] >= 0 && cur[0] <= bed.width && cur[1] <= bed.height;
+    $('regGo').disabled = !idle || !pos || !inside; $('regPulse').disabled = !idle || !pos; $('regCapture').disabled = !idle || !pos || !pts.length; $('regClear').disabled = !pairs.length;
+    $('regList').replaceChildren(...pairs.map((p, k) => { const d = el('div'); d.append(el('span', '', `${pts[p.index]?.[0] || 'Punto'} → cabezal X ${fmt(p.machine[0], 2)} Y ${fmt(p.machine[1], 2)}`)); const x = el('button', '', '✕'); x.onclick = () => { pairs.splice(k, 1); paint(); }; d.append(x); return d; }));
+    if (pairs.length >= 2) { try { const f = fitRegistration(pairs); $('regResult').textContent = `Giro ${fmt(f.angle, 2)}° · error medio ${f.rms.toFixed(3)} mm · máximo ${f.max.toFixed(3)} mm. Medidas sin cambio.`; } catch (e) { $('regResult').textContent = e.message; } }
+    else if (!$('regResult').textContent.startsWith('El diseño')) $('regResult').textContent = pairs.length ? 'Captura al menos un punto más, lejos del primero.' : 'Sin puntos capturados.';
+  }
+  $('regGo').onclick = () => { const p = points()[Number($('regPoint').value)]; if (p) machine.goto(p[1][0], p[1][1]); };
+  $('regPulse').onclick = () => machine.pulse();
+  $('regCapture').onclick = () => {
+    const i = Number($('regPoint').value), pts = points(), pos = machine.head();
+    if (!pts[i] || !pos) return;
+    if (pairs.length && key !== fingerprint()) pairs = [];
+    key = fingerprint(); session = machine.sessionId;
+    pairs = pairs.filter((p) => p.index !== i).concat([{index: i, design: pts[i][1], machine: [...pos]}]);
+    $('regResult').textContent = ''; paint();
+    // Siguiente punto sugerido: el opuesto.
+    $('regPoint').value = String((i + 4) % 8);
+  };
+  $('regClear').onclick = () => clear();
+  $('regPoint').onchange = () => paint();
+  return {paint: () => { check(); paint(); }, ready: () => { check(); try { fitRegistration(pairs); return true; } catch { return false; } }, fit: () => { check(); return fitRegistration(pairs); }, count: () => pairs.length};
+})();
+
+
+/* ------------------------------------------------------------ materiales y costo */
+const money = (v) => `${S.settings.currency || '$'}${(Math.round(v * 100) / 100).toFixed(2)}`;
+const currentMaterial = () => { ensureMaterials(); return S.settings.materials.find((m) => m.id === S.settings.material) || null; };
+function paintMaterials() {
+  ensureMaterials();
+  const sel = $('matSelect');
+  const cats = [...new Set([...MATERIAL_CATEGORIES, ...S.settings.materials.map((m) => m.category || 'Otros')])];
+  sel.replaceChildren(new Option('— Sin material —', ''), ...cats.map((c) => { const g = document.createElement('optgroup'); g.label = c; g.append(...S.settings.materials.filter((m) => (m.category || 'Otros') === c).map((m) => new Option(m.name, m.id))); return g; }).filter((g) => g.children.length));
+  sel.value = currentMaterial() ? S.settings.material : '';
+  const m = currentMaterial();
+  $('matNote').textContent = m ? `${m.notes ? m.notes + ' ' : ''}${m.price ? `Hoja de ${m.sheet?.width || '?'} × ${m.sheet?.height || '?'} mm a ${money(m.price)}. ` : ''}${m.factory ? 'Valores de fábrica: afínalos con la probeta y pulsa Guardar.' : ''}` : 'Elige un material o abre la biblioteca.';
+  $('matDel').disabled = !m; $('matSave').disabled = !m;
+}
+function applyMaterial(id) {
+  S.settings.material = id; saveSettings();
+  const m = currentMaterial();
+  if (m) { commit(); for (const op of S.plan.operations) { const v = m.ops?.[OP_KEY[op.id]]; if (!v) continue; Object.assign(op, {speed: v.speed, passes: v.passes, power: v.power ?? op.power}, v.step ? {step: v.step} : {}); if (v.off) { op.enabled = false; op.offByMaterial = true; } else if (op.offByMaterial) { op.enabled = true; delete op.offByMaterial; } } if (m.kerf != null) { S.settings.kerf = m.kerf; saveSettings(); paintKerf(); } toast(`Material «${m.name}» cargado.`, 'ok'); }
+  paintMaterials(); paintPlan(); scheduleAnalysis();
+}
+function paintKerf() {
+  const s = S.settings; $('kerf').value = String(s.kerf ?? 0); $('tabsOn').checked = !!s.tabs?.enabled;
+  $('tabsCount').value = String(s.tabs?.count ?? 2); $('tabsWidth').value = String(s.tabs?.width ?? 0.6);
+  $('tabsCount').disabled = $('tabsWidth').disabled = !s.tabs?.enabled;
+}
+function initKerf() {
+  const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+  $('kerf').onchange = () => { S.settings.kerf = num($('kerf').value, 0, 1, 0); saveSettings(); paintKerf(); };
+  $('tabsOn').onchange = () => { S.settings.tabs = {...S.settings.tabs, enabled: $('tabsOn').checked}; saveSettings(); paintKerf(); };
+  $('tabsCount').onchange = () => { S.settings.tabs = {...S.settings.tabs, count: Math.round(num($('tabsCount').value, 1, 12, 2))}; saveSettings(); paintKerf(); };
+  $('tabsWidth').onchange = () => { S.settings.tabs = {...S.settings.tabs, width: num($('tabsWidth').value, 0.1, 5, 0.6)}; saveSettings(); paintKerf(); };
+}
+function deleteMaterial(m) {
+  S.settings.materials = S.settings.materials.filter((x) => x !== m);
+  if (DEFAULT_MATERIALS.some((d) => d.id === m.id)) S.settings.deletedMaterials = [...new Set([...(S.settings.deletedMaterials || []), m.id])];
+  if (S.settings.material === m.id) S.settings.material = '';
+  saveSettings(); paintMaterials();
+}
+/* ------------------------------------------------------------ biblioteca de materiales */
+const OPS3 = [['raster', 'Grabado', 'black'], ['engrave', 'Marcado', 'blue'], ['cut', 'Corte', 'red']];
+const opLine = (v) => !v ? '—' : v.off ? 'no se hace' : `${fmt(v.speed)} mm/s · ${v.passes}× · ${v.power ?? '—'}%`;
+let libFilter = {q: '', cat: ''};
+/** Biblioteca: lista con búsqueda y categorías. Cada acción cierra la lista, hace lo suyo y la vuelve a abrir. */
+async function materialLibrary() {
+  for (;;) {
+    ensureMaterials();
+    let action = null;
+    const search = el('input'); search.type = 'search'; search.placeholder = 'Buscar material…'; search.value = libFilter.q; search.className = 'lib-search';
+    const chips = el('div', 'lib-chips'), list = el('div', 'lib-list');
+    const cats = ['', ...new Set([...MATERIAL_CATEGORIES, ...S.settings.materials.map((m) => m.category || 'Otros')])];
+    const go = (a) => { action = a; $('modal').close('act'); };
+    const paint = () => {
+      chips.replaceChildren(...cats.map((c) => { const b = el('button', 'chip' + (libFilter.cat === c ? ' on' : ''), c || 'Todos'); b.type = 'button'; b.onclick = () => { libFilter.cat = c; paint(); }; return b; }));
+      const q = libFilter.q.trim().toLowerCase();
+      const items = S.settings.materials.filter((m) => (!libFilter.cat || (m.category || 'Otros') === libFilter.cat) && (!q || `${m.name} ${m.category} ${m.notes || ''}`.toLowerCase().includes(q)));
+      items.sort((a, b) => cats.indexOf(a.category || 'Otros') - cats.indexOf(b.category || 'Otros') || (a.thickness || 0) - (b.thickness || 0) || a.name.localeCompare(b.name, 'es', {numeric: true}));
+      list.replaceChildren(...(items.length ? items.map((m) => {
+        const row = el('div', 'lib-row' + (m.id === S.settings.material ? ' current' : ''));
+        const head = el('div', 'lib-head'); head.append(el('b', '', m.name), el('small', 'muted', [m.category, m.thickness ? `${fmt(m.thickness)} mm` : '', m.kerf ? `kerf ${fmt(m.kerf, 2)} mm` : '', m.factory ? 'de fábrica' : 'tuyo'].filter(Boolean).join(' · ')));
+        const ops = el('div', 'lib-ops'); for (const [k, label, dot] of OPS3) { const d = el('div', 'lib-op' + (m.ops?.[k]?.off ? ' off' : '')); d.append(el('span', 'dot ' + dot), el('span', '', `${label}: ${opLine(m.ops?.[k])}`)); ops.append(d); }
+        const acts = el('div', 'lib-acts');
+        const btn = (t, cls, fn, title = '') => { const b = el('button', 'btn ' + cls, t); b.type = 'button'; b.title = title; b.onclick = fn; acts.append(b); };
+        btn(m.id === S.settings.material ? 'En uso' : 'Usar', 'primary', () => go({kind: 'use', m}), 'Carga sus velocidades, potencias y kerf en Corte');
+        btn('Editar', '', () => go({kind: 'edit', m})); btn('Duplicar', '', () => go({kind: 'dup', m}));
+        if (m.factory) btn('Valores de fábrica', '', () => go({kind: 'reset', m}), 'Vuelve a los valores con los que vino');
+        btn('Borrar', 'ghost', () => go({kind: 'del', m}));
+        row.append(head, ops, acts);
+        if (m.notes) row.append(el('p', 'note', m.notes));
+        return row;
+      }) : [el('p', 'muted', 'No hay materiales con ese nombre.')]));
+    };
+    search.oninput = () => { libFilter.q = search.value; paint(); };
+    paint();
+    const tools = el('div', 'row gap wrap');
+    for (const [t, a] of [['Nuevo material…', 'new'], ['Nuevo con lo que tengo en Corte', 'fromCurrent'], ['Importar…', 'import'], ['Exportar…', 'export']]) { const b = el('button', 'btn', t); b.type = 'button'; b.onclick = () => go({kind: a}); tools.append(b); }
+    document.querySelector('#modal').classList.add('wide');
+    const r = await modal('Biblioteca de materiales', [el('p', 'note', 'Valores de inicio para una K40 de 40 W con placa M3. Cada tubo es distinto: afínalos con la probeta y guárdalos aquí.'), search, chips, list, tools], [{label: 'Cerrar', value: 'no'}]);
+    document.querySelector('#modal').classList.remove('wide');
+    if (r !== 'act' || !action) return;
+    const {kind, m} = action;
+    if (kind === 'use') { applyMaterial(m.id); return; }
+    if (kind === 'edit') await materialEditor(m);
+    if (kind === 'dup') await materialEditor({...structuredClone(m), id: 'm' + Date.now().toString(36), name: m.name + ' (copia)', factory: false}, true);
+    if (kind === 'new') await materialEditor({id: 'm' + Date.now().toString(36), name: '', category: libFilter.cat || 'Madera', thickness: 3, kerf: 0.15, price: 0, sheet: {width: 400, height: 400}, ops: structuredClone(DEFAULT_MATERIALS[0].ops)}, true);
+    if (kind === 'fromCurrent') await materialEditor({id: 'm' + Date.now().toString(36), name: '', category: libFilter.cat || 'Madera', thickness: 3, kerf: Number(S.settings.kerf) || 0, price: 0, sheet: {width: S.settings.sheet.width, height: S.settings.sheet.height}, ops: opsSnapshot()}, true);
+    if (kind === 'reset') { const d = DEFAULT_MATERIALS.find((x) => x.id === m.id); if (d) { Object.assign(m, structuredClone(d)); saveSettings(); paintMaterials(); toast(`«${m.name}» volvió a sus valores de fábrica.`, 'ok'); } }
+    if (kind === 'del') { if ((await modal('Borrar material', el('p', '', `¿Borrar «${m.name}» de la biblioteca? Tus diseños no cambian.`), [{label: 'Cancelar', value: 'no'}, {label: 'Borrar', value: 'yes', kind: 'danger'}])) === 'yes') deleteMaterial(m); }
+    if (kind === 'export') await exportMaterials();
+    if (kind === 'import') await importMaterials();
+  }
+}
+/** Editor completo de un material: datos de la hoja y parámetros de las tres operaciones. */
+async function materialEditor(m, isNew = false) {
+  const inp = (v, type = 'number', step = 'any') => { const i = el('input'); i.type = type; i.value = v ?? ''; if (type === 'number') i.step = step; return i; };
+  const name = inp(m.name, 'text'), cat = el('select');
+  for (const c of new Set([...MATERIAL_CATEGORIES, m.category || 'Otros'])) cat.append(new Option(c, c)); cat.value = m.category || 'Otros';
+  const thick = inp(m.thickness ?? 0), kerf = inp(m.kerf ?? 0, 'number', '0.01'), price = inp(m.price ?? 0), sw = inp(m.sheet?.width ?? 400), sh = inp(m.sheet?.height ?? 400);
+  const notes = el('textarea'); notes.rows = 2; notes.className = 'ta'; notes.value = m.notes || '';
+  const g = el('div', 'grid2'); g.append(labeled('Nombre', name), labeled('Categoría', cat), labeled('Grosor (mm)', thick), labeled('Kerf (mm)', kerf), labeled(`Precio por hoja (${S.settings.currency || '$'})`, price), el('span'), labeled('Ancho de la hoja (mm)', sw), labeled('Alto de la hoja (mm)', sh));
+  const table = el('div', 'mat-ops'), fields = {};
+  table.append(el('span'), el('small', 'muted', 'mm/s'), el('small', 'muted', 'Pasadas'), el('small', 'muted', 'Potencia %'), el('small', 'muted', 'Se hace'));
+  for (const [k, label, dot] of OPS3) {
+    const v = m.ops?.[k] || {}, n = el('span', 'op-name'); n.append(el('span', 'dot ' + dot), document.createTextNode(label));
+    const sp = inp(v.speed ?? 10), pa = inp(v.passes ?? 1, 'number', '1'), pw = inp(v.power ?? 50, 'number', '1'), on = el('input'); on.type = 'checkbox'; on.checked = !v.off;
+    fields[k] = {sp, pa, pw, on, step: v.step};
+    table.append(n, sp, pa, pw, on);
+  }
+  const r = await modal(isNew ? 'Nuevo material' : `Editar «${m.name}»`, [g, el('h4', '', 'Parámetros'), table, labeled('Notas (foco, aire, cuidados…)', notes)], [{label: 'Cancelar', value: 'no'}, {label: 'Guardar', value: 'yes', kind: 'primary'}]);
+  if (r !== 'yes') return false;
+  const nm = name.value.trim().slice(0, 50); if (!nm) { toast('Escribe un nombre.', 'warn'); return false; }
+  const num = (i, lo, hi, d) => { const x = Number(i.value); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d; };
+  const ops = {};
+  for (const [k] of OPS3) { const f = fields[k]; ops[k] = {speed: num(f.sp, 0.5, 500, 10), passes: Math.round(num(f.pa, 1, 20, 1)), power: Math.round(num(f.pw, 1, 100, 50)), ...(f.step ? {step: f.step} : {}), ...(f.on.checked ? {} : {off: true})}; }
+  const wasFactory = m.factory && !isNew;
+  Object.assign(m, {name: nm, category: cat.value, thickness: num(thick, 0, 100, 0), kerf: num(kerf, 0, 1, 0), price: num(price, 0, 1e7, 0), sheet: {width: num(sw, 10, 3000, 400), height: num(sh, 10, 3000, 400)}, notes: notes.value.trim().slice(0, 400), ops});
+  if (wasFactory) m.factory = true; // conserva «Valores de fábrica» para poder regresar
+  if (isNew) { ensureMaterials(); S.settings.materials.push(m); }
+  saveSettings();
+  if (S.settings.material === m.id) applyMaterial(m.id); else paintMaterials();
+  toast(`Material «${nm}» guardado.`, 'ok');
+  return true;
+}
+async function exportMaterials() {
+  if (!lz.backup) { toast('Solo en la app de escritorio.', 'info'); return; }
+  const p = await lz.backup.save(JSON.stringify({app: 'lz-nest-materials', version: 1, created: new Date().toISOString(), materials: S.settings.materials}, null, 1), 'materials');
+  if (p) toast('Materiales exportados.', 'ok');
+}
+async function importMaterials() {
+  if (!lz.backup) { toast('Solo en la app de escritorio.', 'info'); return; }
+  const text = await lz.backup.open('materials'); if (!text) return;
+  let d; try { d = JSON.parse(text); } catch { toast('El archivo no es válido.', 'err'); return; }
+  const list = Array.isArray(d?.materials) ? d.materials : d?.settings?.materials;
+  if (!Array.isArray(list)) { toast('El archivo no trae materiales de LZ Nest.', 'err'); return; }
+  ensureMaterials();
+  let added = 0, updated = 0;
+  for (const raw of list) {
+    if (!raw || typeof raw.name !== 'string' || !raw.ops) continue;
+    const m = {...raw, name: raw.name.slice(0, 50), id: String(raw.id || 'm' + Date.now().toString(36) + added).replace(/[^\w-]/g, '').slice(0, 40)};
+    const i = S.settings.materials.findIndex((x) => x.id === m.id);
+    if (i >= 0) { S.settings.materials[i] = m; updated++; } else { S.settings.materials.push(m); added++; }
+  }
+  saveSettings(); paintMaterials(); toast(`${added} materiales nuevos, ${updated} actualizados.`, 'ok');
+}
+function opsSnapshot() { const out = {}; for (const op of S.plan.operations) out[OP_KEY[op.id]] = {speed: op.speed, passes: op.passes, power: op.power, ...(op.type === 'raster' ? {step: op.step} : {})}; return out; }
+async function materialDialog(base = null) {
+  const f = (label, value, type = 'number') => { const l = el('label', '', label); const i = el('input'); i.type = type; i.value = value ?? ''; l.append(i); return [l, i]; };
+  const [ln, iname] = f('Nombre', base?.name || '', 'text'), [lp, iprice] = f(`Precio por hoja (${S.settings.currency || '$'})`, base?.price ?? 0);
+  const [lw, iw] = f('Ancho de la hoja (mm)', base?.sheet?.width ?? 400), [lh, ih] = f('Alto de la hoja (mm)', base?.sheet?.height ?? 400);
+  const g = el('div', 'grid2'); g.append(ln, lp, lw, lh);
+  const r = await modal(base ? 'Editar material' : 'Nuevo material', [g, el('p', 'note', 'Se guardan también las velocidades, pasadas y potencias que tienes ahora en Corte.')], [{label: 'Cancelar', value: 'no'}, {label: 'Guardar', value: 'yes', kind: 'primary'}]);
+  if (r !== 'yes') return;
+  const name = iname.value.trim().slice(0, 40); if (!name) { toast('Escribe un nombre.', 'warn'); return; }
+  ensureMaterials();
+  const m = base || {id: 'm' + Date.now().toString(36)};
+  Object.assign(m, {name, price: Math.max(0, Number(iprice.value) || 0), sheet: {width: Number(iw.value) || 400, height: Number(ih.value) || 400}, ops: opsSnapshot(), kerf: Number(S.settings.kerf) || 0});
+  if (!base) S.settings.materials.push(m);
+  S.settings.material = m.id; saveSettings(); paintMaterials(); toast(`Material «${name}» guardado.`, 'ok');
+}
+$('matSelect').onchange = () => applyMaterial($('matSelect').value);
+$('matSave').onclick = () => { const m = currentMaterial(); if (!m) return; m.ops = opsSnapshot(); m.kerf = Number(S.settings.kerf) || 0; saveSettings(); toast(`Velocidades y kerf guardados en «${m.name}».`, 'ok'); };
+$('matNew').onclick = () => materialLibrary();
+$('matDel').onclick = async () => { const m = currentMaterial(); if (!m) return; if ((await modal('Borrar material', el('p', '', `¿Borrar «${m.name}»? Tus diseños no cambian.`), [{label: 'Cancelar', value: 'no'}, {label: 'Borrar', value: 'yes', kind: 'danger'}])) !== 'yes') return; deleteMaterial(m); };
+function sheetCost(seconds, k = S.sheet) {
+  const partArea = sheetInstances(k).reduce((a, i) => a + (geomOf(i.part)?.area || 0), 0);
+  return costOf({seconds, partArea, sheetArea: S.settings.sheet.width * S.settings.sheet.height, material: currentMaterial(), rate: S.settings.rate});
+}
+
+/* ------------------------------------------------------------ historial, tubo y cola */
+function paintMaint() {
+  const m = loadMaint(), tasks = dueTasks(m), box = $('maintBox');
+  box.replaceChildren(el('div', 'tube', `Tubo: ${(m.tubeSeconds / 3600).toFixed(1)} h de trabajo registradas por la app`));
+  for (const t of tasks) {
+    const row = el('div', 'task' + (t.due ? ' due' : ''));
+    row.append(el('span', '', `${t.label} · cada ${t.every} h · ${t.due ? 'toca ya' : `faltan ${(t.every - t.since).toFixed(1)} h`}`));
+    const b = el('button', 'btn', 'Hecho'); b.onclick = () => { const mm = loadMaint(); mm.done[t.id] = mm.tubeSeconds / 3600; saveMaint(mm); paintMaint(); };
+    row.append(b); box.append(row);
+  }
+}
+let queue = null;
+function onJobDone({result, seconds, estimated, simulation, meta}) {
+  const name = meta?.name || 'Trabajo', cost = meta?.sheet !== undefined ? sheetCost(seconds, meta.sheet) : null;
+  addHistory({date: Date.now(), name, result, seconds, estimated, simulation, material: currentMaterial()?.name || '', cost: cost ? cost.total : null});
+  if (!simulation && result !== 'cancelled' && seconds > 0) {
+    const m = loadMaint(); m.tubeSeconds += seconds; saveMaint(m);
+    const due = dueTasks(m).filter((t) => t.due);
+    if (due.length) toast(`Mantenimiento: ${due.map((t) => t.label.toLowerCase()).join(', ')}.`, 'warn', 10000);
+  }
+  paintMaint();
+  // Ajuste avanzado: soltar los motores al terminar para mover el cabezal o la pieza a mano.
+  if (S.settings.unlockAfterJob && !simulation && result !== 'cancelled' && !queue?.length) setTimeout(() => { if (machine.idle) machine.unlock(); }, 400);
+  notifyDone(result === 'cancelled' ? `${name}: cancelado` : `${name} terminado`, result === 'cancelled' ? 'El trabajo se canceló.' : `Tardó ${fmtTime(seconds)}.${queue?.length ? ' Pon el material de la siguiente hoja.' : ' Ya puedes sacar las piezas.'}`);
+  if (seconds > 0 && estimated > 0) status(`${name}: ${fmtTime(seconds)} reales (estimado ${fmtTime(estimated)}).`);
+  // Cola: siguiente hoja.
+  if (queue) {
+    if (result === 'cancelled') { queue = null; toast('Cola detenida: el trabajo se canceló.', 'warn'); return; }
+    const next = queue.shift();
+    if (next === undefined) { queue = null; toast('Cola terminada: todas las hojas listas.', 'ok', 8000); return; }
+    setTimeout(async () => {
+      S.sheet = next; S.selection.clear(); refreshAll();
+      const r = await modal(`Siguiente: hoja ${next + 1}`, [el('p', '', `La hoja anterior terminó. Saca las piezas, pon el material para la hoja ${next + 1} (${sheetInstances(next).length} piezas) y pulsa «Cortar hoja ${next + 1}».`), el('p', 'warnbox', 'El láser se encenderá al pulsar. Revisa tapa, extractor y agua.')], [{label: 'Detener la cola', value: 'no'}, {label: `Cortar hoja ${next + 1}`, value: 'yes', kind: 'primary'}]);
+      if (r !== 'yes') { queue = null; return; }
+      machine.run('cut', {skipConfirm: true, meta: {name: `Hoja ${next + 1}`, sheet: next}});
+    }, 600);
+  }
+}
+/** Aviso de Windows (con sonido) aunque la app esté detrás de otra ventana. */
+function notifyDone(title, body) {
+  try {
+    if (!('Notification' in window)) return;
+    const go = () => { const n = new Notification(title, {body, silent: false}); n.onclick = () => window.focus(); };
+    if (Notification.permission === 'granted') go(); else if (Notification.permission !== 'denied') Notification.requestPermission().then((p) => p === 'granted' && go());
+  } catch (e) { logErr('aviso', e); }
+}
+async function startQueue() {
+  const sheets = [...new Set(S.instances.filter((i) => i.sheet >= 0).map((i) => i.sheet))].sort((a, b) => a - b);
+  if (sheets.length < 2) { toast('Solo hay una hoja: usa «Iniciar trabajo».', 'info'); return; }
+  const r = await modal('Cortar todas las hojas en fila', [el('p', '', `Se cortarán ${sheets.length} hojas, una tras otra. Al terminar cada una, la app te pide cambiar el material y pulsar para seguir. Nunca avanza sola.`)], [{label: 'Cancelar', value: 'no'}, {label: 'Empezar con la hoja 1', value: 'yes', kind: 'primary'}]);
+  if (r !== 'yes') return;
+  queue = sheets.slice(1);
+  S.sheet = sheets[0]; refreshAll();
+  machine.run('cut', {meta: {name: `Hoja ${sheets[0] + 1}`, sheet: sheets[0]}});
+}
+function showHistory() {
+  const h = loadHistory(), t = el('table', 'hist');
+  const head = el('tr'); for (const c of ['Fecha', 'Trabajo', 'Material', 'Real', 'Estimado', 'Costo', 'Resultado']) head.append(el('th', '', c)); t.append(head);
+  for (const e of h.slice(0, 100)) {
+    const tr = el('tr');
+    for (const v of [new Date(e.date).toLocaleString('es-MX', {dateStyle: 'short', timeStyle: 'short'}), e.name, e.material || '—', e.seconds ? fmtTime(e.seconds) : '—', e.estimated ? fmtTime(e.estimated) : '—', e.cost != null ? money(e.cost) : '—', e.simulation ? 'simulación' : e.result === 'cancelled' ? 'cancelado' : 'terminado']) tr.append(el('td', '', v));
+    t.append(tr);
+  }
+  const wrap = el('div'); wrap.style.cssText = 'max-height:60vh;overflow:auto'; wrap.append(h.length ? t : el('p', 'note', 'Todavía no hay trabajos registrados.'));
+  modal('Historial de trabajos', wrap, [{label: 'Cerrar', value: 'ok', kind: 'primary'}]);
+}
+
+/* ------------------------------------------------------------ probeta */
+async function probetaDialog() {
+  const m3 = S.settings.board === 'M3';
+  const field = (label, value, type = 'text') => { const l = el('label', '', label); const i = el('input'); i.type = type; i.value = value; l.append(i); return [l, i]; };
+  const lt = el('label', '', 'Qué probar'); const st = el('select'); for (const [v, t] of [['cut', 'Corte (cuadros que atraviesan)'], ['engrave', 'Marcado (líneas)'], ['raster', 'Grabado (relleno)']]) st.append(new Option(t, v)); lt.append(st);
+  const [ls, is] = field('Velocidades mm/s (filas, separadas por coma)', '6, 8, 10');
+  const [lc, ic] = field(m3 ? 'Potencias % (columnas)' : 'Pasadas (columnas)', m3 ? '50, 60, 70' : '1, 2, 3');
+  const [lz, iz] = field('Tamaño de cada cuadro (mm)', '10', 'number');
+  const [lx, ix] = field('Posición X en la cama (mm)', String(S.settings.sheet.x + 5), 'number');
+  const [ly, iy] = field('Posición Y en la cama (mm)', String(S.settings.sheet.y + 5), 'number');
+  st.onchange = () => { is.value = st.value === 'cut' ? '6, 8, 10' : st.value === 'engrave' ? '15, 25, 40' : '150, 250, 350'; };
+  const g = el('div', 'probe-grid'); g.append(lt, ls, lc, lz, lx, ly);
+  const body = [g, el('p', 'note', `${m3 ? 'Cada columna usa una potencia distinta.' : 'M2: la potencia es la de la perilla; cada columna usa más pasadas.'} Las etiquetas se marcan con la operación «Marcado». Máximo 11 cuadros. Usa la que corte limpio con la menor potencia y guárdala en el material.`)];
+  const r = await modal('Probeta de potencia y velocidad', body, [{label: 'Cancelar', value: 'no'}, {label: 'Previsualizar', value: 'preview'}, {label: 'Enviar a la máquina…', value: 'send', kind: 'primary'}]);
+  if (r !== 'preview' && r !== 'send') return;
+  const nums = (t) => t.split(/[,;\s]+/).map(Number).filter((n) => n > 0);
+  try {
+    const label = opById(FIXED.engrave);
+    const job = await buildTestGrid({type: st.value, speeds: nums(is.value), cols: nums(ic.value).map((v) => Math.round(v)), colKind: m3 ? 'power' : 'passes', cell: Math.max(3, Number(iz.value) || 10), origin: [Number(ix.value) || 0, Number(iy.value) || 0], board: S.settings.board, maxPower: S.settings.maxPower, bed: machine.machine?.bed || S.settings.bed, step: opById(FIXED.raster).step, label: {speed: label.speed, power: label.power}});
+    for (const o of job.operations) { const lim = o.type === 'raster' ? [10, 500] : [1, 500]; if (o.speed < lim[0] || o.speed > lim[1]) throw Error(`Velocidad ${o.speed} fuera de rango (${lim[0]}–${lim[1]} mm/s).`); if (m3 && !(o.power >= 1 && o.power <= 100)) throw Error('Potencias entre 1 y 100 %.'); }
+    if (r === 'preview') { openPreview({job, analysis: null, bed: job.bed}); return; }
+    if (!machine.machine?.connected) { toast('Conecta la K40 en la pestaña Máquina para enviar la probeta.', 'warn'); document.querySelector('.tab[data-tab=machine]').click(); return; }
+    document.querySelector('.tab[data-tab=machine]').click();
+    machine.run('cut', {job, meta: {name: 'Probeta'}});
+  } catch (e) { toast(e.message, 'warn', 7000); }
+}
+
+
+/* ------------------------------------------------------------ pedidos y cotizador */
+const STATES = ['Cotización', 'Diseño', 'Por cortar', 'Terminado', 'Entregado'];
+let orders = [], shellRef = null;
+async function loadOrders() { try { orders = (await lz.orders?.load()) || []; } catch { orders = []; } }
+const saveOrders = () => lz.orders?.save(orders);
+/** Cotización del acomodo actual: tiempo de cada hoja + material + máquina, con margen. */
+function quoteCurrent() {
+  const sheets = [...new Set(S.instances.filter((i) => i.sheet >= 0).map((i) => i.sheet))].sort((a, b) => a - b), rows = [];
+  for (const k of sheets) {
+    const d = currentBedDesign(k); if (!d) continue;
+    let secs = 0; try { secs = analyzePlan(d, identityPlacement(d), S.plan, S.settings.bed).seconds; } catch {}
+    rows.push({sheet: k, pieces: sheetInstances(k).length, seconds: secs, ...sheetCost(secs, k)});
+  }
+  return rows;
+}
+async function quoteDialog(order = null) {
+  const rows = quoteCurrent();
+  if (!rows.length) { toast('El acomodo está vacío: importa o crea un diseño primero.', 'info'); return null; }
+  const t = el('table', 'hist'), head = el('tr'); for (const c of ['Hoja', 'Piezas', 'Tiempo', 'Material', 'Máquina', 'Subtotal']) head.append(el('th', '', c)); t.append(head);
+  for (const r of rows) { const tr = el('tr'); for (const v of [r.sheet + 1, r.pieces, fmtTime(r.seconds), money(r.material), money(r.machine), money(r.total)]) tr.append(el('td', '', String(v))); t.append(tr); }
+  const base = rows.reduce((a, r) => a + r.total, 0), secs = rows.reduce((a, r) => a + r.seconds, 0);
+  const margin = numIn(S.settings.profit ?? 150, 0, 2000, 1), qty = numIn(order?.qty || 1, 1, 100000, 1), extra = numIn(0, 0, 1e7, 1);
+  const out = el('div', 'quote-total');
+  const upd = () => { const unit = (base * (1 + Number(margin.value) / 100) + Number(extra.value)) ; out.textContent = `Precio sugerido: ${money(unit)} por juego · ${money(unit * Number(qty.value))} por ${qty.value}`; return unit; };
+  for (const x of [margin, qty, extra]) x.oninput = upd; upd();
+  const g = el('div', 'grid2'); g.append(labeled('Ganancia sobre el costo (%)', margin), labeled('Cantidad de juegos', qty), labeled(`Extra (diseño, empaque… ${S.settings.currency || '$'})`, extra));
+  const note = el('p', 'note', `Costo base ${money(base)} (${fmtTime(secs)} de máquina a ${money(S.settings.rate || 0)}/h + material «${currentMaterial()?.name || 'sin material'}»). Cambia el costo por hora en ⚙ y el precio de la hoja en el material.`);
+  const r = await modal('Cotizar el acomodo', [t, note, g, out], [{label: 'Cerrar', value: 'no'}, {label: order ? 'Guardar en el pedido' : 'Crear pedido con esta cotización', value: 'yes', kind: 'primary'}]);
+  S.settings.profit = Number(margin.value); saveSettings();
+  if (r !== 'yes') return null;
+  return {price: Math.round(upd() * Number(qty.value) * 100) / 100, qty: Number(qty.value), seconds: secs, cost: base};
+}
+async function orderDialog(o = null, quote = null) {
+  const f = (label, v, type = 'text') => { const i = el('input'); i.type = type; i.value = v ?? ''; return [labeled(label, i), i]; };
+  const [l1, cli] = f('Cliente', o?.client), [l2, tel] = f('Teléfono', o?.phone), [l3, what] = f('Qué lleva', o?.what || (S.parts.length ? S.parts.map((p) => p.name).slice(0, 3).join(', ') : ''));
+  const [l4, qty] = f('Cantidad', o?.qty ?? quote?.qty ?? 1, 'number'), [l5, price] = f(`Precio total (${S.settings.currency || '$'})`, o?.price ?? quote?.price ?? 0, 'number'), [l6, paid] = f('Anticipo', o?.paid ?? 0, 'number');
+  const [l7, due] = f('Entrega', o?.due || '', 'date');
+  const st = el('select'); for (const x of STATES) st.append(new Option(x, x)); st.value = o?.state || (quote ? 'Cotización' : 'Diseño');
+  const attach = el('label', 'check'); const ac = el('input'); ac.type = 'checkbox'; ac.checked = !o || !o.hasProject; attach.append(ac, document.createTextNode(o?.hasProject ? ' Reemplazar el diseño guardado con el acomodo actual' : ' Guardar el acomodo actual con el pedido'));
+  const g = el('div', 'grid2'); g.append(l1, l2, l3, l4, l5, l6, l7, labeled('Estado', st));
+  const r = await modal(o ? 'Editar pedido' : 'Nuevo pedido', [g, attach], [{label: 'Cancelar', value: 'no'}, {label: 'Guardar', value: 'yes', kind: 'primary'}]);
+  if (r !== 'yes') return;
+  const order = o || {id: 'o' + Date.now().toString(36), created: Date.now(), number: (orders.reduce((m, x) => Math.max(m, x.number || 0), 0) + 1)};
+  Object.assign(order, {client: cli.value.trim(), phone: tel.value.trim(), what: what.value.trim(), qty: Number(qty.value) || 1, price: Number(price.value) || 0, paid: Number(paid.value) || 0, due: due.value, state: st.value, ...(quote ? {seconds: quote.seconds, cost: quote.cost} : {})});
+  if (ac.checked && S.instances.length) { await lz.orders?.saveProject(order.id, serialize()); order.hasProject = true; }
+  if (!o) orders.unshift(order);
+  await saveOrders(); paintOrders(); toast('Pedido guardado.', 'ok');
+}
+function paintOrders() {
+  const q = ($('ordSearch').value || '').toLowerCase(), fil = $('ordFilter').value, t = $('ordTable');
+  const list = orders.filter((o) => (!fil || o.state === fil) && (!q || `${o.number} ${o.client} ${o.what} ${o.phone}`.toLowerCase().includes(q)));
+  t.replaceChildren(); $('ordEmpty').hidden = orders.length > 0;
+  if (!list.length) return;
+  const head = el('tr'); for (const c of ['#', 'Cliente', 'Qué lleva', 'Cant.', 'Precio', 'Debe', 'Entrega', 'Estado', '']) head.append(el('th', '', c)); t.append(head);
+  for (const o of list) {
+    const tr = el('tr');
+    const late = o.due && !['Terminado', 'Entregado'].includes(o.state) && new Date(o.due + 'T23:59') < new Date();
+    for (const v of [o.number, o.client || '—', o.what || '—', o.qty, money(o.price || 0), money(Math.max(0, (o.price || 0) - (o.paid || 0))), (o.due ? new Date(o.due + 'T12:00').toLocaleDateString('es-MX', {day: 'numeric', month: 'short'}) : '—') + (late ? ' ⚠' : '')]) tr.append(el('td', '', String(v)));
+    const stc = el('td'); const sel = el('select'); for (const x of STATES) sel.append(new Option(x, x)); sel.value = o.state; sel.onchange = async () => { o.state = sel.value; await saveOrders(); paintOrders(); }; stc.append(sel); tr.append(stc);
+    const act = el('td'); const box = el('div', 'act');
+    const open = el('button', 'btn', 'Abrir diseño'); open.disabled = !o.hasProject; open.onclick = async () => { const text = await lz.orders.readProject(o.id); if (!text) { toast('No se encontró el diseño del pedido.', 'warn'); return; } load(text); shellRef?.show('nest'); toast(`Pedido #${o.number}: diseño abierto. Nada se envía solo.`, 'ok'); };
+    const edit = el('button', 'btn', 'Editar'); edit.onclick = () => orderDialog(o);
+    const del = el('button', 'btn', '✕'); del.title = 'Borrar pedido'; del.onclick = async () => { if ((await modal('Borrar pedido', el('p', '', `¿Borrar el pedido #${o.number} de ${o.client || 'sin nombre'}?`), [{label: 'Cancelar', value: 'no'}, {label: 'Borrar', value: 'yes', kind: 'danger'}])) !== 'yes') return; orders = orders.filter((x) => x !== o); await saveOrders(); paintOrders(); };
+    box.append(open, edit, del); act.append(box); tr.append(act);
+    t.append(tr);
+  }
+}
+
+/* ------------------------------------------------------------ máquina */
+const machine = createMachine({
+  api: lz.k40, $, buildJob, describeJob, toast, rotary: rotaryOn, registro, onJobDone: (d) => onJobDone(d),
+  // Factor real/estimado: mediana de los últimos trabajos reales terminados.
+  startPoint: () => placeStart(),
+  timeFactor: () => { const r = loadHistory().filter((h) => !h.simulation && h.result !== 'cancelled' && h.seconds > 20 && h.estimated > 0).slice(0, 12).map((h) => h.seconds / h.estimated).sort((a, b) => a - b); return r.length >= 2 ? r[Math.floor(r.length / 2)] : 1.15; },
+  confirm: async ({title, body}) => (await modal(title, body, [{label: 'No enviar', value: 'no'}, {label: 'Iniciar', value: 'yes', kind: 'primary'}])) === 'yes',
+  onChange: () => { view.redraw(); paintPlace(); },
+});
+
+/* ------------------------------------------------------------ ubicar el diseño (como K40 Whisperer) */
+// Con «Posición actual»: el inicio guardado es el punto de la cama donde queda el punto de referencia del
+// diseño (esquina o centro). Mover el cabezal a las esquinas para revisar no cambia ese inicio.
+var place = {origin: null}; // var: la máquina puede pintar antes de que se lea esta línea
+const refF = () => String(S.settings.refPoint || '0,0').split(',').map(Number);
+const REF_NAMES = {'0,0': 'la esquina superior izquierda', '0.5,0.5': 'el centro', '0.5,0': 'el centro de arriba', '0.5,1': 'el centro de abajo', '1,0': 'la esquina superior derecha', '0,1': 'la esquina inferior izquierda', '1,1': 'la esquina inferior derecha', '0,0.5': 'el centro de la izquierda', '1,0.5': 'el centro de la derecha'};
+function placeBox() { const d = currentBedDesign(); return d ? d.bbox : null; }
+function placeTopLeft(b, o) {
+  const [fx, fy] = refF(), x = o[0] - fx * b.width, y = o[1] - fy * b.height, bed = machine.machine?.bed || S.settings.bed;
+  if (x < -1e-6 || y < -1e-6 || x + b.width > bed.width + 1e-6 || y + b.height > bed.height + 1e-6) throw Error(`Desde ese inicio el diseño (${fmt(b.width)} × ${fmt(b.height)} mm) sale de la cama. Mueve el cabezal o cambia el punto de referencia.`);
+  return [x, y];
+}
+/** Para Marco e Iniciar: esquina donde debe estar el cabezal (o null si empieza justo donde está). */
+function placeStart() {
+  if ($('origin').value !== 'current') return null;
+  const b = placeBox(); if (!b) return null;
+  const [fx, fy] = refF();
+  if (!place.origin && fx === 0 && fy === 0) return null;
+  const o = place.origin || machine.head();
+  if (!o) return [NaN, NaN]; // la máquina pide Home
+  const tl = placeTopLeft(b, o);
+  place.origin ||= o.slice(); paintPlace();
+  return tl;
+}
+function placeGo(fx, fy) {
+  if (!machine.idle) { toast('Conecta la máquina y espera a que esté libre.', 'info'); return; }
+  const h = machine.head(); if (!h) { toast('Haz Home una vez para que la app sepa dónde está el cabezal.', 'warn'); return; }
+  const b = placeBox(); if (!b) { toast('La hoja actual está vacía.', 'info'); return; }
+  const org = $('origin').value;
+  if (org === 'registro') { toast('Con corte a registro usa los puntos de registro.', 'info'); return; }
+  let x0 = b.x, y0 = b.y;
+  try { if (org === 'current') { place.origin ||= h.slice(); [x0, y0] = placeTopLeft(b, place.origin); } } catch (e) { toast(e.message, 'warn', 7000); return; }
+  const bed = machine.machine?.bed || S.settings.bed, tx = x0 + fx * b.width, ty = y0 + fy * b.height;
+  if (tx < 0 || ty < 0 || tx > bed.width || ty > bed.height) { toast('Ese punto queda fuera de la cama.', 'warn'); return; }
+  machine.goto(tx, ty); paintPlace();
+}
+function paintPlace() {
+  if (!place || !$('placeBox')) return;
+  const org = $('origin').value, ok = machine.idle && !!machine.head() && org !== 'registro';
+  for (const b of $('placePad').querySelectorAll('button')) b.disabled = !ok;
+  $('placeHere').disabled = !(machine.idle && machine.head()) || org !== 'current';
+  $('refPoint').disabled = org !== 'current';
+  $('refPoint').value = S.settings.refPoint || '0,0';
+  const name = REF_NAMES[S.settings.refPoint || '0,0'];
+  $('placeNote').textContent = org === 'registro' ? 'Con corte a registro el diseño se ubica con los puntos medidos.'
+    : org === 'home' ? 'Los botones llevan el cabezal a las esquinas y al centro del diseño, tal como está en la hoja. No dispara el láser.'
+    : place.origin ? `Inicio guardado en X ${fmt(place.origin[0])} · Y ${fmt(place.origin[1])} mm: ahí queda ${name} del diseño. Revisar las esquinas no cambia el inicio; al pulsar Marco o Iniciar el cabezal vuelve solo a la esquina donde empieza.`
+    : machine.head() ? `Coloca el puntero donde quieres ${name} del diseño y pulsa «Fijar inicio aquí» (o un botón del pad). Nada dispara el láser.`
+    : manualHint();
+  view.redraw();
+}
+const manualHint = () => machine.manual ? 'Riel desbloqueado: el cabezal marca la esquina superior izquierda. Para usar el centro u otro punto haz Home una vez.' : 'Conecta y haz Home para ubicar el diseño con estos botones.';
+for (const b of $('placePad').querySelectorAll('button')) b.onclick = () => { const [fx, fy] = b.dataset.f.split(',').map(Number); placeGo(fx, fy); };
+$('placeHere').onclick = () => { const h = machine.head(); if (!h) return; place.origin = h.slice(); paintPlace(); toast(`Inicio fijado: ahí queda ${REF_NAMES[S.settings.refPoint || '0,0']} del diseño.`, 'ok'); };
+$('refPoint').onchange = () => { S.settings.refPoint = $('refPoint').value; saveSettings(); paintPlace(); };
+$('origin').addEventListener('change', () => { place.origin = null; paintPlace(); });
+
+/* ------------------------------------------------------------ archivos */
+function serialize() {
+  return JSON.stringify({app: 'lz-nest', version: 1, settings: S.settings, parts: S.parts, instances: S.instances, plan: S.plan, sheet: S.sheet});
+}
+function load(text) {
+  const d = JSON.parse(text);
+  if (d.app !== 'lz-nest' || !Array.isArray(d.parts) || !Array.isArray(d.instances)) throw Error('No es un proyecto de LZ Nest.');
+  for (const p of d.parts) if (!p.geom || !Array.isArray(p.geom.rings) || !Array.isArray(p.geom.elements)) throw Error('El proyecto está dañado.');
+  S.settings = mergeSettings(d.settings);
+  S.parts = d.parts; S.instances = d.instances; S.plan = d.plan || {operations: [], assignment: {}}; S.sheet = d.sheet || 0;
+  S.selection.clear(); reindex(); undo.length = 0; redo.length = 0;
+  saveSettings(); paintFields(); machine.paint(); refreshAll(); view.fit();
+}
+async function saveProject(saveAs = false) {
+  try {
+    const target = await lz.files.saveProject(serialize(), S.projectPath, saveAs);
+    if (!target) return;
+    S.projectPath = target; S.dirty = false; paintTitle(); toast('Proyecto guardado en esta computadora.', 'ok');
+  } catch (e) { toast('No se pudo guardar: ' + e.message, 'err'); }
+}
+async function openProject() {
+  if (S.nesting) return;
+  const r = await lz.files.openProject();
+  if (!r) return;
+  try { load(r.text); S.projectPath = r.path; S.dirty = false; paintTitle(); status('Proyecto abierto. Nada se envía a la máquina hasta que lo pidas.'); }
+  catch (e) { toast(e.message, 'err'); }
+}
+function paintTitle() { $('projectName').textContent = (S.projectPath ? S.projectPath.split(/[\\/]/).pop() : 'Proyecto sin guardar') + (S.dirty ? ' •' : ''); }
+async function pickFiles() { if (window.lz) importFiles(await lz.files.openDesigns()); else $('devFile').click(); }
+
+async function previewJob() {
+  if (S.nesting) return;
+  try {
+    status('Preparando la vista previa…');
+    const origin = $('origin').value === 'registro' && registro.ready() ? 'registro' : $('origin').value === 'current' ? 'current' : 'home';
+    const bed = machine.machine?.bed || S.settings.bed;
+    const job = await buildJob({bed, mode: 'cut', origin, profile: {board: S.settings.board, maxPower: S.settings.maxPower}});
+    status('Vista previa: nada se envía a la máquina.');
+    openPreview({job, analysis: job.analysis, bed});
+  } catch (e) { toast(e.message, 'warn', 7000); status(e.message, true); }
+}
+function exportSheetSVG() {
+  const design = currentBedDesign(S.sheet, {forMachine: false});
+  if (!design) { toast('La hoja actual está vacía.', 'warn'); return; }
+  const {width, height} = S.settings.bed, f = (n) => Math.round(n * 1000) / 1000;
+  let body = '';
+  for (const e of design.elements) {
+    const d = e.subpaths.map((s) => 'M' + s.points.map((p) => `${f(p[0])} ${f(p[1])}`).join('L') + (s.closed ? 'Z' : '')).join('');
+    body += `<path d="${d}" fill="${e.fill ? e.fill.color : 'none'}"${e.fill?.rule === 'evenodd' ? ' fill-rule="evenodd"' : ''} stroke="${e.stroke ? e.stroke.color : 'none'}" stroke-width="${e.stroke ? f(e.stroke.widthMm) : 0}"/>\n`;
+  }
+  for (const im of design.images) body += `<image href="${im.href}" x="${im.x}" y="${im.y}" width="${im.width}" height="${im.height}" preserveAspectRatio="none" transform="matrix(${im.matrix.map(f).join(' ')})"/>\n`;
+  const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="0 0 ${width} ${height}">\n${body}</svg>\n`;
+  lz.files.exportSvg(svg, `hoja-${S.sheet + 1}.svg`).then((p) => p && toast('SVG exportado.', 'ok'));
+}
+
+/* ------------------------------------------------------------ respaldo de ajustes */
+async function backupSettings() {
+  if (!lz.backup) { toast('Solo en la app de escritorio.', 'info'); return; }
+  const data = {app: 'lz-nest-backup', version: 1, created: new Date().toISOString(), appVersion: lz.app?.version ? await lz.app.version() : null, settings: S.settings, history: loadHistory(), maint: loadMaint(), orders};
+  const p = await lz.backup.save(JSON.stringify(data, null, 1));
+  if (p) toast('Respaldo guardado.', 'ok');
+}
+async function restoreSettings() {
+  if (!lz.backup) { toast('Solo en la app de escritorio.', 'info'); return false; }
+  const text = await lz.backup.open(); if (!text) return false;
+  let d; try { d = JSON.parse(text); } catch { toast('El archivo no es un respaldo válido.', 'err'); return false; }
+  if (d?.app !== 'lz-nest-backup' || !d.settings) { toast('El archivo no es un respaldo de LZ Nest.', 'err'); return false; }
+  const what = [`${(d.settings.materials || []).length} materiales`, `${(d.history || []).length} trabajos en el historial`, `${(d.orders || []).length} pedidos`].join(', ');
+  const r = await modal('Restaurar respaldo', [el('p', '', `Respaldo del ${String(d.created || '').slice(0, 10) || 'día desconocido'}: ${what}.`), el('p', 'note', 'Reemplaza los ajustes, el historial y los pedidos de esta computadora. Los proyectos abiertos no cambian.')], [{label: 'Cancelar', value: 'no'}, {label: 'Restaurar', value: 'yes', kind: 'primary'}]);
+  if (r !== 'yes') return true;
+  S.settings = mergeSettings(d.settings); saveSettings();
+  if (Array.isArray(d.history)) saveHistory(d.history);
+  if (d.maint && typeof d.maint === 'object') saveMaint(d.maint);
+  if (Array.isArray(d.orders)) { orders = d.orders; await saveOrders(); paintOrders(); }
+  paintFields(); paintMaterials(); paintMaint(); machine.paint(); afterSettings(); view.fit();
+  toast('Respaldo restaurado.', 'ok');
+  return true;
+}
+
+/* ------------------------------------------------------------ ajustes */
+async function openSettings() {
+  const s = S.settings;
+  const w = el('input'); w.type = 'number'; w.min = 50; w.max = 2500; w.value = s.bed.width;
+  const h = el('input'); h.type = 'number'; h.min = 50; h.max = 2500; h.value = s.bed.height;
+  const lw = el('label', '', 'Ancho del área de trabajo (mm)'); lw.append(w);
+  const lh = el('label', '', 'Alto del área de trabajo (mm)'); lh.append(h);
+  const rate = el('input'); rate.type = 'number'; rate.min = 0; rate.value = s.rate ?? 60;
+  const cur = el('input'); cur.type = 'text'; cur.value = s.currency || '$'; cur.maxLength = 4;
+  const lr = el('label', '', 'Costo de la máquina por hora'); lr.append(rate);
+  const lc = el('label', '', 'Símbolo de moneda'); lc.append(cur);
+  const svgSel = el('select'); const ss = s.svgScale || {upi: 72, ask: true};
+  svgSel.append(new Option('Preguntar al abrir', 'ask'), new Option('Siempre 72 (Illustrator)', '72'), new Option('Siempre 96 (Inkscape)', '96'), new Option('Siempre 90 (Inkscape viejo)', '90'));
+  svgSel.value = ss.ask === false && [72, 96, 90].includes(ss.upi) ? String(ss.upi) : 'ask';
+  const lsv = el('label', '', 'SVG sin medidas'); lsv.append(svgSel);
+  const imgSel = el('select'); const is = s.imgSize || {dpi: 254, ask: true};
+  imgSel.append(new Option('Preguntar al abrir', 'ask'), new Option('Siempre 96 ppp', '96'), new Option('Siempre 254 ppp', '254'), new Option('Siempre 300 ppp', '300'));
+  imgSel.value = is.ask === false && [96, 254, 300].includes(is.dpi) ? String(is.dpi) : 'ask';
+  const lim = el('label', '', 'Fotos PNG / JPG'); lim.append(imgSel);
+  const grid = el('div', 'grid2'); grid.append(lw, lh, lr, lc, lsv, lim);
+  const adv = el('div', 'adv');
+  const chk = (label, val, title = '') => { const l = el('label', 'check'); const i = el('input'); i.type = 'checkbox'; i.checked = !!val; l.title = title; l.append(i, document.createTextNode(' ' + label)); return [l, i]; };
+  const [lUnlock, iUnlock] = chk('Al terminar un trabajo, desbloquear el riel (para mover el cabezal o la pieza a mano)', s.unlockAfterJob, 'Suelta los motores al terminar. Para el siguiente trabajo haz Home o usa «Posición actual».');
+  const [lParts, iParts] = chk('Grabar por partes (logo, luego nombre)', s.engraveParts !== false);
+  const [lSmart, iSmart] = chk('Orden inteligente de corte (cada pieza completa, primero lo de adentro)', s.smartOrder !== false);
+  const ref = el('select'); for (const [v, t] of Object.entries(REF_NAMES)) ref.append(new Option(t[0].toUpperCase() + t.slice(1), v)); ref.value = s.refPoint || '0,0';
+  const lRef = el('label', '', 'Con «Posición actual», el cabezal marca'); lRef.append(ref);
+  adv.append(el('h4', '', 'Avanzado'), lUnlock, lParts, lSmart, lRef, el('p', 'note', 'Recargar diseño: Ctrl+R (o clic derecho) vuelve a leer el archivo después de editarlo en Inkscape o Illustrator, sin perder el acomodo. El Home de la K40 es la esquina superior izquierda (lo fija el conector).'));
+  const tools = el('div', 'row gap wrap settings-tools');
+  const bk = el('button', 'btn', 'Respaldar ajustes…'), rs = el('button', 'btn', 'Restaurar respaldo…'), lg = el('button', 'btn', 'Ver registro de errores');
+  for (const b of [bk, rs, lg]) b.type = 'button';
+  bk.onclick = backupSettings; rs.onclick = () => $('modal').close('restore');
+  lg.onclick = () => lz.log ? lz.log.show() : toast('Solo en la app de escritorio.', 'info');
+  tools.append(bk, rs, lg);
+  const conn = machine.machine?.bed;
+  const body = [grid, adv, tools, el('p', 'note', 'El respaldo guarda materiales, velocidades, cámara, escalas, historial y pedidos en un archivo. Si algo falla, el registro de errores es el archivo que hay que mandar.'), el('p', 'note', 'Es el área que recorre tu láser desde Home (esquina superior izquierda). La K40 estándar de este taller es 400 × 400 mm.'),
+    el('p', 'note', conn ? `El conector está configurado a ${conn.width} × ${conn.height} mm: los trabajos se envían con esa medida y deben caber en ella.` : 'Al enviar, el trabajo debe caber en la cama configurada en el conector (400 × 400 mm por defecto).')];
+  const r = await modal('Ajustes de la máquina', body, [{label: 'Cancelar', value: 'no'}, {label: 'Guardar', value: 'yes', kind: 'primary'}]);
+  if (r === 'restore') { restoreSettings(); return; }
+  if (r !== 'yes') return;
+  const W = Number(w.value), H = Number(h.value);
+  if (!(W >= 50 && W <= 2500 && H >= 50 && H <= 2500)) { toast('Medidas entre 50 y 2500 mm.', 'warn'); return; }
+  s.bed = {width: W, height: H};
+  s.rate = Math.max(0, Number(rate.value) || 0); s.currency = cur.value.trim() || '$';
+  s.svgScale = svgSel.value === 'ask' ? {upi: ss.upi || 72, ask: true} : {upi: Number(svgSel.value), ask: false};
+  s.unlockAfterJob = iUnlock.checked; s.engraveParts = iParts.checked; s.smartOrder = iSmart.checked; s.refPoint = ref.value;
+  paintFields(); paintPlace();
+  s.imgSize = imgSel.value === 'ask' ? {dpi: is.dpi || 254, ask: true} : {dpi: Number(imgSel.value), ask: false};
+  if (s.sheet.x + s.sheet.width > W || s.sheet.y + s.sheet.height > H) toast('La hoja sale de la nueva área de trabajo: ajústala en Acomodo.', 'warn', 6000);
+  saveSettings(); view.fit(); afterSettings();
+}
+
+/* ------------------------------------------------------------ arranque */
+function initTabs() {
+  for (const t of document.querySelectorAll('.tab')) t.onclick = () => {
+    for (const x of document.querySelectorAll('.tab')) x.classList.toggle('active', x === t);
+    for (const p of document.querySelectorAll('.tabpane')) p.classList.toggle('active', p.dataset.pane === t.dataset.tab);
+    // Solo consulta: nunca conecta ni mueve.
+    if (t.dataset.tab === 'machine') machine.probe().catch(() => {});
+  };
+}
+function initDrop() {
+  const wrap = $('canvasWrap');
+  const over = (e) => { e.preventDefault(); wrap.classList.add('drop'); };
+  for (const target of [wrap, document.querySelector('.panel.left')]) {
+    target.addEventListener('dragover', over);
+    target.addEventListener('dragleave', () => wrap.classList.remove('drop'));
+    target.addEventListener('drop', async (e) => {
+      e.preventDefault(); wrap.classList.remove('drop');
+      const partId = e.dataTransfer.getData('text/lz-part');
+      if (partId && target === wrap) { placeFromTray(partId, view.clientToMm(e.clientX, e.clientY)); return; }
+      if (e.dataTransfer.files.length) importFiles(window.lz ? await lz.files.readDropped(e.dataTransfer.files) : await readFilesInBrowser(e.dataTransfer.files));
+    });
+  }
+}
+/** Coloca a mano una copia (de la bandeja o nueva) donde se soltó. */
+function placeFromTray(partId, mm) {
+  if (S.nesting) return;
+  commit();
+  let inst = S.instances.find((i) => i.part === partId && i.sheet < 0);
+  if (!inst) { inst = {id: uid('i'), part: partId, sheet: -1, x: 0, y: 0, rot: 0}; S.instances.push(inst); }
+  inst.sheet = S.sheet; inst.x = mm[0] - S.settings.sheet.x; inst.y = mm[1] - S.settings.sheet.y;
+  S.selection = new Set([inst.id]); refreshAll();
+}
+
+/** Pone los íconos (Lucide) en todo lo que tenga data-icon. */
+function paintIcons(root = document) {
+  for (const n of root.querySelectorAll('[data-icon]')) {
+    if (n.querySelector(':scope > svg.ic')) continue;
+    const d = ICONS[n.dataset.icon]; if (!d) continue;
+    n.insertAdjacentHTML('afterbegin', `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`);
+  }
+}
+async function boot() {
+  paintIcons();
+  initFields(); initTabs(); initDrop(); initNumbar();
+  $('btnImport').onclick = pickFiles;
+  $('btnReload').onclick = reloadDesigns;
+  $('devFile').onchange = async () => { importFiles(await readFilesInBrowser($('devFile').files)); $('devFile').value = ''; };
+  $('btnOpen').onclick = openProject;
+  $('btnSave').onclick = () => saveProject(false);
+  $('btnUndo').onclick = doUndo; $('btnRedo').onclick = doRedo;
+  $('btnExport').onclick = exportSheetSVG;
+  $('btnSettings').onclick = openSettings;
+  $('btnFit').onclick = () => view.fit();
+  $('btnNest').onclick = () => startNesting();
+  $('btnStopNest').onclick = () => S.nesting?.stop();
+  $('btnFill').onclick = fillSheet;
+  $('btnCam').onclick = () => cameraToggle(); $('camToggle').onclick = () => cameraToggle(); $('camCalibrate').onclick = cameraCalibrate;
+  $('camDevice').onchange = () => { S.settings.camera = {...camCal(), deviceId: $('camDevice').value}; saveSettings(); if (cam.on) cameraToggle(true); };
+  $('camAlpha').value = S.settings.camAlpha || 0.85; $('camAlpha').oninput = () => { S.settings.camAlpha = Number($('camAlpha').value); saveSettings(); view.redraw(); };
+  $('ordNew').onclick = () => orderDialog(); $('ordFilter').onchange = paintOrders; $('ordSearch').oninput = paintOrders;
+  const quoteAndSave = async () => { const q = await quoteDialog(); if (q) orderDialog(null, q); };
+  $('btnQuote').onclick = quoteAndSave;
+  loadOrders();
+  lz.app.onEmergency?.(() => { if (machine.busy) { machine.cancel(); toast('Paro con teclado: se pidió cancelar el trabajo. Usa el paro físico si la máquina no se detiene.', 'err', 10000); } });
+  $('btnText').onclick = textDialog; $('btnShape').onclick = shapeDialog;
+  $('btnProbeta').onclick = probetaDialog; $('btnQueue').onclick = startQueue; $('btnHistory').onclick = showHistory;
+  paintMaterials(); paintMaint();
+  $('btnPreview').onclick = $('btnPreview2').onclick = previewJob;
+  initKerf();
+  $('engraveParts').onchange = () => { S.settings.engraveParts = $('engraveParts').checked; saveSettings(); };
+  $('smartOrder').onchange = () => { S.settings.smartOrder = $('smartOrder').checked; saveSettings(); };
+  const shell = initShell({lz, toast, importDesigns: importFiles, busy: () => machine.busy, onShowNest: () => view.redraw(), onShowOrders: () => paintOrders(), onFromBox: (n) => {
+    document.querySelector('.tab[data-tab=machine]').click();
+    toast(`Box: ${n} hoja${n === 1 ? '' : 's'} lista${n === 1 ? '' : 's'} en el Acomodo, en su misma posición. Revisa y pulsa «Iniciar trabajo» (nada se envía solo).`, 'ok', 10000);
+  }});
+  shellRef = shell;
+  shell.beforeInstall = () => lz.session.save(serialize());
+  // Desde Box: queda en la hoja y se abre la pestaña Máquina (no se envía nada solo).
+  lz.app.onBeforeClose(async () => {
+    if (machine.busy) {
+      const r = await modal('Hay un trabajo en curso', [el('p', '', 'El conector sigue controlando la máquina aunque cierres la app. Si la cierras, no verás el avance ni podrás pausar desde aquí (el paro físico siempre funciona).')], [{label: 'Seguir en la app', value: 'no', kind: 'primary'}, {label: 'Cerrar de todos modos', value: 'yes'}]);
+      if (r !== 'yes') return;
+    }
+    try { await lz.session.save(serialize()); } catch {}
+    // Si hay una versión nueva descargada, se instala al cerrar y la app vuelve a abrir.
+    if (!machine.busy && shell.updateReady && shell.updateKind !== 'code' && await shell.installNow()) return; // la de código se aplica sola al volver a abrir
+    lz.app.close();
+  });
+  refreshAll();
+  machine.probe().catch(() => {});
+  // Sesión anterior: se ofrece, nunca se ejecuta.
+  try {
+    const prev = await lz.session.load();
+    if (prev) {
+      const d = JSON.parse(prev);
+      if (d.parts?.length) {
+        const r = await modal('Recuperar la sesión anterior', [el('p', '', `Se encontró el trabajo que tenías abierto (${d.parts.length} pieza${d.parts.length === 1 ? '' : 's'}). Recuperarlo solo lo muestra en pantalla; no envía nada a la máquina.`)], [{label: 'Empezar de cero', value: 'no'}, {label: 'Recuperar', value: 'yes', kind: 'primary'}]);
+        if (r === 'yes') { load(prev); status('Sesión recuperada.'); }
+      }
+    }
+  } catch {}
+  paintUndo();
+}
+
+/* ------------------------------------------------------------ navegador (desarrollo y pruebas) */
+async function readFilesInBrowser(list) {
+  return Promise.all([...list].map((f) => new Promise((res) => {
+    const r = new FileReader(), svg = /\.svg$/i.test(f.name);
+    r.onload = () => res(svg ? {name: f.name, kind: 'svg', text: r.result} : {name: f.name, kind: 'image', dataUrl: r.result});
+    r.onerror = () => res({name: f.name, error: 'No se pudo leer.'});
+    svg ? r.readAsText(f) : r.readAsDataURL(f);
+  })));
+}
+/** Sin Electron (pruebas en navegador): el servidor de desarrollo reenvía al conector. */
+function devBridge() {
+  const k40 = {
+    async request(route, body) { try { const r = await fetch('/__k40' + route, {method: body === undefined ? 'GET' : 'POST', headers: {'Content-Type': 'application/json'}, body: body === undefined ? undefined : JSON.stringify(body)}); return await r.json(); } catch { return {ok: false, status: 0, data: {error: 'El conector no está iniciado.'}, offline: true}; } },
+    info: async () => ({installed: false, token: true, platform: 'browser'}), start: async () => ({ok: false, error: 'Solo en la app.'}), download: async () => {},
+  };
+  let session = null;
+  return {k40, files: {openDesigns: async () => [], readDropped: async () => [], openProject: async () => null, saveProject: async () => 'prueba.lznest', exportSvg: async () => null},
+    session: {save: async (t) => { session = t; }, load: async () => null}, app: {onBeforeClose() {}, close() {}, version: async () => 'dev'}};
+}
+
+window.__lznest = {dlg: {textDialog, openSettings, traceDialog, offsetDialog, arrayDialog, probetaDialog, quoteDialog, orderDialog, cameraCalibrate, cameraToggle}, S, paintSelection: () => paintSelection(), selBounds: () => selectionBounds(), importFiles, startNesting, buildJob, machine, problems, view, serialize, load, copySelection, pasteClip, compensate: compensateCut};
+boot();

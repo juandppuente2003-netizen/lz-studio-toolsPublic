@@ -1,0 +1,315 @@
+/** Ajustes del trabajo que la web no tiene. */
+
+/**
+ * Pasadas intercaladas (grabado de imagen): en vez de repetir las mismas líneas, cada pasada se
+ * desplaza en Y una fracción del paso. Las pasadas extra rellenan el hueco entre líneas en lugar
+ * de marcar más las mismas (las «rayas»). Desplazamiento en unidades de la placa (0.0254 mm).
+ */
+export function interleave(job, sent, bed = job.bed) {
+  if (sent.length !== job.operations.length) return;
+  const out = [];
+  job.operations.forEach((wire, i) => {
+    const op = sent[i].op;
+    if (wire.type !== 'raster' || !op.interleave || wire.passes < 2) { out.push(wire); return; }
+    const n = wire.passes, step = wire.raster.step, used = new Set();
+    for (let k = 0; k < n; k++) {
+      const shift = Math.round(k * step / n);
+      // Junto al borde inferior de la cama se corre hacia arriba (el conector no acepta salirse).
+      const bottom = wire.raster.y + wire.raster.height * step * 0.0254;
+      const dir = bottom + shift * 0.0254 > bed.height - 1e-6 && wire.raster.y - shift * 0.0254 >= 0 ? -1 : 1;
+      const copy = {...wire, passes: 1, name: `${wire.name} · pasada ${k + 1}/${n}`, raster: {...wire.raster, y: Math.round((wire.raster.y + dir * shift * 0.0254) * 1e4) / 1e4}};
+      if (k) delete copy.pauseBefore;
+      if (used.has(shift)) copy.name += ' (misma línea)';
+      used.add(shift);
+      out.push(copy);
+    }
+  });
+  job.operations = out;
+}
+
+/* ------------------------------------------------------------ colores fijos */
+/**
+ * Regla del taller (como Sagaon/K40 Whisperer, pero estricta):
+ * negro (y grises/imágenes) = Grabado · azul = Marcado (vectorial) · rojo = Corte. Otros colores no se usan.
+ */
+export const FIXED = {raster: 'op-grabado', engrave: 'op-marcado', cut: 'op-corte'};
+const rgb = (c) => /^#[0-9a-f]{6}$/.test(c || '') ? [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) : null;
+export function colorRole(color) {
+  const v = rgb(color);
+  if (!v) return null;
+  const [r, g, b] = v, max = Math.max(r, g, b), min = Math.min(r, g, b);
+  if (r >= 150 && g <= 110 && b <= 110 && r - Math.max(g, b) >= 80) return 'cut';
+  if (b >= 150 && r <= 110 && g <= 140 && b - Math.max(r, g) >= 60) return 'engrave';
+  if (max - min <= 40) return 'raster';    // negro, grises y blanco (el blanco borra dentro del grabado)
+  return null;
+}
+/** Asignación automática de capas a las tres operaciones fijas. Devuelve también las capas ignoradas. */
+export function fixedAssignment(layers) {
+  const assignment = {}, ignored = [];
+  for (const l of layers) {
+    if (l.kind === 'image') { assignment[l.key] = FIXED.raster; continue; }
+    const role = colorRole(l.color);
+    if (!role) { ignored.push(l); continue; }
+    // Un relleno rojo o azul se corta/marca por su contorno.
+    assignment[l.key] = FIXED[role] + (l.kind === 'fill' && role !== 'raster' ? ':outline' : '');
+  }
+  return {assignment, ignored};
+}
+
+/* ------------------------------------------------------------ grabado con curva de medio tono */
+/** Curva de K40 Whisperer: pendiente en negro, pendiente en blanco y transición (Bézier racional). */
+export function halftoneCurve(black = 2.5, white = 0.5, transition = 3.5, n = 100) {
+  let x1 = 0, y1 = 0;
+  if (black !== white) { x1 = 255 * (1 - white) / (black - white); y1 = black * x1; }
+  const xs = [], ys = [];
+  for (let k = 0; k <= n; k++) {
+    const t = k / n, c = 1 / ((1 - t) ** 2 + 2 * (1 - t) * t * transition + t * t);
+    xs.push(c * (2 * (1 - t) * t * transition * x1 + t * t * 255));
+    ys.push(c * (2 * (1 - t) * t * transition * y1 + t * t * 255));
+  }
+  // Tabla de 256 valores (entrada → salida), interpolada y monótona.
+  const lut = new Uint8Array(256);
+  let j = 0;
+  for (let x = 0; x < 256; x++) {
+    while (j < n - 1 && xs[j + 1] < x) j++;
+    const a = xs[j], b = xs[j + 1], f = b > a ? Math.min(1, Math.max(0, (x - a) / (b - a))) : 0;
+    lut[x] = Math.max(0, Math.min(255, Math.round(ys[j] + (ys[j + 1] - ys[j]) * f)));
+  }
+  return {xs, ys, lut};
+}
+export const DEFAULT_ENGRAVE = {halftone: false, dpi: 500, black: 2.5, white: 0.5, transition: 3.5};
+
+/** Floyd–Steinberg sobre gris (0 = negro). Devuelve 1 = quemar. */
+export function ditherFS(gray, w, h) {
+  const buf = Float32Array.from(gray), bits = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, old = buf[i], v = old < 128 ? 0 : 255, e = old - v;
+    bits[i] = v === 0 ? 1 : 0;
+    if (x + 1 < w) buf[i + 1] += e * 7 / 16;
+    if (y + 1 < h) { if (x > 0) buf[i + w - 1] += e * 3 / 16; buf[i + w] += e * 5 / 16; if (x + 1 < w) buf[i + w + 1] += e / 16; }
+  }
+  return bits;
+}
+
+/**
+ * Rasteriza una operación de grabado. Sin medio tono: umbral (todo lo oscuro se graba).
+ * Con medio tono: se dibuja a la resolución de medio tono, se aplica la curva, se trama y se lleva al paso de línea.
+ */
+export async function renderEngrave(area, op, {rasterSVG, rasterPixels, sweepStats}, doc = globalThis.document) {
+  const {widthPx, heightPx, pitch} = rasterPixels(area, op.step);
+  if (widthPx * heightPx > 16e6) throw Error(`${op.name}: el área supera 16 millones de puntos. Usa un paso de línea mayor.`);
+  const s = {...DEFAULT_ENGRAVE, ...(op.engrave || {})};
+  const draw = async (w, h, tone) => {
+    const url = URL.createObjectURL(new Blob([rasterSVG(area, {widthPx: w, heightPx: h}, {tone})], {type: 'image/svg+xml'}));
+    try {
+      const img = new Image(); img.decoding = 'async'; img.src = url; await img.decode();
+      const c = doc.createElement('canvas'); c.width = w; c.height = h;
+      const ctx = c.getContext('2d', {willReadFrequently: true});
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); ctx.drawImage(img, 0, 0, w, h);
+      const d = ctx.getImageData(0, 0, w, h).data, g = new Uint8ClampedArray(w * h);
+      for (let i = 0, j = 0; j < g.length; i += 4, j++) g[j] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      return g;
+    } finally { URL.revokeObjectURL(url); }
+  };
+  let bits;
+  if (!s.halftone) {
+    const g = await draw(widthPx, heightPx, 'solid');
+    bits = new Uint8Array(widthPx * heightPx);
+    for (let i = 0; i < bits.length; i++) bits[i] = g[i] < 128 ? 1 : 0;
+  } else {
+    const scanDpi = 25.4 / pitch, dpi = Math.min(s.dpi, scanDpi);
+    const hw = Math.max(1, Math.round(widthPx * dpi / scanDpi)), hh = Math.max(1, Math.round(heightPx * dpi / scanDpi));
+    const g = await draw(hw, hh, 'gray'), {lut} = halftoneCurve(s.black, s.white, s.transition);
+    for (let i = 0; i < g.length; i++) g[i] = lut[g[i]];
+    const small = ditherFS(g, hw, hh);
+    // Puntos del medio tono llevados a la rejilla del paso de línea (vecino más cercano).
+    bits = new Uint8Array(widthPx * heightPx);
+    for (let y = 0; y < heightPx; y++) { const sy = Math.min(hh - 1, Math.floor(y * hh / heightPx)); for (let x = 0; x < widthPx; x++) bits[y * widthPx + x] = small[sy * hw + Math.min(hw - 1, Math.floor(x * hw / widthPx))]; }
+  }
+  return {bits, widthPx, heightPx, pitch, sweep: sweepStats(bits, widthPx, heightPx, pitch), dither: s.halftone ? 'halftone' : 'threshold'};
+}
+
+/* ------------------------------------------------------------ corte a registro */
+/**
+ * Registro rígido (gira y desplaza, nunca escala): mismo criterio que la web.
+ * pairs: [{design:[x,y] (cama, mm), machine:[x,y] (posición real del cabezal)}].
+ */
+export function fitRegistration(pairs) {
+  if (!Array.isArray(pairs) || pairs.length < 2 || pairs.length > 8) throw Error('Registra al menos dos puntos separados.');
+  const n = pairs.length, mean = (k) => [0, 1].map((i) => pairs.reduce((s, p) => s + p[k][i], 0) / n), a = mean('design'), b = mean('machine');
+  let dot = 0, cross = 0, src = 0, dst = 0;
+  for (const p of pairs) { const x = p.design[0] - a[0], y = p.design[1] - a[1], u = p.machine[0] - b[0], v = p.machine[1] - b[1]; dot += x * u + y * v; cross += x * v - y * u; src += x * x + y * y; dst += u * u + v * v; }
+  if (src < 50 || dst < 50) throw Error('Separa los puntos al menos 10 mm.');
+  const L = Math.hypot(dot, cross); if (L < 1e-9) throw Error('Los puntos no definen un giro válido.');
+  const c = dot / L, s = cross / L, scale = Math.sqrt(dst / src);
+  if (Math.abs(scale - 1) > 0.02) throw Error('La distancia medida entre puntos difiere más del 2%. Revisa los puntos; el diseño no se deforma.');
+  const tx = b[0] - c * a[0] + s * a[1], ty = b[1] - s * a[0] - c * a[1];
+  const T = (p) => [c * p[0] - s * p[1] + tx, s * p[0] + c * p[1] + ty];
+  const errors = pairs.map((p) => Math.hypot(...T(p.design).map((v, i) => v - p.machine[i])));
+  const rms = Math.sqrt(errors.reduce((v, e) => v + e * e, 0) / n), max = Math.max(...errors);
+  if (max > 0.5) throw Error(`Error de registro ${max.toFixed(2)} mm: corrige los puntos (máximo 0.50 mm).`);
+  return {matrix: [c, s, -s, c, tx, ty], angle: Math.atan2(s, c) * 180 / Math.PI, rms, max};
+}
+/** Puntos de referencia: esquinas y centros de lado de la caja del diseño (cama, mm). */
+export function referencePoints(b) {
+  const x0 = b.x, y0 = b.y, x1 = b.x + b.width, y1 = b.y + b.height, xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
+  return [['Arriba izquierda', [x0, y0]], ['Arriba centro', [xm, y0]], ['Arriba derecha', [x1, y0]], ['Derecha centro', [x1, ym]], ['Abajo derecha', [x1, y1]], ['Abajo centro', [xm, y1]], ['Abajo izquierda', [x0, y1]], ['Izquierda centro', [x0, ym]]];
+}
+
+/* ------------------------------------------------------------ orden de corte inteligente */
+const dist2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+function inRing(p, ring) { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i], b = ring[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
+const boxOf = (pts) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const p of pts) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); } return {x0, y0, x1, y1, a: (x1 - x0) * (y1 - y0)}; };
+/**
+ * Pieza por pieza: todo lo que está dentro de un contorno (de lo más profundo a lo de afuera) se corta antes que
+ * ese contorno, y las piezas se recorren por cercanía. Así una pieza nunca se suelta antes de terminar sus huecos,
+ * y el cabezal no cruza la hoja de ida y vuelta. Cada anillo empieza en su vértice más cercano.
+ */
+export function smartOrder(paths, origin = [0, 0]) {
+  const items = paths.map((p, i) => ({p, i, box: boxOf(p.points), closed: !!p.closed && p.points.length > 2}));
+  for (const it of items) {
+    let parent = null;
+    const probe = it.p.points[0];
+    for (const q of items) {
+      if (q === it || !q.closed || q.box.a <= it.box.a) continue;
+      if (it.box.x0 < q.box.x0 - 1e-6 || it.box.y0 < q.box.y0 - 1e-6 || it.box.x1 > q.box.x1 + 1e-6 || it.box.y1 > q.box.y1 + 1e-6) continue;
+      if (!inRing(probe, q.p.points)) continue;
+      if (!parent || q.box.a < parent.box.a) parent = q;
+    }
+    it.parent = parent;
+  }
+  const root = (it) => { let r = it; while (r.parent) r = r.parent; return r; };
+  const depth = (it) => { let d = 0, r = it; while (r.parent) { d++; r = r.parent; } return d; };
+  const groups = new Map();
+  for (const it of items) { const r = root(it); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(it); }
+  const out = [];
+  let at = origin;
+  const take = (it) => {
+    let pts = it.p.points;
+    if (it.closed) { let k = 0, best = Infinity; pts.forEach((v, j) => { const d = dist2(at, v); if (d < best) { best = d; k = j; } }); if (k) pts = [...pts.slice(k), ...pts.slice(0, k)]; }
+    else if (dist2(at, pts.at(-1)) < dist2(at, pts[0])) pts = pts.slice().reverse();
+    out.push({...it.p, points: pts}); at = it.closed ? pts[0] : pts.at(-1);
+  };
+  const rest = [...groups.entries()];
+  while (rest.length) {
+    // Siguiente pieza: la que tenga algo más cerca del cabezal.
+    let bi = 0, bd = Infinity;
+    rest.forEach(([, list], i) => { for (const it of list) for (const v of [it.p.points[0], it.p.points.at(-1)]) { const d = dist2(at, v); if (d < bd) { bd = d; bi = i; } } });
+    const [, list] = rest.splice(bi, 1)[0];
+    // Dentro de la pieza: de lo más profundo a lo de afuera; en cada nivel, por cercanía.
+    const levels = new Map(); for (const it of list) { const d = depth(it); if (!levels.has(d)) levels.set(d, []); levels.get(d).push(it); }
+    for (const d of [...levels.keys()].sort((a, b) => b - a)) {
+      const lv = levels.get(d).slice();
+      while (lv.length) { let k = 0, kd = Infinity; lv.forEach((it, j) => { const dd = Math.min(...it.p.points.map((v) => dist2(at, v))); if (dd < kd) { kd = dd; k = j; } }); take(lv.splice(k, 1)[0]); }
+    }
+  }
+  return out;
+}
+export function travelOf(paths, origin = [0, 0]) { let at = origin, L = 0; for (const p of paths) { if (!p.points.length) continue; L += dist2(at, p.points[0]); at = p.closed ? p.points[0] : p.points.at(-1); } return L; }
+
+/* ------------------------------------------------------------ kerf y puentes */
+const ringAreaSigned = (r) => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j][0] + r[i][0]) * (r[j][1] - r[i][1]); return a / 2; };
+function inRingK([x, y], r) {
+  let inside = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, yi] = r[i], [xj, yj] = r[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+const ringBox = (r) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of r) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; } return [x0, y0, x1, y1]; };
+/** Parte un contorno cerrado en tramos abiertos dejando `count` puentes de `width` mm repartidos parejo. */
+export function splitTabs(points, count, width) {
+  const n = points.length, cum = [0];
+  for (let i = 1; i <= n; i++) { const a = points[i - 1], b = points[i % n]; cum.push(cum[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+  const L = cum[n];
+  if (!(L > count * width * 3)) return null;
+  const at = (s) => { s = ((s % L) + L) % L; let i = 1; while (i < n && cum[i] < s) i++; const a = points[i - 1], b = points[i % n], seg = cum[i] - cum[i - 1] || 1, t = (s - cum[i - 1]) / seg; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
+  const segs = [];
+  for (let j = 0; j < count; j++) {
+    const s0 = L * (j + 0.5) / count + width / 2, s1 = L * (j + 1.5) / count - width / 2;
+    // Se recorren los vértices en orden a partir de s0.
+    const pts = [at(s0)];
+    for (let k = 1; k <= 2 * n; k++) { const v = cum[((k - 1) % n) + 1] + (k > n ? L : 0); if (v > s0 + 1e-9 && v < s1 - 1e-9) pts.push(points[k % n]); }
+    pts.push(at(s1));
+    segs.push({points: pts, closed: false});
+  }
+  return segs;
+}
+/**
+ * Compensa el ancho del rayo (kerf) en las líneas rojas cerradas: los contornos exteriores crecen
+ * kerf/2 y los huecos se encogen kerf/2, para que las piezas salgan a la medida. Además deja puentes
+ * (micro-uniones) en los contornos exteriores si se piden. Devuelve los elementos nuevos.
+ * `offset(ring, d)` desplaza un anillo d mm (positivo = hacia afuera). Los elementos con noKerf
+ * (p. ej. los que vienen de Box, que ya compensa) solo reciben puentes.
+ */
+export function compensateCut(elements, {kerf = 0, tabs = null, offset = null} = {}) {
+  const k = kerf > 0 && offset ? kerf / 2 : 0;
+  const useTabs = !!(tabs?.enabled && tabs.count > 0 && tabs.width > 0);
+  if (!k && !useTabs) return elements;
+  const out = [], cutEls = [];
+  for (const e of elements) {
+    const sc = e.stroke && colorRole(e.stroke.color) === 'cut', fc = e.fill && colorRole(e.fill.color) === 'cut';
+    if (!sc && !fc) { out.push(e); continue; }
+    const rest = {...e, stroke: sc ? null : e.stroke, fill: fc ? null : e.fill};
+    if (rest.stroke || rest.fill) out.push(rest);
+    const c = {...e, id: e.id + '-k', fill: null, stroke: {color: sc ? e.stroke.color : e.fill.color, widthMm: e.stroke?.widthMm || 0.1}, subpaths: e.subpaths.map((s) => ({...s}))};
+    out.push(c); cutEls.push(c);
+  }
+  const rings = [];
+  for (const e of cutEls) e.subpaths.forEach((s, i) => { if (s.closed && s.points.length > 2) rings.push({e, i, pts: s.points, box: ringBox(s.points), area: Math.abs(ringAreaSigned(s.points))}); });
+  for (const r of rings) {
+    let depth = 0;
+    for (const o of rings) {
+      if (o === r || o.area <= r.area) continue;
+      if (r.box[0] < o.box[0] || r.box[1] < o.box[1] || r.box[2] > o.box[2] || r.box[3] > o.box[3]) continue;
+      if (inRingK(r.pts[0], o.pts)) depth++;
+    }
+    r.depth = depth;
+  }
+  const repl = new Map();
+  for (const r of rings) {
+    let pts = r.pts;
+    if (k && !r.e.noKerf) { const moved = offset(pts, r.depth % 2 ? -k : k); if (moved && moved.length > 2) pts = moved; }
+    let subs = [{points: pts, closed: true}];
+    if (useTabs && r.depth % 2 === 0) { const t = splitTabs(pts, Math.round(tabs.count), tabs.width); if (t) subs = t; }
+    repl.set(r.e.id + '#' + r.i, subs);
+  }
+  for (const e of cutEls) e.subpaths = e.subpaths.flatMap((s, i) => repl.get(e.id + '#' + i) || [s]);
+  return out;
+}
+
+/* ------------------------------------------------------------ grabado por partes */
+/**
+ * Separa lo que se graba (negro e imágenes) en grupos que están lejos entre sí (más de `gap` mm),
+ * p. ej. un logo y un nombre. Devuelve los grupos en orden de lectura: de arriba hacia abajo y de
+ * izquierda a derecha. Cada grupo: {elements: Set(ids), images: Set(ids), box: [x0, y0, x1, y1]}.
+ */
+export function engraveClusters(design, assignment, rasterId, gap = 4) {
+  const isR = (key) => String(assignment[key] || '').split(':')[0] === rasterId;
+  const items = [];
+  for (const e of design.elements) {
+    if (!((e.fill && isR('fill:' + e.fill.color)) || (e.stroke && isR('stroke:' + e.stroke.color)))) continue;
+    const pts = e.subpaths.flatMap((s) => s.points); if (!pts.length) continue;
+    items.push({kind: 'e', id: e.id, box: ringBox(pts)});
+  }
+  if (isR('image')) for (const im of design.images) items.push({kind: 'i', id: im.id, box: ringBox(im.corners)});
+  const parent = items.map((_, i) => i), find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const h = gap / 2;
+  for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+    const a = items[i].box, b = items[j].box;
+    if (a[0] - h <= b[2] + h && b[0] - h <= a[2] + h && a[1] - h <= b[3] + h && b[1] - h <= a[3] + h) parent[find(i)] = find(j);
+  }
+  const groups = new Map();
+  items.forEach((it, i) => {
+    const r = find(i); let g = groups.get(r);
+    if (!g) groups.set(r, g = {elements: new Set(), images: new Set(), box: [Infinity, Infinity, -Infinity, -Infinity]});
+    (it.kind === 'e' ? g.elements : g.images).add(it.id);
+    g.box = [Math.min(g.box[0], it.box[0]), Math.min(g.box[1], it.box[1]), Math.max(g.box[2], it.box[2]), Math.max(g.box[3], it.box[3])];
+  });
+  // Orden de lectura: filas (si se traslapan en Y van en la misma fila, de izquierda a derecha).
+  const list = [...groups.values()].sort((a, b) => a.box[1] - b.box[1]);
+  const rows = [];
+  for (const g of list) { const row = rows.find((r) => g.box[1] < r.y1 && g.box[3] > r.y0); if (row) { row.items.push(g); row.y1 = Math.max(row.y1, g.box[3]); } else rows.push({y0: g.box[1], y1: g.box[3], items: [g]}); }
+  return rows.flatMap((r) => r.items.sort((a, b) => a.box[0] - b.box[0]));
+}

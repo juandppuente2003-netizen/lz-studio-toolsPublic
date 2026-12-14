@@ -1,0 +1,64 @@
+'use strict';
+const {contextBridge, ipcRenderer, webUtils} = require('electron');
+
+contextBridge.exposeInMainWorld('lz', {
+  k40: {
+    request: (route, body) => ipcRenderer.invoke('k40:request', route, body),
+    info: () => ipcRenderer.invoke('k40:info'),
+    start: () => ipcRenderer.invoke('k40:start'),
+    download: () => ipcRenderer.invoke('k40:download'),
+  },
+  files: {
+    openDesigns: () => ipcRenderer.invoke('file:openSvg'),
+    readDropped: (files) => ipcRenderer.invoke('file:readPaths', [...files].map((f) => webUtils.getPathForFile(f))),
+    openProject: () => ipcRenderer.invoke('file:openProject'),
+    saveProject: (text, current, saveAs) => ipcRenderer.invoke('file:saveProject', text, current, saveAs),
+    exportSvg: (text, name) => ipcRenderer.invoke('file:exportSvg', text, name),
+    reread: (p) => ipcRenderer.invoke('file:readPaths', [p]),
+  },
+  session: {
+    save: (text) => ipcRenderer.invoke('session:save', text),
+    load: () => ipcRenderer.invoke('session:load'),
+  },
+  orders: {
+    load: () => ipcRenderer.invoke('orders:load'),
+    save: (list) => ipcRenderer.invoke('orders:save', list),
+    saveProject: (id, text) => ipcRenderer.invoke('orders:saveProject', id, text),
+    readProject: (id) => ipcRenderer.invoke('orders:readProject', id),
+  },
+  log: {
+    write: (level, msg) => ipcRenderer.send('log:write', level, msg),
+    show: () => ipcRenderer.invoke('log:show'),
+  },
+  backup: {
+    save: (text, kind) => ipcRenderer.invoke('backup:save', text, kind),
+    open: (kind) => ipcRenderer.invoke('backup:open', kind),
+  },
+  fonts: {
+    list: () => ipcRenderer.invoke('fonts:list'),
+    read: (file) => ipcRenderer.invoke('fonts:read', file),
+  },
+  site: {
+    onDownload: (fn) => ipcRenderer.on('site:download', (_e, d) => fn(d)),
+    readDownload: (p) => ipcRenderer.invoke('site:readDownload', p),
+    showFile: (p) => ipcRenderer.invoke('site:showFile', p),
+
+  },
+  web: {
+    get: () => ipcRenderer.invoke('web:get'),
+    check: () => ipcRenderer.invoke('web:check'),
+    onStatus: (fn) => ipcRenderer.on('web:status', (_e, s) => fn(s)),
+  },
+  update: {
+    check: () => ipcRenderer.invoke('update:check'),
+    get: () => ipcRenderer.invoke('update:get'),
+    install: () => ipcRenderer.invoke('update:install'),
+    onStatus: (fn) => ipcRenderer.on('update:status', (_e, s) => fn(s)),
+  },
+  app: {
+    onBeforeClose: (fn) => ipcRenderer.on('app:before-close', () => fn()),
+    onEmergency: (fn) => ipcRenderer.on('app:emergency', () => fn()),
+    close: () => ipcRenderer.invoke('app:close'),
+    version: () => ipcRenderer.invoke('app:version'),
+  },
+});

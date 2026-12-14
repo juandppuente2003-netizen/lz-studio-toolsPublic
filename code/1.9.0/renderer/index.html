@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>LZ Nest</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="pro.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img class="logo" src="icon.png" alt=""><span>LZ Nest</span><small id="projectName">Proyecto sin guardar</small></div>
+  <div class="actions">
+    <button class="btn" id="btnOpen" data-icon="folder-open" title="Abrir proyecto (Ctrl+O)">Abrir</button>
+    <button class="btn" id="btnSave" data-icon="save" title="Guardar proyecto (Ctrl+S)">Guardar</button>
+    <span class="sep"></span>
+    <button class="btn primary" id="btnImport" data-icon="file-up" title="Importar SVG, PNG o JPG (Ctrl+I)">Importar diseños</button>
+    <button class="btn icon" id="btnReload" data-icon="refresh-cw" title="Recargar diseño: vuelve a leer los archivos después de editarlos, sin perder el acomodo (Ctrl+R)" aria-label="Recargar diseño"></button>
+    <button class="btn" id="btnText" data-icon="type" title="Agregar texto con tus fuentes (T)">Texto</button>
+    <button class="btn" id="btnShape" data-icon="shapes" title="Rectángulo, círculo, polígono o estrella a medida">Formas</button>
+    <span class="sep"></span>
+    <button class="btn icon" id="btnUndo" data-icon="undo-2" title="Deshacer (Ctrl+Z)" aria-label="Deshacer"></button>
+    <button class="btn icon" id="btnRedo" data-icon="redo-2" title="Rehacer (Ctrl+Y)" aria-label="Rehacer"></button>
+    <button class="btn" id="btnExport" data-icon="download" title="Exportar la hoja actual como SVG">Exportar SVG</button>
+  </div>
+  <button class="btn update" id="btnUpdate" hidden></button>
+  <div class="machine-pill" id="machinePill" title="Estado del conector K40"><i></i><span>K40 · sin conectar</span></div>
+  <button class="btn icon" id="btnSettings" data-icon="settings" title="Ajustes de la máquina y de la app" aria-label="Ajustes"></button>
+</header>
+
+<nav class="rail" id="rail" aria-label="Apartados">
+  <button class="rail-btn active" data-view="nest" title="Acomodo y corte en la K40"><span class="ri" data-icon="layout-grid"></span>Acomodo</button>
+  <button class="rail-btn" data-view="orders" title="Pedidos y cotizaciones"><span class="ri" data-icon="clipboard-list"></span>Pedidos</button>
+  <button class="rail-btn" data-view="box" data-url="lzweb://site/box/index.html" title="LZ Box Studio: cajas y modelos"><span class="ri" data-icon="box"></span>Box</button>
+  <button class="rail-btn" data-view="gorras" data-url="lzweb://site/gorras-3d.html" title="Mockups de gorras en 3D"><span class="ri" data-icon="hard-hat"></span>Gorras 3D</button>
+  <button class="rail-btn" data-view="termos" data-url="lzweb://site/termos-3d.html" title="Mockups de termos en 3D"><span class="ri" data-icon="cup-soda"></span>Termos 3D</button>
+  <button class="rail-btn" data-view="mockups" data-url="lzweb://site/mockups.html" title="Mockups"><span class="ri" data-icon="shirt"></span>Mockups</button>
+  <button class="rail-btn" data-view="dtf" data-url="lzweb://site/dtf.html" title="Todas las herramientas DTF"><span class="ri" data-icon="sparkles"></span>DTF</button>
+</nav>
+<section class="siteview" id="siteview" hidden>
+  <div class="site-bar">
+    <button class="btn icon" id="siteBack" data-icon="arrow-left" title="Atrás" aria-label="Atrás"></button>
+    <button class="btn icon" id="siteReload" data-icon="refresh-cw" title="Recargar" aria-label="Recargar"></button>
+    <span class="site-title" id="siteTitle"></span>
+    <span class="site-note" id="siteNote">Funciona sin internet · lo que descargues va a Descargas</span>
+    <button class="btn" id="webCheck" data-icon="refresh-cw" title="Busca cambios de la web en GitHub y baja solo lo nuevo">Buscar cambios</button>
+  </div>
+  <div class="site-frames" id="siteFrames"></div>
+  <div class="site-offline" id="siteOffline" hidden><p id="siteOfflineText"><b>Preparando las herramientas…</b></p><progress id="webProgress" max="1" value="0"></progress><button class="btn" id="siteRetry">Reintentar</button></div>
+</section>
+<section class="ordersview" id="ordersview" hidden>
+  <div class="orders-bar"><h2>Pedidos</h2>
+    <select id="ordFilter"><option value="">Todos</option><option>Cotización</option><option>Diseño</option><option>Por cortar</option><option>Terminado</option><option>Entregado</option></select>
+    <input type="text" id="ordSearch" placeholder="Buscar cliente o pedido…">
+    <span class="grow"></span>
+    <button class="btn" id="btnQuote" data-icon="ruler">Cotizar el acomodo actual…</button>
+    <button class="btn primary" id="ordNew" data-icon="plus">Nuevo pedido</button></div>
+  <div class="orders-wrap"><table class="hist orders" id="ordTable"></table><p class="note" id="ordEmpty">Sin pedidos todavía. Crea uno o cotiza el acomodo actual.</p></div>
+</section>
+<main class="layout">
+  <aside class="panel left">
+    <div class="panel-head"><h2>Piezas</h2><span class="count" id="partCount">0</span></div>
+    <label class="check small"><input type="checkbox" id="optSplit" checked> Separar cada archivo en piezas (por contornos de corte)</label>
+    <div class="parts" id="partList"></div>
+    <div class="empty-parts" id="emptyParts">
+      <p>Arrastra aquí archivos SVG, PNG o JPG, o usa <b>Importar diseños</b>.</p>
+      <p class="muted">Negro = grabado · Azul = marcado · Rojo = corte. Lo puedes cambiar con la paleta de colores abajo a la derecha.</p>
+    </div>
+  </aside>
+
+  <section class="stage">
+    <div class="stage-bar">
+      <div class="sheet-tabs" id="sheetTabs"></div>
+      <div class="numbar" id="numbar">
+        <label>X<input type="number" id="nbX" step="0.1"></label>
+        <label>Y<input type="number" id="nbY" step="0.1"></label>
+        <label>Ancho<input type="number" id="nbW" step="0.1" min="0.1"></label>
+        <button class="lock" id="nbLock" title="Mantener proporción" aria-pressed="true">🔗</button>
+        <label>Alto<input type="number" id="nbH" step="0.1" min="0.1"></label>
+        <label>Giro°<input type="number" id="nbR" step="1"></label>
+      </div>
+    </div>
+    <div class="canvas-wrap" id="canvasWrap">
+      <canvas id="view"></canvas>
+      <div class="drop-hint" id="dropHint"><div><span data-icon="file-up"></span><b>Arrastra aquí tus diseños</b>SVG, PNG o JPG · o usa Importar, Texto y Formas</div></div>
+      <div class="tray-banner" id="trayBanner" hidden></div>
+      <div class="nest-live" id="nestLive" hidden>
+        <div class="live-row"><b id="liveUsage">—</b><span>aprovechamiento</span></div>
+        <div class="live-meta" id="liveMeta"></div>
+        <progress id="liveProgress" max="1" value="0"></progress>
+      </div>
+      <div class="palette" id="palette" title="Colores de trabajo"></div>
+      <div class="hud">
+        <button class="btn icon" id="btnFit" data-icon="maximize" title="Ver toda la cama (F)"></button>
+        <button class="btn icon" id="btnCam" data-icon="camera" title="Ver la cámara sobre la cama"></button>
+        <span id="zoomLabel">100%</span>
+        <span class="cursor" id="cursorPos"></span>
+        <b class="badge" id="rotaryBadge" hidden></b>
+      </div>
+    </div>
+    <footer class="status" id="statusBar"><span id="statusText">Listo.</span><span id="selInfo"></span></footer>
+  </section>
+
+  <aside class="panel right">
+    <nav class="tabs" role="tablist">
+      <button role="tab" class="tab active" data-tab="nest">Acomodo</button>
+      <button role="tab" class="tab" data-tab="cut">Corte</button>
+      <button role="tab" class="tab" data-tab="machine">Máquina</button>
+    </nav>
+
+    <section class="tabpane active" data-pane="nest">
+      <h3>Hoja de material</h3>
+      <div class="grid2">
+        <label>Ancho (mm)<input type="number" id="sheetW" min="10" max="2500" step="1"></label>
+        <label>Alto (mm)<input type="number" id="sheetH" min="10" max="2500" step="1"></label>
+        <label>Posición X en cama<input type="number" id="sheetX" min="0" step="1"></label>
+        <label>Posición Y en cama<input type="number" id="sheetY" min="0" step="1"></label>
+      </div>
+      <div class="chips" id="sheetPresets"></div>
+      <h3>Acomodo</h3>
+      <div class="grid2">
+        <label>Separación (mm)<input type="number" id="spacing" min="0" max="30" step="0.5"></label>
+        <label>Margen al borde (mm)<input type="number" id="margin" min="0" max="50" step="0.5"></label>
+        <label>Giro
+          <select id="rotation">
+            <option value="0">Sin giro</option>
+            <option value="180">0° / 180°</option>
+            <option value="90">Cada 90°</option>
+            <option value="45">Cada 45°</option>
+            <option value="15">Cada 15°</option>
+            <option value="5">Continuo (cada 5°)</option>
+          </select></label>
+        <label>Precisión
+          <select id="precision">
+            <option value="1">Rápida · 1 mm</option>
+            <option value="0.5">Normal · 0.5 mm</option>
+            <option value="0.25">Fina · 0.25 mm</option>
+          </select></label>
+        <label>Tiempo (s)<input type="number" id="nestTime" min="2" max="600" step="1"></label>
+        <label>Hilos
+          <select id="threads"></select></label>
+      </div>
+      <label class="check wrap"><input type="checkbox" id="earlyStop"> Parada temprana: termina si no mejora en <input type="number" id="earlyStopSec" min="2" max="120" step="1" class="inline"> s</label>
+      <label class="check"><input type="checkbox" id="useHoles"> Meter piezas dentro de los huecos</label>
+      <label class="check"><input type="checkbox" id="multiSheet"> Usar más hojas si no cabe todo</label>
+      <div class="row gap">
+        <button class="btn primary wide" id="btnNest" data-icon="wand-sparkles">Acomodar</button>
+        <button class="btn danger" id="btnStopNest" hidden>Detener</button>
+      </div>
+      <div class="row gap">
+        <button class="btn wide" id="btnFill" data-icon="layers" title="Repite la pieza seleccionada hasta llenar la hoja actual">Llenar hoja con la selección</button>
+      </div>
+      <p class="note" id="nestNote">El acomodo solo reordena piezas en pantalla: nunca mueve la máquina.</p>
+      <div class="result" id="nestResult" hidden></div>
+    </section>
+
+    <section class="tabpane" data-pane="cut">
+      <h3>Material</h3>
+      <div class="row gap mat-row"><select id="matSelect" title="Carga las velocidades y potencias guardadas para este material"></select><button class="btn" id="matSave" title="Guarda las velocidades actuales en este material">Guardar</button><button class="btn" id="matNew" data-icon="library" title="Todos los materiales con sus parámetros: buscar, editar, duplicar, importar y exportar">Biblioteca…</button><button class="btn icon" id="matDel" title="Borrar este material">✕</button></div>
+      <p class="note" id="matNote"></p>
+      <h3>Velocidades</h3>
+      <div class="ops3" id="opList">
+        <div class="op3" data-op="op-grabado">
+          <label class="check op3-name"><input type="checkbox" class="js-on"> <span class="dot black"></span>Grabado <small>negro, grises e imágenes</small></label>
+          <label>mm/s<input type="number" class="js-speed" min="10" max="500" step="1"></label>
+          <label>Pasadas<input type="number" class="js-passes" min="1" max="10" step="1"></label>
+          <label class="js-power-row">Potencia %<input type="number" class="js-power" min="1" max="100" step="1"></label>
+          <div class="meta js-meta"></div>
+        </div>
+        <div class="op3" data-op="op-marcado">
+          <label class="check op3-name"><input type="checkbox" class="js-on"> <span class="dot blue"></span>Marcado <small>líneas azules</small></label>
+          <label>mm/s<input type="number" class="js-speed" min="1" max="500" step="1"></label>
+          <label>Pasadas<input type="number" class="js-passes" min="1" max="10" step="1"></label>
+          <label class="js-power-row">Potencia %<input type="number" class="js-power" min="1" max="100" step="1"></label>
+          <div class="meta js-meta"></div>
+        </div>
+        <div class="op3" data-op="op-corte">
+          <label class="check op3-name"><input type="checkbox" class="js-on"> <span class="dot red"></span>Corte <small>líneas rojas</small></label>
+          <label>mm/s<input type="number" class="js-speed" min="1" max="100" step="1"></label>
+          <label>Pasadas<input type="number" class="js-passes" min="1" max="10" step="1"></label>
+          <label class="js-power-row">Potencia %<input type="number" class="js-power" min="1" max="100" step="1"></label>
+          <div class="meta js-meta"></div>
+        </div>
+      </div>
+      <div class="kerf-box">
+        <label title="Ancho de la línea que quema el láser. Las piezas salen a medida: los contornos crecen la mitad y los huecos se encogen la mitad.">Kerf (mm)<input type="number" id="kerf" min="0" max="1" step="0.01"></label>
+        <label class="check" title="Tramos sin cortar para que las piezas no se caigan ni se muevan durante el corte"><input type="checkbox" id="tabsOn"> Dejar puentes</label>
+        <label>Puentes por pieza<input type="number" id="tabsCount" min="1" max="12" step="1"></label>
+        <label>Ancho (mm)<input type="number" id="tabsWidth" min="0.1" max="5" step="0.1"></label>
+        <p class="note">Solo afecta a lo que se manda a la máquina y a la vista previa. Lo que viene de Box ya trae su kerf y no se compensa otra vez.</p>
+      </div>
+      <div class="row gap wrap">
+        <button class="btn wide" id="btnEngraveSettings" data-icon="settings">Configuración de grabado…</button>
+        <button class="btn wide" id="btnRotarySettings" data-icon="rotate-cw">Ajustes rotatorios…</button>
+      </div>
+      <div class="row gap"><button class="btn wide" id="btnProbeta" data-icon="grid-3x3" title="Cuadrícula de prueba para encontrar la velocidad y potencia de un material">Probeta de potencia y velocidad…</button></div>
+      <p class="note" id="colorNote">Solo se usan tres colores: negro = grabado, azul = marcado, rojo = corte. Cualquier otro color se ignora.</p>
+      <div class="ignored" id="ignoredColors"></div>
+      <label class="check"><input type="checkbox" id="smartOrder"> Orden inteligente: cada pieza completa, primero lo de adentro</label>
+      <label class="check" title="Si el grabado tiene partes separadas (un logo y un nombre), graba una completa y luego la otra en lugar de barrer todo junto. No barre el hueco entre ellas: es más rápido."><input type="checkbox" id="engraveParts"> Grabar por partes: cada grupo separado completo (logo, luego nombre)</label>
+      <div class="row gap"><button class="btn primary wide" id="btnPreview" data-icon="play" title="Simula el trabajo en pantalla (P)">Previsualizar corte y grabado</button></div>
+      <div class="estimate" id="estimate"></div>
+    </section>
+
+    <section class="tabpane" data-pane="machine">
+      <div class="conn" id="connCard">
+        <div class="conn-state"><i id="connDot"></i><div><b id="connTitle">Conector K40</b><small id="connDetail">Comprobando…</small></div></div>
+        <div class="row gap wrap">
+          <button class="btn primary" id="btnConnect" data-icon="plug">Conectar</button>
+          <button class="btn" id="btnDisconnect" data-icon="unplug" hidden>Liberar USB</button>
+          <button class="btn" id="btnStartConnector" data-icon="zap" hidden>Iniciar conector</button>
+          <button class="btn" id="btnGetConnector" data-icon="download" hidden>Descargar conector</button>
+        </div>
+      </div>
+      <h3>Placa</h3>
+      <div class="stack">
+        <label>Controladora<select id="board"><option value="M2">M2 Nano · potencia en perilla</option><option value="M3">M3 Nano · potencia por USB</option></select></label>
+        <label id="maxPowerRow" hidden>Máximo del tubo (%)<input type="number" id="maxPower" min="1" max="100" step="1"></label>
+      </div>
+      <p class="note" id="boardNote"></p>
+      <button class="btn wide" id="btnRotarySettings2" data-icon="rotate-cw">Ajustes rotatorios…</button>
+      <h3>Cámara</h3>
+      <div class="stack">
+        <label>Cámara<select id="camDevice"><option value="">Predeterminada</option></select></label>
+        <div class="row gap wrap"><button class="btn" id="camToggle" data-icon="camera">Encender</button><button class="btn" id="camCalibrate" data-icon="crosshair">Calibrar…</button></div>
+        <label>Brillo de la cámara<input type="range" id="camAlpha" min="0.3" max="1" step="0.05"></label>
+        <p class="note" id="camNote">Pon una webcam arriba de la cama. Calibra una vez: marca 4 esquinas de un rectángulo conocido y la imagen se endereza para que el diseño caiga justo sobre el material.</p>
+      </div>
+      <h3>Mover cabezal</h3>
+      <div class="jog">
+        <div class="pad">
+          <span></span><button class="btn" id="jogUp" data-icon="arrow-up" aria-label="Arriba"></button><span></span>
+          <button class="btn" id="jogLeft" data-icon="arrow-left" aria-label="Izquierda"></button><button class="btn" id="btnHome" data-icon="home" title="Home: lleva el cabezal a la esquina superior izquierda"></button><button class="btn" id="jogRight" data-icon="arrow-right" aria-label="Derecha"></button>
+          <span></span><button class="btn" id="jogDown" data-icon="arrow-down" aria-label="Abajo"></button><span></span>
+        </div>
+        <div class="jog-side">
+          <label>Paso (mm)<select id="jogStep"><option>0.5</option><option>1</option><option selected>5</option><option>10</option><option>50</option></select></label>
+          <button class="btn" id="btnUnlock" data-icon="unlock" title="Libera los motores para mover el cabezal a mano">Desbloquear riel</button>
+          <small id="headPos">Posición: desconocida</small>
+        </div>
+      </div>
+      <h3>Trabajo</h3>
+      <div class="stack">
+        <label>Origen<select id="origin"><option value="home">Home · usa la posición de la hoja en la cama</option><option value="current">Posición actual del cabezal</option><option value="registro">Corte a registro (puntos medidos)</option></select></label>
+      </div>
+      <p class="note" id="originNote"></p>
+      <div class="place" id="placeBox">
+        <h4>Ubicar el diseño en la pieza</h4>
+        <div class="place-row">
+          <div class="place-pad" id="placePad" aria-label="Llevar el cabezal a un punto del diseño">
+            <button class="btn" data-f="0,0" title="Esquina superior izquierda"><i class="pp tl"></i></button><button class="btn" data-f="0.5,0" title="Centro de arriba"><i class="pp t"></i></button><button class="btn" data-f="1,0" title="Esquina superior derecha"><i class="pp tr"></i></button>
+            <button class="btn" data-f="0,0.5" title="Centro de la izquierda"><i class="pp l"></i></button><button class="btn" data-f="0.5,0.5" title="Centro del diseño"><i class="pp c"></i></button><button class="btn" data-f="1,0.5" title="Centro de la derecha"><i class="pp r"></i></button>
+            <button class="btn" data-f="0,1" title="Esquina inferior izquierda"><i class="pp bl"></i></button><button class="btn" data-f="0.5,1" title="Centro de abajo"><i class="pp b"></i></button><button class="btn" data-f="1,1" title="Esquina inferior derecha"><i class="pp br"></i></button>
+          </div>
+          <div class="stack place-side">
+            <label>Con «Posición actual», el cabezal marca<select id="refPoint"><option value="0,0">la esquina superior izquierda</option><option value="0.5,0.5">el centro del diseño</option><option value="0.5,0">el centro de arriba</option><option value="0.5,1">el centro de abajo</option><option value="1,0">la esquina superior derecha</option><option value="0,1">la esquina inferior izquierda</option><option value="1,1">la esquina inferior derecha</option><option value="0,0.5">el centro de la izquierda</option><option value="1,0.5">el centro de la derecha</option></select></label>
+            <button class="btn" id="placeHere" data-icon="crosshair" title="El punto marcado del diseño queda donde está ahora el cabezal">Fijar inicio aquí</button>
+          </div>
+        </div>
+        <p class="note" id="placeNote"></p>
+      </div>
+      <div class="registro" id="regBox" hidden>
+        <p class="note">Para cortar sobre algo ya impreso o grabado: haz Home, lleva el cabezal a cada punto de referencia (flechas o «Ir»), verifica con un disparo corto y captura. Con 2 o más puntos la app gira y mueve el trabajo para que coincida; no cambia medidas.</p>
+        <div class="grid2">
+          <label>Punto del diseño<select id="regPoint"></select></label>
+          <label>&nbsp;<button class="btn" id="regGo" data-icon="arrow-right" title="Mueve el cabezal (sin láser) a donde está ese punto según la hoja">Ir al punto</button></label>
+        </div>
+        <div class="row gap wrap">
+          <button class="btn" id="regPulse" data-icon="zap" title="Disparo de 50 ms para marcar y comprobar la posición">Disparo corto</button>
+          <button class="btn primary" id="regCapture" data-icon="crosshair">Capturar posición</button>
+          <button class="btn" id="regClear">Borrar puntos</button>
+        </div>
+        <div class="reg-list" id="regList"></div>
+        <p class="note" id="regResult"></p>
+      </div>
+      <div class="job-summary" id="jobSummary"></div>
+      <div class="row gap wrap">
+        <button class="btn" id="btnPreview2" data-icon="play" title="Simula el trabajo en pantalla (P)">Previsualizar</button>
+        <button class="btn" id="btnFrame" data-icon="scan-line" title="Recorre el contorno del trabajo con el láser apagado">Recorrer marco</button>
+        <button class="btn primary" id="btnRun" data-icon="flame">Iniciar trabajo…</button>
+        <button class="btn" id="btnQueue" data-icon="list-ordered" title="Corta todas las hojas una tras otra; entre hojas te pide cambiar el material">Todas las hojas en fila…</button>
+      </div>
+      <div class="row gap wrap run-controls">
+        <button class="btn" id="btnPause" data-icon="pause">Pausar</button>
+        <button class="btn" id="btnResume" data-icon="play">Reanudar</button>
+        <button class="btn" id="btnContinue" data-icon="play">Continuar</button>
+        <button class="btn danger" id="btnCancel" data-icon="square">Cancelar</button>
+        <button class="btn" id="btnRecover" hidden>Recuperar</button>
+      </div>
+      <progress id="jobProgress" max="100" value="0" hidden></progress>
+      <p class="machine-msg" id="machineMsg"></p>
+      <h3>Historial y mantenimiento</h3>
+      <div class="maint" id="maintBox"></div>
+      <div class="row gap"><button class="btn wide" id="btnHistory" data-icon="history">Ver historial de trabajos</button></div>
+      <p class="note">Nada se mueve ni dispara al abrir, importar, acomodar o cambiar de pestaña. Solo los botones de esta sección envían órdenes, y el corte pide confirmación.</p>
+    </section>
+  </aside>
+</main>
+
+<dialog id="rotaryDlg"><form method="dialog" class="modal"><h2>Ajustes rotatorios</h2>
+      <label class="check"><input type="checkbox" id="rotaryOn"> Usar rotativo (el motor Y gira el objeto)</label>
+      <div id="rotaryBox" class="stack">
+        <label>Tipo de rotativo<select id="rotaryType"><option value="rollers">Rodillos (el objeto gira sobre ruedas)</option><option value="chuck">Mandril / chuck (el objeto va sujeto al eje)</option></select></label>
+        <div class="grid2">
+          <label>Factor de escala Y<input type="number" id="rotaryScale" min="0.05" max="20" step="0.001"></label>
+          <label>Diámetro del objeto (mm)<input type="number" id="rotaryDiameter" min="0" max="300" step="0.1"></label>
+        </div>
+        <p class="note" id="rotaryNote"></p>
+        <div class="row gap wrap">
+          <button class="btn" id="btnRotaryTest" title="Agrega a la hoja una línea vertical de 50 mm con marcas en los extremos">Línea de prueba 50 mm</button>
+          <button class="btn" id="btnRotarySheet" title="Hoja = largo útil × circunferencia del objeto">Hoja = superficie del objeto</button>
+        </div>
+        <div class="grid2">
+          <label>La línea midió (mm)<input type="number" id="rotaryMeasured" min="1" max="500" step="0.1" placeholder="p. ej. 47.5"></label>
+          <label>&nbsp;<button class="btn" id="btnRotaryCalc">Calcular factor</button></label>
+        </div>
+      </div>
+      <p class="note">La velocidad rápida (sin láser) la controla el conector y no se cambia desde aquí. Si el objeto patina, baja la velocidad de grabado.</p>
+  <menu><button class="btn primary" value="ok">Cerrar</button></menu></form></dialog>
+<dialog id="engraveDlg"><form method="dialog" class="modal wide"><h2>Configuración de grabado</h2>
+  <div class="eng-grid">
+    <div class="stack">
+      <label>Paso de línea de escaneo<span class="inline-field"><input type="number" id="engStep" min="0.001" max="0.040" step="0.001"> in <small id="engStepMm"></small></span></label>
+      <label class="check"><input type="checkbox" id="engHalftone"> Medio tono (dither)</label>
+      <label>Resolución de medio tono<select id="engDpi"><option>100</option><option>150</option><option>200</option><option>250</option><option>300</option><option>400</option><option>500</option><option>1000</option></select></label>
+      <label>Pendiente, negro <b id="engBlackV"></b><input type="range" id="engBlack" min="1" max="5" step="0.1"></label>
+      <label>Pendiente, blanco <b id="engWhiteV"></b><input type="range" id="engWhite" min="0" max="1" step="0.05"></label>
+      <label>Transición <b id="engTransV"></b><input type="range" id="engTrans" min="0" max="10" step="0.1"></label>
+      <label class="check"><input type="checkbox" id="engInterleave"> Intercalar pasadas (cada pasada se corre una fracción de línea: sin rayas)</label>
+      <label class="check"><input type="checkbox" id="engBidir"> Barrido en ambos sentidos (más rápido; desmárcalo si ves bordes dentados)</label>
+      <button class="btn" type="button" id="engReset">Valores de fábrica</button>
+    </div>
+    <div><canvas id="engCurve" width="520" height="520"></canvas><p class="note">Salida contra entrada: arriba de la diagonal aclara, abajo oscurece. Solo aplica con medio tono.</p></div>
+  </div>
+  <menu><button class="btn primary" value="ok">Cerrar</button></menu></form></dialog>
+<dialog id="modal"><form method="dialog" class="modal" novalidate><h2 id="modalTitle"></h2><div id="modalBody"></div><menu id="modalActions"></menu></form></dialog>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="ctxmenu" id="ctxmenu" hidden role="menu"></div>
+<input type="file" id="devFile" accept=".svg,.png,.jpg,.jpeg" multiple hidden>
+<script src="vendor/clipper.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
