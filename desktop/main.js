@@ -7,7 +7,9 @@
  *   %LOCALAPPDATA%\LZStudioTools\K40\pairing.json. No modifica el conector.
  * - Nada aquí mueve la máquina por sí solo: solo reenvía lo que la interfaz pide tras un clic.
  */
-const {app, BrowserWindow, ipcMain, dialog, protocol, net, shell, Menu} = require('electron');
+const {app, BrowserWindow, ipcMain, dialog, protocol, net, shell, Menu, session} = require('electron');
+const crypto = require('node:crypto');
+const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -64,17 +66,107 @@ function connectorInstall() {
   return {folder, pythonw, script, installed: fs.existsSync(pythonw) && fs.existsSync(script)};
 }
 
+
+/* ------------------------------------------------------------ apartados de la web (Box, Gorras, Termos…) */
+// Se cargan en vivo desde lzstudiotools.com: cada mejora de la web llega sola, sin reinstalar.
+const SITE = /^https:\/\/(www\.)?lzstudiotools\.com(\/|$)/;
+const SITE_PARTITION = 'persist:lzsite';
+const siteDownloads = new Set();
+function setupSite() {
+  const ses = session.fromPartition(SITE_PARTITION);
+  // Permisos (portapapeles, red local para el conector K40…) solo para la web oficial.
+  ses.setPermissionRequestHandler((_wc, permission, cb, details) => cb(SITE.test(details.requestingUrl || '') && !['geolocation', 'media', 'openExternal'].includes(permission)));
+  ses.setPermissionCheckHandler((_wc, permission, origin) => SITE.test(origin || '') && !['geolocation', 'media'].includes(permission));
+  ses.on('will-download', (_e, item) => {
+    const dir = app.getPath('downloads'), name = item.getFilename().replace(/[<>:"/\\|?*]/g, '_') || 'archivo';
+    const ext = path.extname(name), base = path.basename(name, ext);
+    let target = path.join(dir, name);
+    for (let i = 1; fs.existsSync(target); i++) target = path.join(dir, `${base} (${i})${ext}`);
+    item.setSavePath(target);
+    item.once('done', (_ev, state) => {
+      if (state === 'completed') siteDownloads.add(target);
+      win?.webContents.send('site:download', {path: target, name: path.basename(target), state});
+    });
+  });
+  app.on('web-contents-created', (_e, contents) => {
+    if (contents.getType() !== 'webview') return;
+    contents.setWindowOpenHandler(({url}) => {
+      if (SITE.test(url)) contents.loadURL(url);
+      else if (/^https:\/\//.test(url)) shell.openExternal(url);
+      return {action: 'deny'};
+    });
+  });
+}
+
+/* ------------------------------------------------------------ actualizaciones desde GitHub */
+const REPO = 'juandppuente2003-netizen/lz-studio-toolsPublic';
+let update = {state: 'idle'};
+const sendUpdate = () => win?.webContents.send('update:status', update);
+const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+async function getJson(url) {
+  const r = await net.fetch(url, {headers: {'User-Agent': 'LZ-Nest', Accept: 'application/vnd.github+json'}});
+  if (!r.ok) throw new Error('GitHub respondió ' + r.status);
+  return r.json();
+}
+/** Busca la versión más nueva (etiquetas nest-vX.Y.Z), la descarga y comprueba su SHA-256. No instala sola. */
+async function checkUpdates() {
+  if (!app.isPackaged || ['checking', 'downloading', 'ready'].includes(update.state)) return update;
+  update = {state: 'checking'}; sendUpdate();
+  try {
+    const releases = await getJson(`https://api.github.com/repos/${REPO}/releases?per_page=20`);
+    const rel = releases.filter((r) => !r.draft && !r.prerelease && /^nest-v\d+\.\d+\.\d+$/.test(r.tag_name))
+      .sort((a, b) => (newer(a.tag_name.slice(6), b.tag_name.slice(6)) ? -1 : 1))[0];
+    const version = rel?.tag_name.slice(6);
+    if (!rel || !newer(version, app.getVersion())) { update = {state: 'current', version: app.getVersion()}; sendUpdate(); return update; }
+    const exe = rel.assets.find((a) => /instalador\.exe$/i.test(a.name)), sum = rel.assets.find((a) => /\.sha256$/i.test(a.name));
+    if (!exe || !sum) throw new Error('La versión publicada está incompleta.');
+    const expected = (await (await net.fetch(sum.browser_download_url)).text()).trim().split(/\s+/)[0].toLowerCase();
+    const target = path.join(os.tmpdir(), `LZ-Nest-${version}-instalador.exe`);
+    update = {state: 'downloading', version, percent: 0, notes: rel.body || ''}; sendUpdate();
+    const r = await net.fetch(exe.browser_download_url);
+    if (!r.ok) throw new Error('No se pudo descargar (' + r.status + ').');
+    const total = Number(r.headers.get('content-length')) || exe.size, hash = crypto.createHash('sha256'), out = fs.createWriteStream(target);
+    let got = 0, last = 0;
+    const reader = r.body.getReader();
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      hash.update(value); got += value.length;
+      if (!out.write(Buffer.from(value))) await new Promise((res) => out.once('drain', res));
+      const pct = Math.floor(got * 100 / total);
+      if (pct !== last) { last = pct; update.percent = pct; sendUpdate(); }
+    }
+    await new Promise((res, rej) => out.end((e) => (e ? rej(e) : res())));
+    if (hash.digest('hex') !== expected) { fs.rmSync(target, {force: true}); throw new Error('La descarga no coincide con la firma publicada; se descartó.'); }
+    update = {state: 'ready', version, file: target, notes: rel.body || ''}; sendUpdate();
+  } catch (e) { update = {state: 'error', error: e.message}; sendUpdate(); }
+  return update;
+}
+function installUpdate() {
+  if (update.state !== 'ready' || !fs.existsSync(update.file)) return false;
+  // Instalación silenciosa: el instalador cierra la app, reemplaza archivos y la vuelve a abrir.
+  spawn(update.file, ['/S'], {detached: true, stdio: 'ignore'}).unref();
+  if (win) win.__closing = true;
+  app.quit();
+  return true;
+}
+
 let win = null;
 function createWindow() {
   win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1100, minHeight: 680, backgroundColor: '#0f1216', show: false, title: 'LZ Nest',
     icon: path.join(__dirname, 'build', 'icon.png'),
-    webPreferences: {preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false},
+    webPreferences: {preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, webviewTag: true},
   });
   win.once('ready-to-show', () => { win.maximize(); win.show(); });
   // Enlaces externos en el navegador; la app nunca navega fuera de sí misma.
   win.webContents.setWindowOpenHandler(({url}) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return {action: 'deny'}; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://local/')) e.preventDefault(); });
+  // Solo se permiten vistas de la web oficial, sin acceso a Node y en su propia sesión.
+  win.webContents.on('will-attach-webview', (e, prefs, params) => {
+    delete prefs.preload; prefs.nodeIntegration = false; prefs.contextIsolation = true; prefs.sandbox = true;
+    if (!SITE.test(params.src || '') || params.partition !== SITE_PARTITION) e.preventDefault();
+  });
   // Si la interfaz deja de responder, la ventana se puede cerrar igual.
   win.webContents.on('render-process-gone', () => { win.__closing = true; });
   win.on('close', (e) => {
@@ -153,6 +245,16 @@ app.whenReady().then(() => {
   ipcMain.handle('session:load', () => { try { return fs.readFileSync(autosave, 'utf8'); } catch { return null; } });
   ipcMain.handle('app:close', () => { if (win) { win.__closing = true; win.close(); } });
   ipcMain.handle('app:version', () => app.getVersion());
+  ipcMain.handle('update:check', () => checkUpdates());
+  ipcMain.handle('update:get', () => update);
+  ipcMain.handle('update:install', () => installUpdate());
+  // Archivos bajados desde Box u otros apartados: solo los que bajó esta sesión.
+  ipcMain.handle('site:readDownload', (_e, p) => (siteDownloads.has(p) ? readDesignFile(p) : null));
+  ipcMain.handle('site:showFile', (_e, p) => { if (siteDownloads.has(p)) shell.showItemInFolder(p); });
+  setupSite();
+  // Revisa al abrir y cada 6 horas.
+  setTimeout(checkUpdates, 8000);
+  setInterval(checkUpdates, 6 * 3600 * 1000);
 
   createWindow();
 });

@@ -9,6 +9,7 @@ import {interleave} from './job-extra.js';
 import {runNesting, autoThreads} from './nesting.js';
 import {createView} from './canvas.js';
 import {createMachine} from './machine.js';
+import {initShell} from './shell.js';
 
 const $ = (id) => document.getElementById(id);
 const lz = window.lz || devBridge();
@@ -63,8 +64,13 @@ function markDirty() {
 }
 
 /* ------------------------------------------------------------ avisos */
-function toast(text, kind = 'info', ms = 4200) {
+function toast(text, kind = 'info', ms = 4200, actions = []) {
   const t = document.createElement('div'); t.className = 'toast ' + kind; t.textContent = text;
+  if (actions.length) {
+    const row = document.createElement('div'); row.className = 'toast-actions';
+    for (const a of actions) { const b = document.createElement('button'); b.className = 'btn'; b.textContent = a.label; b.onclick = () => { t.remove(); a.run(); }; row.append(b); }
+    t.append(row);
+  }
   $('toasts').append(t); setTimeout(() => t.remove(), ms);
 }
 function status(text, err = false) { const s = $('statusText'); s.textContent = text; s.classList.toggle('err', err); }
@@ -300,7 +306,7 @@ function duplicateSelection() {
   S.selection = new Set(ids); refreshAll();
 }
 window.addEventListener('keydown', (e) => {
-  if ($('modal').open) return;
+  if ($('modal').open || document.querySelector('main.layout').hidden) return;
   const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName);
   const ctrl = e.ctrlKey || e.metaKey;
   if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); saveProject(e.shiftKey); return; }
@@ -763,12 +769,16 @@ async function boot() {
   $('btnNest').onclick = () => startNesting();
   $('btnStopNest').onclick = () => S.nesting?.stop();
   $('btnFill').onclick = fillSheet;
+  const shell = initShell({lz, toast, importDesigns: importFiles, busy: () => machine.busy, onShowNest: () => view.redraw()});
+  shell.beforeInstall = () => lz.session.save(serialize());
   lz.app.onBeforeClose(async () => {
     if (machine.busy) {
       const r = await modal('Hay un trabajo en curso', [el('p', '', 'El conector sigue controlando la máquina aunque cierres la app. Si la cierras, no verás el avance ni podrás pausar desde aquí (el paro físico siempre funciona).')], [{label: 'Seguir en la app', value: 'no', kind: 'primary'}, {label: 'Cerrar de todos modos', value: 'yes'}]);
       if (r !== 'yes') return;
     }
     try { await lz.session.save(serialize()); } catch {}
+    // Si hay una versión nueva descargada, se instala al cerrar y la app vuelve a abrir.
+    if (!machine.busy && shell.updateReady && await shell.installNow()) return;
     lz.app.close();
   });
   refreshAll();

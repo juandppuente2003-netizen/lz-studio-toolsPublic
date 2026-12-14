@@ -21,3 +21,19 @@ npm run dev         # interfaz en el navegador (http://127.0.0.1:5177) con el co
 npm start           # app Electron
 npm run dist        # dist/win-unpacked + dist/LZ-Nest-<versión>-instalador.exe (makensis, sin Wine)
 ```
+
+## Apartados de la web
+
+Box, Gorras 3D, Termos 3D, Mockups y DTF se cargan en vivo desde lzstudiotools.com dentro de la app
+(sesión `persist:lzsite`): cada despliegue de la web llega solo. Las descargas van a Descargas y los SVG/PNG
+se pueden llevar al Acomodo con un clic.
+
+## Actualizaciones automáticas
+
+La app revisa al abrir y cada 6 h los releases de GitHub con etiqueta `nest-vX.Y.Z`, descarga
+`LZ-Nest-X.Y.Z-instalador.exe`, comprueba su `.sha256` y se instala (silenciosa, `/S`) al pulsar
+«Actualizar» o al cerrar la app, nunca con la máquina trabajando. Para publicar:
+
+1. Subir `version` en package.json y `npm run dist`.
+2. `sha256sum LZ-Nest-X.Y.Z-instalador.exe > LZ-Nest-X.Y.Z-instalador.exe.sha256`
+3. Release `nest-vX.Y.Z` con los dos archivos.

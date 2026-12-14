@@ -19,6 +19,17 @@ contextBridge.exposeInMainWorld('lz', {
     save: (text) => ipcRenderer.invoke('session:save', text),
     load: () => ipcRenderer.invoke('session:load'),
   },
+  site: {
+    onDownload: (fn) => ipcRenderer.on('site:download', (_e, d) => fn(d)),
+    readDownload: (p) => ipcRenderer.invoke('site:readDownload', p),
+    showFile: (p) => ipcRenderer.invoke('site:showFile', p),
+  },
+  update: {
+    check: () => ipcRenderer.invoke('update:check'),
+    get: () => ipcRenderer.invoke('update:get'),
+    install: () => ipcRenderer.invoke('update:install'),
+    onStatus: (fn) => ipcRenderer.on('update:status', (_e, s) => fn(s)),
+  },
   app: {
     onBeforeClose: (fn) => ipcRenderer.on('app:before-close', () => fn()),
     close: () => ipcRenderer.invoke('app:close'),

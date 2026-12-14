@@ -8,6 +8,7 @@ SetCompressor /SOLID lzma
 Name "${APP}"
 OutFile "${OUTFILE}"
 InstallDir "$LOCALAPPDATA\Programs\LZ Nest"
+InstallDirRegKey HKCU "${UNINST_KEY}" "InstallLocation"
 RequestExecutionLevel user
 BrandingText "LZ Studio Tools"
 !define MUI_ICON "${ICON}"
@@ -47,6 +48,12 @@ Section "Instalar"
   WriteRegDWORD HKCU "${UNINST_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINST_KEY}" "NoRepair" 1
 SectionEnd
+
+; Actualización automática (instalación silenciosa): vuelve a abrir la app al terminar.
+Function .onInstSuccess
+  IfSilent 0 +2
+  Exec '"$INSTDIR\${EXE}"'
+FunctionEnd
 
 Section "Uninstall"
   nsExec::Exec 'taskkill /IM "${EXE}" /F'

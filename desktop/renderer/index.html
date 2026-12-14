@@ -20,10 +20,29 @@
     <button class="btn icon" id="btnRedo" title="Rehacer (Ctrl+Y)" aria-label="Rehacer">↷</button>
     <button class="btn" id="btnExport" title="Exportar la hoja actual como SVG">Exportar SVG</button>
   </div>
+  <button class="btn update" id="btnUpdate" hidden></button>
   <div class="machine-pill" id="machinePill" title="Estado del conector K40"><i></i><span>K40 · sin conectar</span></div>
   <button class="btn icon" id="btnSettings" title="Ajustes de la máquina y de la app" aria-label="Ajustes">⚙</button>
 </header>
 
+<nav class="rail" id="rail" aria-label="Apartados">
+  <button class="rail-btn active" data-view="nest" title="Acomodo y corte en la K40"><span class="ri">▦</span>Acomodo</button>
+  <button class="rail-btn" data-view="box" data-url="https://www.lzstudiotools.com/box/index.html" title="LZ Box Studio: cajas y modelos"><span class="ri">◫</span>Box</button>
+  <button class="rail-btn" data-view="gorras" data-url="https://www.lzstudiotools.com/gorras-3d.html" title="Mockups de gorras en 3D"><span class="ri">◠</span>Gorras 3D</button>
+  <button class="rail-btn" data-view="termos" data-url="https://www.lzstudiotools.com/termos-3d.html" title="Mockups de termos en 3D"><span class="ri">▯</span>Termos 3D</button>
+  <button class="rail-btn" data-view="mockups" data-url="https://www.lzstudiotools.com/mockups.html" title="Mockups"><span class="ri">◧</span>Mockups</button>
+  <button class="rail-btn" data-view="dtf" data-url="https://www.lzstudiotools.com/dtf.html" title="Todas las herramientas DTF"><span class="ri">✦</span>DTF</button>
+</nav>
+<section class="siteview" id="siteview" hidden>
+  <div class="site-bar">
+    <button class="btn icon" id="siteBack" title="Atrás" aria-label="Atrás">←</button>
+    <button class="btn icon" id="siteReload" title="Recargar" aria-label="Recargar">⟳</button>
+    <span class="site-title" id="siteTitle"></span>
+    <span class="site-note">En vivo desde lzstudiotools.com · se actualiza solo · lo que descargues va a tu carpeta Descargas</span>
+  </div>
+  <div class="site-frames" id="siteFrames"></div>
+  <div class="site-offline" id="siteOffline" hidden><p><b>Sin conexión.</b> Este apartado se carga desde lzstudiotools.com y necesita internet. El Acomodo y la K40 funcionan sin internet.</p><button class="btn" id="siteRetry">Reintentar</button></div>
+</section>
 <main class="layout">
   <aside class="panel left">
     <div class="panel-head"><h2>Piezas</h2><span class="count" id="partCount">0</span></div>
