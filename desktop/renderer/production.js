@@ -2,12 +2,33 @@
 import {encodePNG1, K40_PROTOCOL_V2} from './lib/job-ops.js';
 
 /* ------------------------------------------------------------ materiales */
-// Puntos de partida para una K40 (M3 en %): se ajustan con la probeta de cada taller.
+// Biblioteca de fábrica: puntos de partida para una K40 de 40 W con placa M3 (potencia en %).
+// Cada tubo y cada lote de material es distinto: se afinan con la probeta y se guardan.
+// ops: raster = grabado (negro), engrave = marcado (azul), cut = corte (rojo); off = ese material no se trabaja así.
+const M = (id, name, cat, thick, kerf, price, raster, engrave, cut, notes = '', sheet = {width: 400, height: 400}) => ({id, name, category: cat, thickness: thick, kerf, price, sheet, factory: true, notes,
+  ops: {raster: {speed: raster[0], passes: raster[1], power: raster[2], ...(raster[3] ? {off: true} : {})}, engrave: {speed: engrave[0], passes: engrave[1], power: engrave[2], ...(engrave[3] ? {off: true} : {})}, cut: {speed: cut[0], passes: cut[1], power: cut[2], ...(cut[3] ? {off: true} : {})}}});
+export const MATERIAL_CATEGORIES = ['Madera', 'Acrílico', 'Papel y cartón', 'Textil y piel', 'Otros', 'Solo grabado'];
 export const DEFAULT_MATERIALS = [
-  {id: 'mdf3', name: 'MDF 3 mm', price: 35, sheet: {width: 400, height: 400}, ops: {raster: {speed: 300, passes: 1, power: 25}, engrave: {speed: 20, passes: 1, power: 15}, cut: {speed: 8, passes: 2, power: 60}}},
-  {id: 'acr3', name: 'Acrílico 3 mm', price: 120, sheet: {width: 400, height: 400}, ops: {raster: {speed: 300, passes: 1, power: 20}, engrave: {speed: 25, passes: 1, power: 15}, cut: {speed: 6, passes: 1, power: 65}}},
-  {id: 'carton', name: 'Cartón', price: 10, sheet: {width: 400, height: 400}, ops: {raster: {speed: 400, passes: 1, power: 12}, engrave: {speed: 40, passes: 1, power: 10}, cut: {speed: 20, passes: 1, power: 35}}},
-  {id: 'cuero', name: 'Cuero / piel', price: 80, sheet: {width: 300, height: 300}, ops: {raster: {speed: 300, passes: 1, power: 15}, engrave: {speed: 30, passes: 1, power: 12}, cut: {speed: 10, passes: 2, power: 45}}},
+  M('mdf3', 'MDF 3 mm', 'Madera', 3, 0.15, 35, [300, 1, 25], [20, 1, 15], [8, 2, 60], 'Con aire asistido el corte sale más limpio. Si no traspasa, baja la velocidad antes de subir la potencia.'),
+  M('mdf55', 'MDF 5.5 mm', 'Madera', 5.5, 0.2, 55, [300, 1, 25], [20, 1, 15], [4, 3, 70], 'Revisa el foco a media altura del material. Más pasadas lentas queman menos que una muy potente.'),
+  M('tri3', 'Triplay / plywood 3 mm', 'Madera', 3, 0.15, 45, [300, 1, 22], [20, 1, 15], [7, 2, 65], 'El pegamento entre capas a veces no corta parejo: prueba en una orilla primero.'),
+  M('balsa2', 'Balsa 2 mm', 'Madera', 2, 0.1, 30, [400, 1, 12], [40, 1, 10], [15, 1, 35]),
+  M('acr2', 'Acrílico 2 mm', 'Acrílico', 2, 0.12, 90, [300, 1, 18], [25, 1, 12], [10, 1, 55], 'Usa acrílico cast (colado): el extruido se derrite en las orillas.'),
+  M('acr3', 'Acrílico 3 mm', 'Acrílico', 3, 0.15, 120, [300, 1, 20], [25, 1, 15], [6, 1, 65], 'Deja el papel protector al grabar para que no se manche con humo.'),
+  M('acr5', 'Acrílico 5 mm', 'Acrílico', 5, 0.2, 190, [300, 1, 20], [25, 1, 15], [3.5, 2, 70], 'Con aire asistido bajo para que la orilla quede brillante.'),
+  M('acresp3', 'Acrílico espejo 3 mm', 'Acrílico', 3, 0.15, 160, [300, 1, 22], [25, 1, 15], [6, 1, 65], 'El grabado va por el frente; por atrás se quema el espejo.'),
+  M('carton', 'Cartón corrugado 3 mm', 'Papel y cartón', 3, 0.15, 10, [400, 1, 12], [40, 1, 10], [20, 1, 35], 'Vigila siempre: el cartón prende fácil.'),
+  M('cartulina', 'Cartulina / papel grueso', 'Papel y cartón', 0.3, 0.1, 5, [400, 1, 8], [60, 1, 8], [30, 1, 22]),
+  M('foamy', 'Foamy / goma EVA 2 mm', 'Papel y cartón', 2, 0.2, 8, [400, 1, 10], [50, 1, 10], [20, 1, 30], 'No uses PVC ni vinil: sueltan cloro y dañan la máquina.'),
+  M('cuero', 'Cuero / piel 2 mm', 'Textil y piel', 2, 0.15, 80, [300, 1, 15], [30, 1, 12], [10, 2, 45], 'Solo cuero curtido vegetal o sintético sin PVC.', {width: 300, height: 300}),
+  M('fieltro', 'Fieltro', 'Textil y piel', 2, 0.2, 15, [400, 1, 10], [50, 1, 10], [20, 1, 35]),
+  M('mezclilla', 'Tela / mezclilla', 'Textil y piel', 1, 0.15, 20, [400, 1, 10], [50, 1, 10], [25, 1, 30]),
+  M('corcho3', 'Corcho 3 mm', 'Otros', 3, 0.2, 25, [350, 1, 15], [30, 1, 12], [12, 1, 40]),
+  M('hule', 'Hule para sellos', 'Otros', 2.3, 0.15, 60, [150, 1, 45], [20, 1, 30], [8, 1, 55], 'Para sellos: graba en negativo (invierte la imagen) y en espejo.'),
+  M('vidrio', 'Vidrio (grabado)', 'Solo grabado', 0, 0, 0, [250, 1, 30], [30, 1, 25], [5, 1, 50, 1], 'No se corta. Un papel húmedo o jabón encima evita que se astille.'),
+  M('pizarra', 'Pizarra / piedra (grabado)', 'Solo grabado', 0, 0, 0, [250, 1, 35], [25, 1, 30], [5, 1, 50, 1], 'No se corta.'),
+  M('anodizado', 'Aluminio anodizado (grabado)', 'Solo grabado', 0, 0, 0, [300, 1, 30], [30, 1, 25], [5, 1, 50, 1], 'Quita el anodizado y deja el aluminio claro. El metal sin anodizar no se marca con CO₂.'),
+  M('termo', 'Termo de acero pintado (rotativo)', 'Solo grabado', 0, 0, 0, [250, 1, 35], [25, 1, 30], [5, 1, 50, 1], 'Con rotativo. Quita la pintura y deja ver el acero.'),
 ];
 export const OP_KEY = {'op-grabado': 'raster', 'op-marcado': 'engrave', 'op-corte': 'cut'};
 

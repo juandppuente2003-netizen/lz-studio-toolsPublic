@@ -278,3 +278,38 @@ export function compensateCut(elements, {kerf = 0, tabs = null, offset = null} =
   for (const e of cutEls) e.subpaths = e.subpaths.flatMap((s, i) => repl.get(e.id + '#' + i) || [s]);
   return out;
 }
+
+/* ------------------------------------------------------------ grabado por partes */
+/**
+ * Separa lo que se graba (negro e imágenes) en grupos que están lejos entre sí (más de `gap` mm),
+ * p. ej. un logo y un nombre. Devuelve los grupos en orden de lectura: de arriba hacia abajo y de
+ * izquierda a derecha. Cada grupo: {elements: Set(ids), images: Set(ids), box: [x0, y0, x1, y1]}.
+ */
+export function engraveClusters(design, assignment, rasterId, gap = 4) {
+  const isR = (key) => String(assignment[key] || '').split(':')[0] === rasterId;
+  const items = [];
+  for (const e of design.elements) {
+    if (!((e.fill && isR('fill:' + e.fill.color)) || (e.stroke && isR('stroke:' + e.stroke.color)))) continue;
+    const pts = e.subpaths.flatMap((s) => s.points); if (!pts.length) continue;
+    items.push({kind: 'e', id: e.id, box: ringBox(pts)});
+  }
+  if (isR('image')) for (const im of design.images) items.push({kind: 'i', id: im.id, box: ringBox(im.corners)});
+  const parent = items.map((_, i) => i), find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const h = gap / 2;
+  for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+    const a = items[i].box, b = items[j].box;
+    if (a[0] - h <= b[2] + h && b[0] - h <= a[2] + h && a[1] - h <= b[3] + h && b[1] - h <= a[3] + h) parent[find(i)] = find(j);
+  }
+  const groups = new Map();
+  items.forEach((it, i) => {
+    const r = find(i); let g = groups.get(r);
+    if (!g) groups.set(r, g = {elements: new Set(), images: new Set(), box: [Infinity, Infinity, -Infinity, -Infinity]});
+    (it.kind === 'e' ? g.elements : g.images).add(it.id);
+    g.box = [Math.min(g.box[0], it.box[0]), Math.min(g.box[1], it.box[1]), Math.max(g.box[2], it.box[2]), Math.max(g.box[3], it.box[3])];
+  });
+  // Orden de lectura: filas (si se traslapan en Y van en la misma fila, de izquierda a derecha).
+  const list = [...groups.values()].sort((a, b) => a.box[1] - b.box[1]);
+  const rows = [];
+  for (const g of list) { const row = rows.find((r) => g.box[1] < r.y1 && g.box[3] > r.y0); if (row) { row.items.push(g); row.y1 = Math.max(row.y1, g.box[3]); } else rows.push({y0: g.box[1], y1: g.box[3], items: [g]}); }
+  return rows.flatMap((r) => r.items.sort((a, b) => a.box[0] - b.box[0]));
+}

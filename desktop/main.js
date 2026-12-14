@@ -20,7 +20,10 @@ const PORT = 17840;
 // Origen que el conector ya acepta (el de la web oficial): no hace falta cambiar el conector.
 const ORIGIN = 'https://www.lzstudiotools.com';
 const CONNECTOR_ZIP = 'https://raw.githubusercontent.com/juandppuente2003-netizen/lz-studio-toolsPublic/main/connectors/k40/LZ-K40-Windows.zip?v=0.7.4';
-const RENDERER = path.join(__dirname, 'renderer');
+// Código activo: el del instalador o uno más nuevo descargado sin instalador (ver boot.js).
+const CODE = global.__LZ_CODE || {root: __dirname, version: app.getVersion(), bundled: app.getVersion(), file: null};
+const ROOT = CODE.root, VERSION = CODE.version;
+const RENDERER = path.join(ROOT, 'renderer');
 
 protocol.registerSchemesAsPrivileged([
   {scheme: 'app', privileges: {standard: true, secure: true, supportFetchAPI: true}},
@@ -193,23 +196,35 @@ const CHANNEL = 'https://raw.githubusercontent.com/juandppuente2003-netizen/lz-s
 let update = {state: 'idle'};
 const sendUpdate = () => win?.webContents.send('update:status', update);
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
-/** Busca la versión publicada, la descarga y comprueba su SHA-256. No instala sola. */
+const CHANNEL_URL = process.env.LZ_UPDATE_CHANNEL || CHANNEL;
+const codeDir = () => path.join(app.getPath('userData'), 'code');
+const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+const SAFE_REL = /^(main\.js|preload\.js|boot\.js|package\.json|build\/icon\.png|renderer\/[A-Za-z0-9._\/-]+)$/;
+/**
+ * Busca actualizaciones. Primero la de código (unos pocos MB, sin instalador: se aplica al reiniciar la app);
+ * solo si cambia Electron hace falta el instalador completo. Todo se verifica con SHA-256 antes de usarse.
+ */
 async function checkUpdates() {
-  if (!app.isPackaged || ['checking', 'downloading', 'ready'].includes(update.state)) return update;
+  if ((!app.isPackaged && !process.env.LZ_UPDATE_CHANNEL) || ['checking', 'downloading', 'ready'].includes(update.state)) return update;
   update = {state: 'checking'}; sendUpdate();
   try {
-    const r0 = await net.fetch(CHANNEL + 'latest.json?t=' + Date.now(), {cache: 'no-store'});
+    const rc = await net.fetch(CHANNEL_URL + 'code.json?t=' + Date.now(), {cache: 'no-store'}).catch(() => null);
+    const code = rc?.ok ? await rc.json().catch(() => null) : null;
+    // Una versión de código que ya falló al abrir en esta PC no se vuelve a instalar (se espera la siguiente).
+    const failed = (() => { try { const c = JSON.parse(fs.readFileSync(path.join(codeDir(), 'current.json'), 'utf8')); return c.bad ? c.version : null; } catch { return null; } })();
+    if (code && /^\d+\.\d+\.\d+$/.test(code.version || '') && code.files && newer(code.version, VERSION) && code.electron === process.versions.electron && code.version !== failed) return await codeUpdate(code);
+    const r0 = await net.fetch(CHANNEL_URL + 'latest.json?t=' + Date.now(), {cache: 'no-store'});
     if (!r0.ok) throw new Error('No se pudo consultar las actualizaciones (' + r0.status + ').');
     const info = await r0.json();
     if (!/^\d+\.\d+\.\d+$/.test(info.version || '') || !Array.isArray(info.parts) || !/^[0-9a-f]{64}$/.test(info.sha256 || '')) throw new Error('Información de actualización inválida.');
-    if (!newer(info.version, app.getVersion())) { update = {state: 'current', version: app.getVersion()}; sendUpdate(); return update; }
+    if (!newer(info.version, VERSION)) { update = {state: 'current', version: VERSION}; sendUpdate(); return update; }
     const target = path.join(os.tmpdir(), `LZ-Nest-${info.version}-instalador.exe`);
     update = {state: 'downloading', version: info.version, percent: 0, notes: info.notes || ''}; sendUpdate();
     const hash = crypto.createHash('sha256'), out = fs.createWriteStream(target), total = info.size || 1;
     let got = 0, last = -1;
     for (const part of info.parts) {
       if (!/^[A-Za-z0-9._-]+$/.test(part.name)) throw new Error('Parte inválida.');
-      const r = await net.fetch(CHANNEL + encodeURIComponent(part.name), {cache: 'no-store'});
+      const r = await net.fetch(CHANNEL_URL + encodeURIComponent(part.name), {cache: 'no-store'});
       if (!r.ok) throw new Error('No se pudo descargar (' + r.status + ').');
       const reader = r.body.getReader();
       for (;;) {
@@ -223,27 +238,73 @@ async function checkUpdates() {
     }
     await new Promise((res, rej) => out.end((e) => (e ? rej(e) : res())));
     if (hash.digest('hex') !== info.sha256) { fs.rmSync(target, {force: true}); throw new Error('La descarga no coincide con la firma publicada; se descartó.'); }
-    update = {state: 'ready', version: info.version, file: target, notes: info.notes || ''}; sendUpdate();
+    update = {state: 'ready', kind: 'installer', version: info.version, file: target, notes: info.notes || ''}; sendUpdate();
   } catch (e) { update = {state: 'error', error: e.message}; sendUpdate(); logLine('update', e.message); }
   return update;
 }
+/** Actualización de código: reutiliza los archivos que no cambiaron y baja solo los nuevos. */
+async function codeUpdate(code) {
+  const entries = Object.entries(code.files);
+  if (!entries.length || entries.some(([rel, f]) => !SAFE_REL.test(rel) || rel.includes('..') || !/^[0-9a-f]{64}$/.test(f.sha256 || ''))) throw new Error('Lista de archivos de la actualización inválida.');
+  if (!code.files['main.js'] || !code.files['renderer/index.html']) throw new Error('Actualización incompleta.');
+  const dir = codeDir(), final = path.join(dir, code.version), stage = final + '.descargando';
+  fs.rmSync(stage, {recursive: true, force: true}); fs.mkdirSync(stage, {recursive: true});
+  const total = entries.reduce((s, [, f]) => s + (f.size || 0), 0) || 1;
+  let done = 0, downloaded = 0, last = -1;
+  update = {state: 'downloading', kind: 'code', version: code.version, percent: 0, notes: code.notes || ''}; sendUpdate();
+  for (const [rel, f] of entries) {
+    let buf = null;
+    try { const local = fs.readFileSync(path.join(ROOT, rel)); if (sha256(local) === f.sha256) buf = local; } catch {}
+    if (!buf) {
+      const url = CHANNEL_URL + `code/${code.version}/` + rel.split('/').map(encodeURIComponent).join('/');
+      const r = await net.fetch(url, {cache: 'no-store'});
+      if (!r.ok) throw new Error(`No se pudo bajar ${rel} (${r.status}).`);
+      buf = Buffer.from(await r.arrayBuffer());
+      if (sha256(buf) !== f.sha256) throw new Error(`${rel} no coincide con la firma publicada; se descartó la actualización.`);
+      downloaded += buf.length;
+    }
+    const out = path.join(stage, rel); fs.mkdirSync(path.dirname(out), {recursive: true}); fs.writeFileSync(out, buf);
+    done += f.size || buf.length;
+    const pct = Math.min(100, Math.floor(done * 100 / total)); if (pct !== last) { last = pct; update.percent = pct; sendUpdate(); }
+  }
+  fs.rmSync(final, {recursive: true, force: true}); fs.renameSync(stage, final);
+  const tmp = path.join(dir, 'current.json.tmp');
+  fs.writeFileSync(tmp, JSON.stringify({version: code.version, electron: process.versions.electron, installed: Date.now(), tries: 0})); fs.renameSync(tmp, path.join(dir, 'current.json'));
+  // Limpieza: se conservan la versión nueva y la que está corriendo.
+  for (const d of fs.readdirSync(dir)) if (/^\d+\.\d+\.\d+/.test(d) && d !== code.version && d !== VERSION) fs.rmSync(path.join(dir, d), {recursive: true, force: true});
+  logLine('update', `Código ${code.version} listo (${Math.round(downloaded / 1024)} KB bajados).`);
+  update = {state: 'ready', kind: 'code', version: code.version, notes: code.notes || ''}; sendUpdate();
+  return update;
+}
 function installUpdate() {
-  if (update.state !== 'ready' || !fs.existsSync(update.file)) return false;
+  if (update.state !== 'ready') return false;
+  if (update.kind === 'code') {
+    // Sin instalador: la app se reinicia y arranca con el código nuevo.
+    if (win) win.__closing = true;
+    app.relaunch(); app.exit(0);
+    return true;
+  }
+  if (!fs.existsSync(update.file)) return false;
   // Instalación silenciosa: el instalador cierra la app, reemplaza archivos y la vuelve a abrir.
   spawn(update.file, ['/S'], {detached: true, stdio: 'ignore'}).unref();
   if (win) win.__closing = true;
   app.quit();
   return true;
 }
+/** El código descargado abrió bien: se borra el contador de intentos (ver boot.js). */
+function markCodeHealthy() {
+  if (!CODE.file) return;
+  try { const cur = JSON.parse(fs.readFileSync(CODE.file, 'utf8')); if (cur.version === VERSION && cur.tries) { cur.tries = 0; fs.writeFileSync(CODE.file, JSON.stringify(cur)); } } catch {}
+}
 
 let win = null;
 function createWindow() {
   win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1100, minHeight: 680, backgroundColor: '#0f1216', show: false, title: 'LZ Nest',
-    icon: path.join(__dirname, 'build', 'icon.png'),
-    webPreferences: {preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, webviewTag: true},
+    icon: path.join(ROOT, 'build', 'icon.png'),
+    webPreferences: {preload: path.join(ROOT, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, webviewTag: true},
   });
-  win.once('ready-to-show', () => { win.maximize(); win.show(); });
+  win.once('ready-to-show', () => { win.maximize(); win.show(); setTimeout(markCodeHealthy, 15000); });
   // Enlaces externos en el navegador; la app nunca navega fuera de sí misma.
   win.webContents.setWindowOpenHandler(({url}) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return {action: 'deny'}; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://local/')) e.preventDefault(); });
@@ -285,7 +346,7 @@ process.on('uncaughtException', (e) => logLine('main', e?.stack || e));
 process.on('unhandledRejection', (e) => logLine('main', e?.stack || e));
 if (process.platform === 'win32') app.setAppUserModelId('com.lzstudiotools.nest');
 app.whenReady().then(() => {
-  logLine('info', `LZ Nest ${app.getVersion()} · ${process.platform} ${process.arch} · Electron ${process.versions.electron}`);
+  logLine('info', `LZ Nest ${VERSION}${VERSION !== CODE.bundled ? ` (instalador ${CODE.bundled})` : ''} · ${process.platform} ${process.arch} · Electron ${process.versions.electron}`);
   Menu.setApplicationMenu(null);
   protocol.handle('app', (request) => {
     const url = new URL(request.url);
@@ -354,17 +415,17 @@ app.whenReady().then(() => {
   ipcMain.handle('session:save', (_e, text) => { const tmp = autosave + '.tmp'; fs.writeFileSync(tmp, text, 'utf8'); fs.renameSync(tmp, autosave); return true; });
   ipcMain.handle('session:load', () => { try { return fs.readFileSync(autosave, 'utf8'); } catch { return null; } });
   ipcMain.handle('app:close', () => { if (win) { win.__closing = true; win.close(); } });
-  ipcMain.handle('app:version', () => app.getVersion());
+  ipcMain.handle('app:version', () => VERSION);
   ipcMain.on('log:write', (_e, level, msg) => logLine(String(level).slice(0, 12), msg));
   ipcMain.handle('log:show', () => { const f = logFile(); if (!fs.existsSync(f)) logLine('info', 'Registro creado.'); shell.showItemInFolder(f); return f; });
-  ipcMain.handle('backup:save', async (_e, text) => {
-    const stamp = new Date().toISOString().slice(0, 10);
-    const r = await dialog.showSaveDialog(win, {title: 'Respaldar ajustes', defaultPath: `LZ-Nest-ajustes-${stamp}.json`, filters: [{name: 'Respaldo de LZ Nest', extensions: ['json']}]});
+  ipcMain.handle('backup:save', async (_e, text, kind) => {
+    const stamp = new Date().toISOString().slice(0, 10), mats = kind === 'materials';
+    const r = await dialog.showSaveDialog(win, {title: mats ? 'Exportar materiales' : 'Respaldar ajustes', defaultPath: `LZ-Nest-${mats ? 'materiales' : 'ajustes'}-${stamp}.json`, filters: [{name: mats ? 'Materiales de LZ Nest' : 'Respaldo de LZ Nest', extensions: ['json']}]});
     if (r.canceled) return null;
     fs.writeFileSync(r.filePath, text, 'utf8'); return r.filePath;
   });
-  ipcMain.handle('backup:open', async () => {
-    const r = await dialog.showOpenDialog(win, {title: 'Restaurar ajustes', properties: ['openFile'], filters: [{name: 'Respaldo de LZ Nest', extensions: ['json']}]});
+  ipcMain.handle('backup:open', async (_e, kind) => {
+    const r = await dialog.showOpenDialog(win, {title: kind === 'materials' ? 'Importar materiales' : 'Restaurar ajustes', properties: ['openFile'], filters: [{name: 'LZ Nest', extensions: ['json']}]});
     if (r.canceled || !r.filePaths[0]) return null;
     const st = fs.statSync(r.filePaths[0]); if (st.size > 20 * 1024 * 1024) return null;
     return fs.readFileSync(r.filePaths[0], 'utf8');
@@ -454,8 +515,8 @@ function readDesignFile(p) {
   try {
     const ext = path.extname(p).toLowerCase(), stat = fs.statSync(p);
     if (stat.size > 25 * 1024 * 1024) return {name: path.basename(p), error: 'El archivo supera 25 MB.'};
-    if (ext === '.svg') return {name: path.basename(p), kind: 'svg', text: fs.readFileSync(p, 'utf8')};
-    if (['.png', '.jpg', '.jpeg'].includes(ext)) return {name: path.basename(p), kind: 'image', dataUrl: `data:image/${ext === '.png' ? 'png' : 'jpeg'};base64,` + fs.readFileSync(p).toString('base64')};
+    if (ext === '.svg') return {name: path.basename(p), path: p, mtime: stat.mtimeMs, kind: 'svg', text: fs.readFileSync(p, 'utf8')};
+    if (['.png', '.jpg', '.jpeg'].includes(ext)) return {name: path.basename(p), path: p, mtime: stat.mtimeMs, kind: 'image', dataUrl: `data:image/${ext === '.png' ? 'png' : 'jpeg'};base64,` + fs.readFileSync(p).toString('base64')};
     return {name: path.basename(p), error: 'Formato no compatible.'};
   } catch (e) { return {name: path.basename(p), error: 'No se pudo leer el archivo.'}; }
 }

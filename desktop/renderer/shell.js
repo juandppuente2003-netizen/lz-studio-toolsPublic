@@ -112,6 +112,10 @@ export function initShell({lz, toast, importDesigns, busy, onShowNest, onFromBox
   function paintUpdate(u) {
     if (!u) return;
     if (u.state === 'downloading') { btn.hidden = false; btn.disabled = true; btn.textContent = `Descargando ${u.version}… ${u.percent || 0}%`; }
+    else if (u.state === 'ready' && u.kind === 'code') {
+      if (!ready) toast(`Versión ${u.version} lista. Se aplica al reiniciar la app (sin instalar nada).`, 'ok', 9000);
+      ready = u; btn.hidden = false; btn.disabled = false; btn.textContent = `Reiniciar con ${u.version}`; btn.title = 'Reinicia la app con la versión nueva (unos segundos, sin instalador). Si no, se aplica sola la próxima vez que la abras.';
+    }
     else if (u.state === 'ready') { ready = u; btn.hidden = false; btn.disabled = false; btn.textContent = `Actualizar a ${u.version}`; btn.title = 'Cierra la app, instala la versión nueva y la vuelve a abrir. También se instala sola al cerrar.'; }
     else btn.hidden = true;
   }
@@ -125,6 +129,7 @@ export function initShell({lz, toast, importDesigns, busy, onShowNest, onFromBox
   async function installNow() { try { await saveBeforeInstall?.(); } catch {} return lz.update.install(); }
   return {
     get updateReady() { return !!ready; },
+    get updateKind() { return ready?.kind || null; },
     installNow,
     set beforeInstall(fn) { saveBeforeInstall = fn; },
     show,

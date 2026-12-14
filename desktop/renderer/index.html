@@ -16,6 +16,7 @@
     <button class="btn" id="btnSave" data-icon="save" title="Guardar proyecto (Ctrl+S)">Guardar</button>
     <span class="sep"></span>
     <button class="btn primary" id="btnImport" data-icon="file-up" title="Importar SVG, PNG o JPG (Ctrl+I)">Importar diseños</button>
+    <button class="btn icon" id="btnReload" data-icon="refresh-cw" title="Recargar diseño: vuelve a leer los archivos después de editarlos, sin perder el acomodo (Ctrl+R)" aria-label="Recargar diseño"></button>
     <button class="btn" id="btnText" data-icon="type" title="Agregar texto con tus fuentes (T)">Texto</button>
     <button class="btn" id="btnShape" data-icon="shapes" title="Rectángulo, círculo, polígono o estrella a medida">Formas</button>
     <span class="sep"></span>
@@ -156,7 +157,7 @@
 
     <section class="tabpane" data-pane="cut">
       <h3>Material</h3>
-      <div class="row gap mat-row"><select id="matSelect" title="Carga las velocidades y potencias guardadas para este material"></select><button class="btn" id="matSave" title="Guarda las velocidades actuales en este material">Guardar</button><button class="btn" id="matNew">Nuevo…</button><button class="btn icon" id="matDel" title="Borrar este material">✕</button></div>
+      <div class="row gap mat-row"><select id="matSelect" title="Carga las velocidades y potencias guardadas para este material"></select><button class="btn" id="matSave" title="Guarda las velocidades actuales en este material">Guardar</button><button class="btn" id="matNew" data-icon="library" title="Todos los materiales con sus parámetros: buscar, editar, duplicar, importar y exportar">Biblioteca…</button><button class="btn icon" id="matDel" title="Borrar este material">✕</button></div>
       <p class="note" id="matNote"></p>
       <h3>Velocidades</h3>
       <div class="ops3" id="opList">
@@ -197,6 +198,7 @@
       <p class="note" id="colorNote">Solo se usan tres colores: negro = grabado, azul = marcado, rojo = corte. Cualquier otro color se ignora.</p>
       <div class="ignored" id="ignoredColors"></div>
       <label class="check"><input type="checkbox" id="smartOrder"> Orden inteligente: cada pieza completa, primero lo de adentro</label>
+      <label class="check" title="Si el grabado tiene partes separadas (un logo y un nombre), graba una completa y luego la otra en lugar de barrer todo junto. No barre el hueco entre ellas: es más rápido."><input type="checkbox" id="engraveParts"> Grabar por partes: cada grupo separado completo (logo, luego nombre)</label>
       <div class="row gap"><button class="btn primary wide" id="btnPreview" data-icon="play" title="Simula el trabajo en pantalla (P)">Previsualizar corte y grabado</button></div>
       <div class="estimate" id="estimate"></div>
     </section>
@@ -243,6 +245,21 @@
         <label>Origen<select id="origin"><option value="home">Home · usa la posición de la hoja en la cama</option><option value="current">Posición actual del cabezal</option><option value="registro">Corte a registro (puntos medidos)</option></select></label>
       </div>
       <p class="note" id="originNote"></p>
+      <div class="place" id="placeBox">
+        <h4>Ubicar el diseño en la pieza</h4>
+        <div class="place-row">
+          <div class="place-pad" id="placePad" aria-label="Llevar el cabezal a un punto del diseño">
+            <button class="btn" data-f="0,0" title="Esquina superior izquierda"><i class="pp tl"></i></button><button class="btn" data-f="0.5,0" title="Centro de arriba"><i class="pp t"></i></button><button class="btn" data-f="1,0" title="Esquina superior derecha"><i class="pp tr"></i></button>
+            <button class="btn" data-f="0,0.5" title="Centro de la izquierda"><i class="pp l"></i></button><button class="btn" data-f="0.5,0.5" title="Centro del diseño"><i class="pp c"></i></button><button class="btn" data-f="1,0.5" title="Centro de la derecha"><i class="pp r"></i></button>
+            <button class="btn" data-f="0,1" title="Esquina inferior izquierda"><i class="pp bl"></i></button><button class="btn" data-f="0.5,1" title="Centro de abajo"><i class="pp b"></i></button><button class="btn" data-f="1,1" title="Esquina inferior derecha"><i class="pp br"></i></button>
+          </div>
+          <div class="stack place-side">
+            <label>Con «Posición actual», el cabezal marca<select id="refPoint"><option value="0,0">la esquina superior izquierda</option><option value="0.5,0.5">el centro del diseño</option><option value="0.5,0">el centro de arriba</option><option value="0.5,1">el centro de abajo</option><option value="1,0">la esquina superior derecha</option><option value="0,1">la esquina inferior izquierda</option><option value="1,1">la esquina inferior derecha</option><option value="0,0.5">el centro de la izquierda</option><option value="1,0.5">el centro de la derecha</option></select></label>
+            <button class="btn" id="placeHere" data-icon="crosshair" title="El punto marcado del diseño queda donde está ahora el cabezal">Fijar inicio aquí</button>
+          </div>
+        </div>
+        <p class="note" id="placeNote"></p>
+      </div>
       <div class="registro" id="regBox" hidden>
         <p class="note">Para cortar sobre algo ya impreso o grabado: haz Home, lleva el cabezal a cada punto de referencia (flechas o «Ir»), verifica con un disparo corto y captura. Con 2 o más puntos la app gira y mueve el trabajo para que coincida; no cambia medidas.</p>
         <div class="grid2">
@@ -284,6 +301,7 @@
 <dialog id="rotaryDlg"><form method="dialog" class="modal"><h2>Ajustes rotatorios</h2>
       <label class="check"><input type="checkbox" id="rotaryOn"> Usar rotativo (el motor Y gira el objeto)</label>
       <div id="rotaryBox" class="stack">
+        <label>Tipo de rotativo<select id="rotaryType"><option value="rollers">Rodillos (el objeto gira sobre ruedas)</option><option value="chuck">Mandril / chuck (el objeto va sujeto al eje)</option></select></label>
         <div class="grid2">
           <label>Factor de escala Y<input type="number" id="rotaryScale" min="0.05" max="20" step="0.001"></label>
           <label>Diámetro del objeto (mm)<input type="number" id="rotaryDiameter" min="0" max="300" step="0.1"></label>

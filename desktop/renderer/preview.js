@@ -3,7 +3,7 @@
  * trayectorias, viajes en vacío punteados) con una línea de tiempo. No toca la máquina.
  */
 const TRAVEL = 100; // mm/s aproximados de los viajes sin láser
-const COLORS = {raster: '#e8e8e8', engrave: '#4ea3ff', cut: '#ff4d5e'};
+const COLORS = {raster: '#111111', engrave: '#1546ff', cut: '#e01010'};
 
 export function buildTimeline(job, analysis) {
   const segs = [];
@@ -16,7 +16,7 @@ export function buildTimeline(job, analysis) {
         const r = op.raster, w = r.width * r.step * 0.0254, h = r.height * r.step * 0.0254;
         const src = raw.find((o) => o.op.type === 'raster');
         // Tiempo de una pasada según la estimación de la operación (incluye las ida y vuelta de cada línea).
-        const dur = Math.max(1, (src?.seconds || (w * h / (r.step * 0.0254) / op.speed)) / Math.max(1, src?.op.passes || 1) / (op.name.includes('pasada') ? 1 : 1));
+        const dur = Math.max(1, op.estSeconds ?? (src?.seconds || (w * h / (r.step * 0.0254) / op.speed)) / Math.max(1, src?.op.passes || 1));
         const travel = dist(at, [r.x, r.y]) / TRAVEL;
         if (travel > 0.01) { segs.push({kind: 'travel', from: at, to: [r.x, r.y], t0: t, t1: t + travel}); t += travel; }
         segs.push({kind, op: k, name: op.name, raster: {x: r.x, y: r.y, w, h, png: r.png}, t0: t, t1: t + dur, pass}); t += dur; at = [r.x, r.y + h];
@@ -45,7 +45,9 @@ export function openPreview({job, analysis, bed, onClose}) {
     <button class="btn" data-a="play">▶ Reproducir</button>
     <select data-a="speed"><option value="1">×1 (real)</option><option value="4">×4</option><option value="16" selected>×16</option><option value="64">×64</option><option value="256">×256</option></select>
     <label class="check small"><input type="checkbox" data-a="travel" checked> Ver viajes</label>
-    <button class="btn" data-a="end">Ver terminado</button><button class="btn primary" data-a="close">Cerrar</button></div>
+    <button class="btn" data-a="end">Ver terminado</button>
+    <span class="pv-zoom"><button class="btn icon" data-a="zout" title="Alejar (rueda del ratón)">−</button><span data-a="zlabel">100%</span><button class="btn icon" data-a="zin" title="Acercar (rueda del ratón)">+</button><button class="btn" data-a="zfit" title="Ver toda la cama (doble clic)">Ajustar</button></span>
+    <button class="btn primary" data-a="close">Cerrar</button></div>
     <canvas class="pv-canvas"></canvas>
     <div class="pv-foot"><input type="range" min="0" max="1000" value="0" data-a="seek"><span class="pv-time"></span></div>
     <div class="pv-legend"><span><i style="background:${COLORS.raster}"></i>Grabado</span><span><i style="background:${COLORS.engrave}"></i>Marcado</span><span><i style="background:${COLORS.cut}"></i>Corte</span><span><i class="dash"></i>Viaje sin láser</span><span>El tiempo es aproximado (viajes a ${TRAVEL} mm/s).</span></div>`;
@@ -56,16 +58,27 @@ export function openPreview({job, analysis, bed, onClose}) {
   let now = 0, playing = false, last = 0, raf = 0;
   const fmt = (s) => s < 60 ? `${s.toFixed(0)} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;
   function size() { const r = cv.getBoundingClientRect(), k = devicePixelRatio || 1; cv.width = r.width * k; cv.height = r.height * k; draw(); }
+  // Zoom y desplazamiento: rueda = zoom donde está el puntero; arrastrar = mover; doble clic = ver todo.
+  let vz = 1, vx = 0, vy = 0, pan = null;
+  function base() { const k = devicePixelRatio || 1, W = cv.width, H = cv.height, pad = 30 * k, z0 = Math.min((W - 2 * pad) / bed.width, (H - 2 * pad) / bed.height); return {k, W, H, z0, ox0: (W - bed.width * z0) / 2, oy0: (H - bed.height * z0) / 2}; }
+  function zoomAt(f, sx, sy) {
+    const b = base(), nz = Math.min(40, Math.max(1, vz * f));
+    if (sx === undefined) { sx = b.W / 2; sy = b.H / 2; }
+    const mx = (sx - b.ox0 - vx) / (b.z0 * vz), my = (sy - b.oy0 - vy) / (b.z0 * vz);
+    vz = nz; vx = sx - b.ox0 - mx * b.z0 * vz; vy = sy - b.oy0 - my * b.z0 * vz;
+    if (vz === 1) { vx = 0; vy = 0; }
+    q('zlabel').textContent = Math.round(vz * 100) + '%'; draw();
+  }
   function draw() {
-    const k = devicePixelRatio || 1, W = cv.width, H = cv.height, pad = 30 * k;
-    const z = Math.min((W - 2 * pad) / bed.width, (H - 2 * pad) / bed.height), ox = (W - bed.width * z) / 2, oy = (H - bed.height * z) / 2;
+    const {W, H, z0, ox0, oy0} = base();
+    const z = z0 * vz, ox = ox0 + vx, oy = oy0 + vy;
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#0b0e12'; ctx.fillRect(0, 0, W, H);
     ctx.setTransform(z, 0, 0, z, ox, oy);
     const px = 1 / z;
-    ctx.fillStyle = '#2a2219'; ctx.fillRect(0, 0, bed.width, bed.height);
-    ctx.strokeStyle = '#3a3226'; ctx.lineWidth = px; for (let x = 0; x <= bed.width; x += 50) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, bed.height); ctx.stroke(); } for (let y = 0; y <= bed.height; y += 50) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(bed.width, y); ctx.stroke(); }
+    ctx.fillStyle = '#ece6da'; ctx.fillRect(0, 0, bed.width, bed.height);
+    ctx.strokeStyle = '#d6ccb8'; ctx.lineWidth = px; for (let x = 0; x <= bed.width; x += 50) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, bed.height); ctx.stroke(); } for (let y = 0; y <= bed.height; y += 50) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(bed.width, y); ctx.stroke(); }
     // Fantasma de todo el trabajo.
-    ctx.globalAlpha = 0.18;
+    ctx.globalAlpha = 0.22;
     for (const s of segs) { if (s.path) { ctx.strokeStyle = COLORS[s.kind]; ctx.lineWidth = 1.2 * px; line(s.path); } }
     ctx.globalAlpha = 1;
     let head = [0, 0], cur = null;
@@ -73,7 +86,7 @@ export function openPreview({job, analysis, bed, onClose}) {
       if (s.t0 > now) break;
       const f = Math.min(1, (now - s.t0) / Math.max(1e-6, s.t1 - s.t0));
       if (s.t0 <= now && now < s.t1) cur = s;
-      if (s.kind === 'travel') { if (q('travel').checked) { ctx.strokeStyle = 'rgba(140,151,165,.6)'; ctx.lineWidth = px; ctx.setLineDash([3 * px, 3 * px]); line([s.from, lerp(s.from, s.to, f)]); ctx.setLineDash([]); } head = lerp(s.from, s.to, f); continue; }
+      if (s.kind === 'travel') { if (q('travel').checked) { ctx.strokeStyle = 'rgba(70,80,95,.6)'; ctx.lineWidth = px; ctx.setLineDash([3 * px, 3 * px]); line([s.from, lerp(s.from, s.to, f)]); ctx.setLineDash([]); } head = lerp(s.from, s.to, f); continue; }
       if (s.raster) {
         const im = images.get(s.raster.png), r = s.raster;
         if (im?.complete && im.naturalWidth) {
@@ -84,12 +97,12 @@ export function openPreview({job, analysis, bed, onClose}) {
         head = [r.x + (Math.floor(f * 200) % 2 ? r.w : 0), r.y + r.h * f];
         continue;
       }
-      ctx.strokeStyle = COLORS[s.kind]; ctx.lineWidth = (s.kind === 'cut' ? 1.6 : 1.2) * px;
+      ctx.strokeStyle = COLORS[s.kind]; ctx.lineWidth = (s.kind === 'cut' ? 2 : 1.6) * px;
       head = partial(s.path, s.len * f);
     }
     // Cabezal.
-    ctx.fillStyle = '#ffd78a'; ctx.beginPath(); ctx.arc(head[0], head[1], 4 * px, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,215,138,.5)'; ctx.lineWidth = px; ctx.beginPath(); ctx.arc(head[0], head[1], 9 * px, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#e2582c'; ctx.beginPath(); ctx.arc(head[0], head[1], 4 * px, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(226,88,44,.55)'; ctx.lineWidth = px; ctx.beginPath(); ctx.arc(head[0], head[1], 9 * px, 0, Math.PI * 2); ctx.stroke();
     wrap.querySelector('.pv-time').textContent = `${fmt(now)} de ${fmt(total)}`;
     wrap.querySelector('.pv-info').textContent = cur ? `${cur.kind === 'travel' ? 'Moviéndose sin láser' : cur.name}${cur.pass ? ` · pasada ${cur.pass + 1}` : ''}${cur.pause ? ' · (aquí la M2 pausa para la perilla)' : ''}` : now >= total ? 'Terminado' : '';
     q('seek').value = String(Math.round(now / Math.max(total, 1e-6) * 1000));
@@ -109,8 +122,17 @@ export function openPreview({job, analysis, bed, onClose}) {
   q('end').onclick = () => { playing = false; now = total; q('play').textContent = '▶ Reproducir'; draw(); };
   q('seek').oninput = () => { now = Number(q('seek').value) / 1000 * total; draw(); };
   q('travel').onchange = draw;
+  q('zin').onclick = () => zoomAt(1.5); q('zout').onclick = () => zoomAt(1 / 1.5); q('zfit').onclick = () => { vz = 1; vx = vy = 0; q('zlabel').textContent = '100%'; draw(); };
+  const dprXY = (e) => { const r = cv.getBoundingClientRect(), k = devicePixelRatio || 1; return [(e.clientX - r.left) * k, (e.clientY - r.top) * k]; };
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); const [x, y] = dprXY(e); zoomAt(Math.exp(-e.deltaY * 0.0015), x, y); }, {passive: false});
+  cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pan = {x: e.clientX, y: e.clientY, vx, vy}; cv.style.cursor = 'grabbing'; });
+  cv.addEventListener('pointermove', (e) => { if (!pan) return; const k = devicePixelRatio || 1; vx = pan.vx + (e.clientX - pan.x) * k; vy = pan.vy + (e.clientY - pan.y) * k; draw(); });
+  const endPan = () => { pan = null; cv.style.cursor = 'grab'; };
+  cv.addEventListener('pointerup', endPan); cv.addEventListener('pointercancel', endPan);
+  cv.addEventListener('dblclick', () => q('zfit').click());
+  cv.style.cursor = 'grab';
   const close = () => { playing = false; cancelAnimationFrame(raf); ro.disconnect(); wrap.remove(); window.removeEventListener('keydown', key, true); onClose?.(); };
-  const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } if (e.key === ' ') { e.preventDefault(); q('play').click(); } };
+  const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } if (e.key === ' ') { e.preventDefault(); q('play').click(); } if (e.key === '+' || e.key === '=') zoomAt(1.5); if (e.key === '-') zoomAt(1 / 1.5); if (e.key === '0') q('zfit').click(); };
   window.addEventListener('keydown', key, true);
   q('close').onclick = close;
   const ro = new ResizeObserver(size); ro.observe(cv);

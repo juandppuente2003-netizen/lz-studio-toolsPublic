@@ -6,7 +6,7 @@
 const PENDING = ['pulsing', 'sending', 'sent', 'pausing', 'paused', 'resuming', 'cancelling', 'recovering', 'error', 'awaiting', 'continuing'];
 const REQUIRED = ['persistent-pairing', 'disconnect', 'priority-stop', 'jog', 'current-origin', 'automatic-completion', 'pause-resume', 'automatic-cancel-recovery', 'cancel-keeps-usb', 'operations-v2', 'raster-1bit', 'operation-pauses', 'unlock-rail', 'engrave-500'];
 
-export function createMachine({api, $, buildJob, describeJob, confirm, onChange, toast, rotary = () => false, registro = null, onJobDone = null, timeFactor = () => 1}) {
+export function createMachine({api, $, buildJob, describeJob, confirm, onChange, toast, rotary = () => false, registro = null, onJobDone = null, timeFactor = () => 1, startPoint = null}) {
   let machine = null, health = null, info = null, active = false, requesting = false, controlBusy = false, lastState = null, timer = null, epoch = 0, polling = false;
   let clock = {start: 0, spent: 0, total: 0}, jobMeta = null;
 
@@ -131,6 +131,21 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
     const vp = versionProblem(); if (vp) { setMsg(vp, true); return; }
     if (origin() === 'registro' && !registro?.ready()) { setMsg('Captura al menos dos puntos de registro antes de enviar.', true); return; }
     if (origin() === 'current' && !hasPosition() && !manualOrigin()) { setMsg('Para usar la posición actual haz Home, o desbloquea el riel y deja el cabezal en el punto de inicio.', true); return; }
+    // Ubicar el diseño: con «Posición actual» y un punto de referencia (p. ej. el centro), primero se lleva el
+    // cabezal a la esquina donde empieza el diseño. Solo ocurre al pulsar Marco o Iniciar.
+    if (origin() === 'current' && startPoint) {
+      let sp;
+      try { sp = startPoint(); } catch (e) { setMsg(e.message, true); return; }
+      if (sp) {
+        if (!hasPosition()) { setMsg('Para usar un punto distinto a la esquina superior izquierda haz Home primero (la app necesita saber dónde está el cabezal).', true); return; }
+        const h = machine.position;
+        if (Math.hypot(h[0] - sp[0], h[1] - sp[1]) > 0.03) {
+          await motion('goto', sp[0], sp[1]);
+          for (let i = 0; i < 900 && (active || requesting); i++) await new Promise((r) => setTimeout(r, 100));
+          if (active || !hasPosition() || Math.hypot(machine.position[0] - sp[0], machine.position[1] - sp[1]) > 0.05) { setMsg('No se pudo llevar el cabezal al inicio del diseño. No se envió el trabajo.', true); return; }
+        }
+      }
+    }
     let job;
     requesting = true; paint(); setMsg(mode === 'frame' ? 'Preparando el marco…' : 'Preparando operaciones…');
     try { job = given || await buildJob({bed: machine.bed, features: features(), mode, origin: origin(), profile: profile()}); }
@@ -243,9 +258,11 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
     get idle() { return !!machine?.connected && !active && !requesting; },
     get sessionId() { return machine?.sessionId || null; },
     goto: (x, y) => motion('goto', x, y),
+    unlock: () => motion('unlock'),
     run, cancel: () => control('cancel'),
     pulse,
     get machine() { return machine; },
     head: () => hasPosition() ? machine.position : null,
+    get manual() { return manualOrigin(); },
   };
 }

@@ -5,7 +5,10 @@
 import {instanceMatrix} from './parts.js';
 import {drawWarped} from './camera.js';
 
-const COLORS = {bed: '#141920', grid: '#1d242d', grid10: '#242c37', sheet: '#2a2219', sheetLine: '#6b5434', text: '#7d8896'};
+// La hoja se dibuja clara (como el material) para que negro = grabado, azul = marcado y rojo = corte se vean como en el archivo.
+const COLORS = {bed: '#141920', grid: '#1d242d', grid10: '#242c37', sheet: '#ece6da', sheetLine: '#a88a5c', margin: '#bfae8c', text: '#7d8896'};
+const SHOW = {'#000000': '#0a0a0a'};
+const showColor = (c) => SHOW[c] || c;
 
 export function createView(canvas, host) {
   const ctx = canvas.getContext('2d');
@@ -86,9 +89,9 @@ export function createView(canvas, host) {
     for (let y = 50; y <= bed.height + 1e-6; y += 50) ctx.fillText(String(y), -6 * px, y);
     ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('Home', 3 * px, 3 * px);
     // Hoja de material.
-    ctx.fillStyle = COLORS.sheet; ctx.globalAlpha = cam ? 0.15 : 0.85; ctx.fillRect(sheet.x, sheet.y, sheet.width, sheet.height); ctx.globalAlpha = 1;
+    ctx.fillStyle = COLORS.sheet; ctx.globalAlpha = cam ? 0.15 : 1; ctx.fillRect(sheet.x, sheet.y, sheet.width, sheet.height); ctx.globalAlpha = 1;
     ctx.strokeStyle = COLORS.sheetLine; ctx.lineWidth = 1.5 * px; ctx.strokeRect(sheet.x, sheet.y, sheet.width, sheet.height);
-    if (host.margin() > 0) { ctx.setLineDash([4 * px, 4 * px]); ctx.strokeStyle = '#4b3b25'; ctx.lineWidth = px; const m = host.margin(); ctx.strokeRect(sheet.x + m, sheet.y + m, sheet.width - 2 * m, sheet.height - 2 * m); ctx.setLineDash([]); }
+    if (host.margin() > 0) { ctx.setLineDash([4 * px, 4 * px]); ctx.strokeStyle = COLORS.margin; ctx.lineWidth = px; const m = host.margin(); ctx.strokeRect(sheet.x + m, sheet.y + m, sheet.width - 2 * m, sheet.height - 2 * m); ctx.setLineDash([]); }
 
     const items = ghost || host.visibleInstances();
     const sel = ghost ? new Set() : host.selection(), bad = ghost ? new Set() : host.problems();
@@ -101,17 +104,18 @@ export function createView(canvas, host) {
       if (preview && sel.has(inst.id)) { ctx.translate(preview.ax, preview.ay); ctx.scale(preview.sx, preview.sy); ctx.translate(-preview.ax, -preview.ay); }
       ctx.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
       const P = partPaths(part);
-      ctx.fillStyle = bad.has(inst.id) ? 'rgba(255,77,94,.28)' : sel.has(inst.id) ? 'rgba(255,122,89,.20)' : hover === inst.id ? 'rgba(255,255,255,.10)' : 'rgba(255,255,255,.05)';
+      ctx.fillStyle = bad.has(inst.id) ? 'rgba(255,40,60,.22)' : sel.has(inst.id) ? 'rgba(226,88,44,.14)' : hover === inst.id ? 'rgba(0,0,0,.08)' : 'rgba(120,90,50,.07)';
       ctx.fill(P.material, 'evenodd');
-      for (const f of P.fills) { ctx.fillStyle = f.color; ctx.globalAlpha = 0.55; ctx.fill(f.p, f.rule); ctx.globalAlpha = 1; }
+      for (const f of P.fills) { ctx.fillStyle = showColor(f.color); ctx.globalAlpha = cam ? 0.75 : 0.95; ctx.fill(f.p, f.rule); ctx.globalAlpha = 1; }
       for (const im of part.images) {
         const img = imageOf(im.href);
         if (!img) continue;
         ctx.save(); ctx.transform(...im.matrix); ctx.globalAlpha = 0.85; ctx.drawImage(img, im.x, im.y, im.width, im.height); ctx.restore();
       }
-      ctx.lineWidth = 1.2 * px;
-      for (const s of P.strokes) { ctx.strokeStyle = s.color === '#000000' ? '#cfd6df' : s.color; ctx.stroke(s.p); }
-      if (sel.has(inst.id) || bad.has(inst.id)) { ctx.strokeStyle = bad.has(inst.id) ? '#ff4d5e' : '#ff7a59'; ctx.lineWidth = 2 * px; ctx.setLineDash([5 * px, 3 * px]); ctx.stroke(P.material); ctx.setLineDash([]); }
+      // Trazos gruesos y saturados: rojo y azul se distinguen a cualquier zoom.
+      ctx.lineWidth = 1.8 * px;
+      for (const s of P.strokes) { ctx.strokeStyle = showColor(s.color); ctx.stroke(s.p); }
+      if (sel.has(inst.id) || bad.has(inst.id)) { ctx.strokeStyle = bad.has(inst.id) ? '#ff2a3d' : '#e2582c'; ctx.lineWidth = 2 * px; ctx.setLineDash([5 * px, 3 * px]); ctx.stroke(P.material); ctx.setLineDash([]); }
       ctx.restore();
     }
     // Cabezal (posición informada por el conector).

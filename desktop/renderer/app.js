@@ -17,8 +17,8 @@ import {openPreview} from './preview.js';
 import {offsetRing, ROLES, loadFont, fontName, textGeometry, shapeGeometry, maskFromImage, traceMask, ringsToImage, offsetRings} from './design.js';
 import {loadImage} from './imaging.js';
 import {createCamera, homography} from './camera.js';
-import {smartOrder, compensateCut} from './job-extra.js';
-import {DEFAULT_MATERIALS, OP_KEY, costOf, buildTestGrid, loadHistory, addHistory, saveHistory, loadMaint, saveMaint, dueTasks, MAINT} from './production.js';
+import {smartOrder, compensateCut, engraveClusters} from './job-extra.js';
+import {DEFAULT_MATERIALS, MATERIAL_CATEGORIES, OP_KEY, costOf, buildTestGrid, loadHistory, addHistory, saveHistory, loadMaint, saveMaint, dueTasks, MAINT} from './production.js';
 import {mul, apply as applyM, boundsOf} from './lib/svg-import.js';
 
 const $ = (id) => document.getElementById(id);
@@ -33,7 +33,7 @@ const DEFAULTS = {
   sheet: {width: 400, height: 400, x: 0, y: 0},
   spacing: 2, margin: 3, rotation: 90, precision: 0.5, time: 20, threads: 0, earlyStop: true, earlyStopSec: 8,
   useHoles: true, multiSheet: true, split: true, smartOrder: true, board: 'M3', maxPower: 100,
-  rotary: {enabled: false, scale: 1, diameter: 0},
+  rotary: {enabled: false, scale: 1, diameter: 0, type: 'rollers', chuckK: 0},
   materials: null, material: 'mdf3', rate: 60, currency: '$',
   kerf: 0, tabs: {enabled: false, count: 2, width: 0.6},
   settingsVersion: 2,
@@ -63,7 +63,15 @@ function loadSettings() {
   try { const v = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); if (v) { if (!(v.settingsVersion >= 2)) { v.board = 'M3'; v.settingsVersion = 2; } return mergeSettings(v); } } catch {}
   return structuredClone(DEFAULTS);
 }
-function ensureMaterials() { if (!Array.isArray(S.settings.materials) || !S.settings.materials.length) S.settings.materials = structuredClone(DEFAULT_MATERIALS); }
+function ensureMaterials() {
+  if (!Array.isArray(S.settings.materials)) S.settings.materials = [];
+  // Los materiales de fábrica nuevos se agregan solos (salvo los que el usuario borró); los suyos no se tocan.
+  const have = new Set(S.settings.materials.map((m) => m.id)), gone = new Set(S.settings.deletedMaterials || []);
+  let added = false;
+  for (const d of DEFAULT_MATERIALS) if (!have.has(d.id) && !gone.has(d.id)) { S.settings.materials.push(structuredClone(d)); added = true; }
+  for (const m of S.settings.materials) { const d = DEFAULT_MATERIALS.find((x) => x.id === m.id); if (d && !m.category) { m.category = d.category; m.thickness ??= d.thickness; m.notes ??= d.notes; m.factory = true; added = true; } m.category ||= 'Otros'; }
+  if (added) saveSettings();
+}
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(S.settings)); } catch {} }
 
 /* ------------------------------------------------------------ deshacer */
@@ -192,7 +200,7 @@ async function importFiles(files, {fromBox = false} = {}) {
   for (const f of files) {
     if (f.error) { toast(`${f.name}: ${f.error}`, 'err'); continue; }
     try {
-      let design;
+      let design, source = f.path ? {path: f.path, kind: f.kind, mtime: f.mtime || 0} : null;
       if (f.kind === 'svg') {
         design = importSVG(f.text, {DOMParser, name: f.name});
         // Sin medidas físicas: se pregunta la escala (como K40 Whisperer). 72 = Illustrator.
@@ -200,6 +208,7 @@ async function importFiles(files, {fromBox = false} = {}) {
           const upi = await askSvgScale(f.name, design);
           if (!upi) continue;
           if (upi !== 96) design = scaleDesign(design, 96 / upi);
+          if (source) source.upi = upi;
           design.issues = design.issues.filter((i) => i.code !== 'no-units');
         }
       }
@@ -208,11 +217,12 @@ async function importFiles(files, {fromBox = false} = {}) {
         const widthMm = await askImageSize(f.name, img.naturalWidth, img.naturalHeight);
         if (!widthMm) continue;
         design = imageDesign({name: f.name, href: f.dataUrl, pixelWidth: img.naturalWidth, pixelHeight: img.naturalHeight, widthMm});
+        if (source) source.widthMm = widthMm;
       }
       for (const issue of design.issues) if (issue.level !== 'info') toast(`${f.name}: ${issue.message}`, issue.level === 'error' ? 'err' : 'warn', 7000);
       const pieces = splitDesign(design, {split: S.settings.split, name: f.name.replace(/\.[a-z]+$/i, '')});
       if (fromBox) for (const g of pieces) for (const e of g.elements) e.noKerf = true; // Box ya compensa el kerf
-      added.push({file: f.name, design, pieces});
+      added.push({file: f.name, design, pieces, source});
     } catch (e) { toast(`${f.name}: ${e.message}`, 'err', 7000); }
   }
   if (!added.length) return;
@@ -227,7 +237,7 @@ async function importFiles(files, {fromBox = false} = {}) {
     // Las piezas conservan la posición del archivo si es lo primero que entra y cabe en la hoja.
     const fits = keepLayout && added.length === 1 && a.design.bbox.x >= -0.01 && a.design.bbox.y >= -0.01 && a.design.bbox.x + a.design.bbox.width <= sheetBox().width + 0.01 && a.design.bbox.y + a.design.bbox.height <= sheetBox().height + 0.01;
     for (const geom of a.pieces) {
-      const part = {id: uid('p'), name: geom.name, file: a.file, rotate: true, geom};
+      const part = {id: uid('p'), name: geom.name, file: a.file, rotate: true, geom, ...(a.source ? {source: a.source} : {})};
       S.parts.push(part); partById.set(part.id, part);
       const inst = {id: uid('i'), part: part.id, sheet: -1, x: 0, y: 0, rot: 0};
       if (boxSheet !== null) { inst.sheet = boxSheet; inst.x = geom.center[0]; inst.y = geom.center[1]; placed++; }
@@ -241,6 +251,54 @@ async function importFiles(files, {fromBox = false} = {}) {
   const n = added.reduce((s, a) => s + a.pieces.length, 0);
   status(`${n} pieza${n === 1 ? '' : 's'} importada${n === 1 ? '' : 's'}${placed ? ' en su posición del archivo' : ''}.`);
   if (tray) toast(`${tray} pieza${tray === 1 ? '' : 's'} en la bandeja. Pulsa Acomodar para colocarlas.`, 'info');
+}
+/**
+ * Recargar diseño (como K40 Whisperer): vuelve a leer del disco los archivos de las piezas seleccionadas (o de
+ * todas) con la misma escala con que se abrieron. Si el archivo sigue teniendo las mismas piezas, cada una
+ * conserva su lugar, giro y copias; si cambió el número de piezas, las nuevas van a la bandeja.
+ */
+async function reloadDesigns() {
+  if (S.nesting) return;
+  if (!lz.files?.reread) { toast('Solo en la app de escritorio.', 'info'); return; }
+  const scope = S.selection.size ? [...new Set(selected().map((i) => i.part))].map((id) => partById.get(id)) : S.parts;
+  const paths = [...new Set(scope.map((p) => p?.source?.path).filter(Boolean))];
+  if (!paths.length) { toast(S.selection.size ? 'Lo seleccionado no viene de un archivo (texto, formas o Box).' : 'No hay diseños abiertos desde un archivo.', 'info'); return; }
+  let changed = 0, same = 0, moved = 0; const fails = [];
+  const results = [];
+  for (const path of paths) {
+    const [f] = (await lz.files.reread(path)) || [];
+    if (!f || f.error) { fails.push(`${path.split(/[\\/]/).pop()}: ${f?.error || 'no se encontró'}`); continue; }
+    const old = S.parts.filter((p) => p.source?.path === path), src = old[0].source;
+    try {
+      let design;
+      if (f.kind === 'svg') { design = importSVG(f.text, {DOMParser, name: f.name}); if (!design.unitsDeclared && src.upi && src.upi !== 96) design = scaleDesign(design, 96 / src.upi); }
+      else { const img = await loadImage(f.dataUrl); design = imageDesign({name: f.name, href: f.dataUrl, pixelWidth: img.naturalWidth, pixelHeight: img.naturalHeight, widthMm: src.widthMm}); }
+      const pieces = splitDesign(design, {split: S.settings.split, name: f.name.replace(/\.[a-z]+$/i, '')});
+      results.push({path, f, old, pieces, src});
+    } catch (e) { fails.push(`${f.name}: ${e.message}`); }
+  }
+  if (results.length) commit();
+  for (const {f, old, pieces, src} of results) {
+    const source = {...src, mtime: f.mtime || 0};
+    if (pieces.length === old.length) {
+      // Cada pieza nueva va con la vieja que estaba en el mismo lugar del archivo (el orden puede cambiar).
+      const pairs = [];
+      old.forEach((p, i) => pieces.forEach((g, j) => pairs.push([Math.hypot((p.geom.center?.[0] ?? 0) - (g.center?.[0] ?? 0), (p.geom.center?.[1] ?? 0) - (g.center?.[1] ?? 0)), i, j])));
+      pairs.sort((a, b) => a[0] - b[0]);
+      const usedO = new Set(), usedN = new Set();
+      for (const [, i, j] of pairs) { if (usedO.has(i) || usedN.has(j)) continue; usedO.add(i); usedN.add(j); old[i].geom = pieces[j]; old[i].source = source; old[i].text = null; }
+      if (f.mtime && f.mtime === src.mtime) same++; else changed++;
+    } else {
+      const ids = new Set(old.map((p) => p.id));
+      S.instances = S.instances.filter((i) => !ids.has(i.part)); S.parts = S.parts.filter((p) => !ids.has(p.id));
+      for (const geom of pieces) { const part = {id: uid('p'), name: geom.name, file: f.name, rotate: true, geom, source}; S.parts.push(part); S.instances.push({id: uid('i'), part: part.id, sheet: -1, x: 0, y: 0, rot: 0}); }
+      moved++;
+    }
+  }
+  reindex(); S.selection.clear(); syncPlan(); refreshAll();
+  const msg = [changed && `${changed} archivo${changed === 1 ? '' : 's'} recargado${changed === 1 ? '' : 's'} en su lugar`, same && `${same} sin cambios`, moved && `${moved} cambió el número de piezas: quedaron en la bandeja`].filter(Boolean).join(' · ');
+  if (msg) toast(msg + '.', moved ? 'warn' : 'ok', 7000);
+  for (const x of fails) toast(x, 'err', 8000);
 }
 /** Diálogo de escala para SVG sin unidades. Devuelve unidades por pulgada o null si se cancela. */
 async function askSvgScale(name, design) {
@@ -314,8 +372,11 @@ function thumb(geom) {
   svg.setAttribute('viewBox', '-24 -24 48 48');
   const add = (d, stroke, fill) => { const p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); p.setAttribute('fill', fill); p.setAttribute('stroke', stroke); p.setAttribute('stroke-width', '0.9'); p.setAttribute('fill-rule', 'evenodd'); svg.append(p); };
   const dOf = (rings) => rings.map((r) => 'M' + r.map((p) => `${(p[0] * k).toFixed(2)} ${(p[1] * k).toFixed(2)}`).join('L') + 'Z').join('');
-  add(dOf(geom.rings), 'none', 'rgba(255,255,255,.08)');
-  for (const e of geom.elements) if (e.stroke) add(e.subpaths.map((s) => 'M' + s.points.map((p) => `${(p[0] * k).toFixed(2)} ${(p[1] * k).toFixed(2)}`).join('L') + (s.closed ? 'Z' : '')).join(''), /^#[0-9a-f]{6}$/.test(e.stroke.color) ? (e.stroke.color === '#000000' ? '#cfd6df' : e.stroke.color) : '#ccc', 'none');
+  // Fondo claro como la hoja: negro, azul y rojo se ven igual que en la mesa.
+  const bg = document.createElementNS(ns, 'rect'); for (const [k2, v] of [['x', -24], ['y', -24], ['width', 48], ['height', 48], ['rx', 4], ['fill', '#ece6da']]) bg.setAttribute(k2, v); svg.append(bg);
+  add(dOf(geom.rings), 'none', 'rgba(120,90,50,.10)');
+  for (const e of geom.elements) if (e.fill && /^#[0-9a-f]{6}$/.test(e.fill.color)) add(e.subpaths.map((s) => 'M' + s.points.map((p) => `${(p[0] * k).toFixed(2)} ${(p[1] * k).toFixed(2)}`).join('L') + 'Z').join(''), 'none', e.fill.color);
+  for (const e of geom.elements) if (e.stroke) add(e.subpaths.map((s) => 'M' + s.points.map((p) => `${(p[0] * k).toFixed(2)} ${(p[1] * k).toFixed(2)}`).join('L') + (s.closed ? 'Z' : '')).join(''), /^#[0-9a-f]{6}$/.test(e.stroke.color) ? e.stroke.color : '#666', 'none');
   if (geom.images.length) add(dOf([geom.rings[0]]), '#8c97a5', 'rgba(140,151,165,.25)');
   return svg;
 }
@@ -461,6 +522,7 @@ window.addEventListener('keydown', (e) => {
   if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); saveProject(e.shiftKey); return; }
   if (ctrl && e.key.toLowerCase() === 'o') { e.preventDefault(); openProject(); return; }
   if (ctrl && e.key.toLowerCase() === 'i') { e.preventDefault(); pickFiles(); return; }
+  if ((ctrl && e.key.toLowerCase() === 'r') || e.key === 'F5') { e.preventDefault(); reloadDesigns(); return; }
   if (typing) return;
   if (ctrl && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); return; }
   if (ctrl && e.key.toLowerCase() === 'y') { e.preventDefault(); doRedo(); return; }
@@ -638,6 +700,7 @@ function openContextMenu(ev, inst, mm = null) {
   const sep = (head) => items.push({sep: true, head});
   if (any) {
     add('Copiar', () => copySelection(), {key: 'Ctrl+C'});
+    if (sel.some((i) => partById.get(i.part)?.source?.path)) add('Recargar desde el archivo', reloadDesigns, {key: 'Ctrl+R'});
     add('Cortar', () => copySelection(true), {key: 'Ctrl+X'});
     add('Duplicar', duplicateSelection, {key: 'Ctrl+D'});
     add('Girar 90° a la derecha', () => rotateSelection(90), {key: 'R'});
@@ -672,6 +735,7 @@ function openContextMenu(ev, inst, mm = null) {
     add('Eliminar de la hoja', deleteSelection, {key: 'Supr'});
   } else {
     add('Pegar aquí', () => pasteClip(mm), {key: 'Ctrl+V', disabled: !clip});
+    add('Recargar diseños desde sus archivos', reloadDesigns, {key: 'Ctrl+R'});
     add('Importar diseños…', pickFiles, {key: 'Ctrl+I'});
     add('Seleccionar todo', () => { S.selection = new Set(sheetInstances().map((i) => i.id)); paintSelection(); }, {key: 'Ctrl+A'});
     add('Acomodar todo', () => startNesting());
@@ -1175,12 +1239,17 @@ function paintRotary() {
   if (!$('rotaryBox')) return;
   $('rotaryBox').hidden = !r.enabled;
   const circ = r.diameter > 0 ? Math.PI * r.diameter : 0;
-  $('rotaryNote').textContent = (circ ? `Circunferencia: ${fmt(circ)} mm. ` : '') + `El eje Y se multiplica por ${r.scale}: 10 mm en el objeto = ${fmt(10 * r.scale, 2)} mm de motor. Sin Home: desbloquea el riel, coloca cabezal y objeto a mano y usa la posición actual como origen. Baja la velocidad de grabado si el objeto patina.`;
+  $('rotaryType').value = r.type || 'rollers';
+  const eng = opById(FIXED.raster), st = eng?.step || 0, mst = st ? rotaryStep(st) : 0;
+  const chuck = r.type === 'chuck' ? (r.chuckK ? `Mandril calibrado: el factor se recalcula solo con el diámetro (${fmt(r.chuckK / Math.max(r.diameter || 1, 1e-6), 4)} para ${fmt(r.diameter)} mm). ` : 'Mandril sin calibrar: pon el diámetro del objeto, graba la línea de prueba y calcula el factor una vez; después, al cambiar de diámetro, el factor se ajusta solo. ') : '';
+  $('rotaryNote').textContent = chuck + (circ ? `Circunferencia: ${fmt(circ)} mm. ` : '') + `El eje Y se multiplica por ${r.scale}: 10 mm en el objeto = ${fmt(10 * r.scale, 2)} mm de motor.` + (st && mst !== st ? ` El paso del grabado se compensa (${mst} en vez de ${st} milésimas de motor) para que las líneas queden juntas sobre el objeto, sin rayas.` : '') + ' Sin Home: desbloquea el riel, coloca cabezal y objeto a mano y usa la posición actual como origen. Baja la velocidad de grabado si el objeto patina.';
   $('rotaryBadge').hidden = !r.enabled;
   $('rotaryBadge').textContent = `ROTATIVO · Y × ${r.scale}`;
   if (r.enabled) $('origin').value = 'current';
   machine?.paint();
 }
+/** Paso de línea en el motor para que, sobre el objeto, las líneas queden al paso elegido (el eje Y va escalado). */
+const rotaryStep = (step) => (rotaryOn() ? Math.max(1, Math.round(step * (S.settings.rotary.scale || 1))) : step);
 function addRotaryTest() {
   if (S.nesting) return;
   // Línea vertical de 50 mm con marcas de 10 mm arriba y abajo: se mide la distancia entre marcas.
@@ -1210,6 +1279,7 @@ function rotaryCalc() {
   if (!(m > 1)) { toast('Escribe cuánto midió la línea de prueba (debería ser 50 mm).', 'warn'); return; }
   const next = Math.round(r.scale * 50 / m * 10000) / 10000;
   if (!(next >= 0.05 && next <= 20)) { toast('Esa medida da un factor fuera de rango. Revisa la prueba.', 'warn'); return; }
+  if (r.type === 'chuck') { if (!(r.diameter > 0)) { toast('Con mandril, escribe primero el diámetro del objeto con el que hiciste la prueba.', 'warn'); return; } r.chuckK = next * r.diameter; }
   r.scale = next; $('rotaryMeasured').value = '';
   paintFields(); saveSettings(); afterSettings();
   toast(`Factor nuevo: ${next}. Repite la prueba si quieres confirmarlo.`, 'ok', 6000);
@@ -1227,6 +1297,9 @@ function initFields() {
   bindNumber('maxPower', ['maxPower'], {min: 1, max: 100});
   bindNumber('rotaryScale', ['rotary', 'scale'], {min: 0.05, max: 20});
   bindNumber('rotaryDiameter', ['rotary', 'diameter'], {min: 0, max: 300});
+  // Mandril: el objeto gira con el eje, así que el factor depende del diámetro (factor × diámetro = constante).
+  $('rotaryDiameter').addEventListener('change', () => { const r = S.settings.rotary; if (r.type === 'chuck' && r.chuckK > 0 && r.diameter > 0) { r.scale = Math.round(r.chuckK / r.diameter * 10000) / 10000; saveSettings(); paintFields(); afterSettings(); } });
+  $('rotaryType').onchange = () => { S.settings.rotary.type = $('rotaryType').value; saveSettings(); paintRotary(); };
   $('rotaryOn').onchange = () => { S.settings.rotary.enabled = $('rotaryOn').checked; saveSettings(); paintRotary(); scheduleAnalysis(); };
   $('btnRotaryTest').onclick = addRotaryTest;
   $('btnRotarySheet').onclick = rotarySheet;
@@ -1250,6 +1323,7 @@ function paintFields() {
   $('optSplit').checked = s.split; $('board').value = s.board;
   $('rotaryOn').checked = s.rotary.enabled;
   $('smartOrder').checked = s.smartOrder !== false;
+  $('engraveParts').checked = s.engraveParts !== false;
   paintKerf();
   paintRotary();
 }
@@ -1392,16 +1466,18 @@ async function buildJob({bed, mode, origin, profile}) {
   if (problems().size) throw Error('Hay piezas encimadas o fuera de la hoja. Corrígelas (o vuelve a acomodar) antes de enviar.');
   const sb = S.settings.sheet;
   if (origin === 'home' && (sb.x + sb.width > bed.width + 1e-6 || sb.y + sb.height > bed.height + 1e-6)) throw Error(`La hoja (${fmt(sb.x + sb.width)} × ${fmt(sb.y + sb.height)} mm desde Home) no cabe en la cama del conector (${bed.width} × ${bed.height} mm).`);
+  let plan = S.plan;
+  // Rotativo: el diseño va escalado en Y, así que el paso del grabado también, para no dejar rayas sobre el objeto.
+  if (rotaryOn()) plan = {...plan, operations: plan.operations.map((op) => (op.type === 'raster' ? {...op, step: rotaryStep(op.step)} : op))};
   // Kerf y puentes: solo en lo que se manda a la máquina (la pantalla muestra la medida real de la pieza).
   const kerf = Number(S.settings.kerf) || 0, tabs = S.settings.tabs;
-  let plan = S.plan;
   if (kerf > 0 || tabs?.enabled) {
     const elements = compensateCut(design.elements, {kerf, tabs, offset: offsetRing});
     const bbox = boundsOf(elements, design.images);
     // Lo que crece con el kerf no puede salir de la cama.
     if (bbox.x < -1e-6 || bbox.y < -1e-6 || bbox.x + bbox.width > bed.width + 1e-6 || bbox.y + bbox.height > bed.height + 1e-6) throw Error('Con el kerf, el corte queda pegado a la orilla de la cama: deja al menos medio kerf de margen.');
     design = {...design, elements, bbox, widthMm: bbox.width, heightMm: bbox.height, layers: layersOf(elements, design.images)};
-    plan = {...S.plan, assignment: fixedAssignment(design.layers).assignment};
+    plan = {...plan, assignment: fixedAssignment(design.layers).assignment};
   }
   const placement = identityPlacement(design);
   const a = analyzePlan(design, placement, plan, bed);
@@ -1409,9 +1485,23 @@ async function buildJob({bed, mode, origin, profile}) {
   const active = a.ops.filter((o) => o.op.enabled && !o.empty);
   if (profile.board === 'M3') for (const o of active) if (!(o.op.power >= 1 && o.op.power <= 100)) throw Error(`${o.op.name}: potencia entre 1 y 100 %.`);
   const renders = new Map();
-  for (const o of active) if (o.op.type === 'raster') renders.set(o.op.id, await renderEngrave(o.data.area, o.op, {rasterSVG, rasterPixels, sweepStats}));
-  const job = await buildJobV2({design, placement, plan, bed, name: design.name, profile: {board: profile.board, maxPower: profile.maxPower}}, a, renders);
-  interleave(job, active.filter((o) => o.op.type !== 'raster' || renders.get(o.op.id)?.sweep.burnPixels));
+  const prof = {board: profile.board, maxPower: profile.maxPower};
+  const parts = profile.board === 'M3' && S.settings.engraveParts !== false ? await engraveByParts(design, plan, a, active, bed, prof) : null;
+  let job;
+  if (parts) {
+    // Grabado por partes: cada grupo (logo, nombre…) se graba completo, uno tras otro; luego marcado y corte.
+    const rest = active.filter((o) => o.op.type !== 'raster');
+    const planRest = {...plan, operations: plan.operations.map((op) => (op.type === 'raster' ? {...op, enabled: false} : op))};
+    const aRest = rest.length ? analyzePlan(design, placement, planRest, bed) : null;
+    const main = rest.length ? await buildJobV2({design, placement, plan: planRest, bed, name: design.name, profile: prof}, aRest, new Map()) : {operations: []};
+    job = {...main, ...(rest.length ? {} : parts.shell), operations: [...parts.ops, ...main.operations]};
+    interleave(job, [...parts.ops.map(() => ({op: parts.op})), ...rest]);
+    a.seconds = (aRest?.seconds || 0) + parts.seconds;
+  } else {
+    for (const o of active) if (o.op.type === 'raster') renders.set(o.op.id, await renderEngrave(o.data.area, o.op, {rasterSVG, rasterPixels, sweepStats}));
+    job = await buildJobV2({design, placement, plan, bed, name: design.name, profile: prof}, a, renders);
+    interleave(job, active.filter((o) => o.op.type !== 'raster' || renders.get(o.op.id)?.sweep.burnPixels));
+  }
   // Orden inteligente: pieza por pieza, de adentro hacia afuera, y por cercanía.
   if (S.settings.smartOrder !== false) { let at = [0, 0]; for (const op of job.operations) if (op.type === 'vector' && op.paths.length) { op.paths = smartOrder(op.paths, at); const l = op.paths.at(-1); at = l.closed ? l.points[0] : l.points.at(-1); } }
   Object.defineProperty(job, 'analysis', {value: a, enumerable: false});
@@ -1421,6 +1511,41 @@ async function buildJob({bed, mode, origin, profile}) {
   job.meta = {name: `Hoja ${S.sheet + 1}`, sheet: S.sheet};
   job.summary = {pieces: sheetInstances().length, ops: active.map((o) => ({name: o.op.name, type: o.op.type, speed: o.op.speed, passes: o.op.passes, power: o.op.power, interleave: o.op.type === 'raster' && !!o.op.interleave})), bounds: a.bounds, pauses: active.filter((o, i) => pausesBefore(o.op, i, profile.board, active[i - 1]?.op)).length};
   return job;
+}
+/**
+ * Grabado por partes: si lo negro está en grupos separados (p. ej. un logo y un nombre), cada grupo es su
+ * propio grabado. Así no barre el hueco entre ellos línea por línea y se graba uno y luego el otro.
+ * Devuelve null si hay un solo grupo (se graba como siempre).
+ */
+async function engraveByParts(design, plan, a, active, bed, prof) {
+  const src = active.find((o) => o.op.type === 'raster');
+  if (!src) return null;
+  const others = active.filter((o) => o.op.type !== 'raster').length, perGroup = src.op.interleave ? Math.max(1, src.op.passes) : 1;
+  let groups = null;
+  for (const gap of [4, 8, 16, 32]) { const g = engraveClusters(design, plan.assignment, FIXED.raster, gap); if (g.length < 2) return null; if (g.length * perGroup + others <= 12) { groups = g; break; } }
+  if (!groups) return null; // demasiados grupos para el conector: se graba todo junto
+  const onlyRaster = {...plan, operations: plan.operations.map((op) => ({...op, enabled: op.type === 'raster' ? op.enabled : false}))};
+  const ops = []; let seconds = 0, shell = null;
+  for (const g of groups) {
+    const elements = design.elements.filter((e) => g.elements.has(e.id)), images = design.images.filter((im) => g.images.has(im.id));
+    const bbox = boundsOf(elements, images);
+    const sub = {...design, elements, images, bbox, widthMm: bbox.width, heightMm: bbox.height, layers: layersOf(elements, images), objectCount: elements.length + images.length};
+    const pl = identityPlacement(sub), aG = analyzePlan(sub, pl, onlyRaster, bed);
+    const o = aG.ops.find((x) => x.op.type === 'raster' && !x.empty); if (!o) continue;
+    const render = await renderEngrave(o.data.area, o.op, {rasterSVG, rasterPixels, sweepStats});
+    if (!render.sweep.burnPixels) continue;
+    const jg = await buildJobV2({design: sub, placement: pl, plan: onlyRaster, bed, name: design.name, profile: prof}, aG, new Map([[o.op.id, render]]));
+    shell ||= jg;
+    for (const op of jg.operations) {
+      op.name = `${o.op.name} · parte ${ops.length + 1}`;
+      Object.defineProperty(op, 'estSeconds', {value: o.seconds / Math.max(1, o.op.passes), enumerable: false});
+      ops.push(op);
+    }
+    seconds += o.seconds;
+  }
+  if (ops.length < 2) return null;
+  ops.forEach((op, i) => { op.name = op.name.replace(/parte \d+$/, `parte ${i + 1} de ${ops.length}`); });
+  return {ops, seconds, op: src.op, shell: {...shell, operations: []}};
 }
 function describeJob(job, {origin, simulation, profile}) {
   const s = job.summary, list = el('ul');
@@ -1485,16 +1610,17 @@ const currentMaterial = () => { ensureMaterials(); return S.settings.materials.f
 function paintMaterials() {
   ensureMaterials();
   const sel = $('matSelect');
-  sel.replaceChildren(new Option('— Sin material —', ''), ...S.settings.materials.map((m) => new Option(m.name, m.id)));
+  const cats = [...new Set([...MATERIAL_CATEGORIES, ...S.settings.materials.map((m) => m.category || 'Otros')])];
+  sel.replaceChildren(new Option('— Sin material —', ''), ...cats.map((c) => { const g = document.createElement('optgroup'); g.label = c; g.append(...S.settings.materials.filter((m) => (m.category || 'Otros') === c).map((m) => new Option(m.name, m.id))); return g; }).filter((g) => g.children.length));
   sel.value = currentMaterial() ? S.settings.material : '';
   const m = currentMaterial();
-  $('matNote').textContent = m ? `${m.price ? `Hoja de ${m.sheet?.width || '?'} × ${m.sheet?.height || '?'} mm a ${money(m.price)}. ` : ''}Los valores de fábrica son un punto de partida: ajústalos con la probeta y pulsa Guardar.` : 'Elige un material para cargar sus velocidades.';
+  $('matNote').textContent = m ? `${m.notes ? m.notes + ' ' : ''}${m.price ? `Hoja de ${m.sheet?.width || '?'} × ${m.sheet?.height || '?'} mm a ${money(m.price)}. ` : ''}${m.factory ? 'Valores de fábrica: afínalos con la probeta y pulsa Guardar.' : ''}` : 'Elige un material o abre la biblioteca.';
   $('matDel').disabled = !m; $('matSave').disabled = !m;
 }
 function applyMaterial(id) {
   S.settings.material = id; saveSettings();
   const m = currentMaterial();
-  if (m) { commit(); for (const op of S.plan.operations) { const v = m.ops?.[OP_KEY[op.id]]; if (v) Object.assign(op, {speed: v.speed, passes: v.passes, power: v.power ?? op.power}, v.step ? {step: v.step} : {}); } if (m.kerf != null) { S.settings.kerf = m.kerf; saveSettings(); paintKerf(); } toast(`Material «${m.name}» cargado.`, 'ok'); }
+  if (m) { commit(); for (const op of S.plan.operations) { const v = m.ops?.[OP_KEY[op.id]]; if (!v) continue; Object.assign(op, {speed: v.speed, passes: v.passes, power: v.power ?? op.power}, v.step ? {step: v.step} : {}); if (v.off) { op.enabled = false; op.offByMaterial = true; } else if (op.offByMaterial) { op.enabled = true; delete op.offByMaterial; } } if (m.kerf != null) { S.settings.kerf = m.kerf; saveSettings(); paintKerf(); } toast(`Material «${m.name}» cargado.`, 'ok'); }
   paintMaterials(); paintPlan(); scheduleAnalysis();
 }
 function paintKerf() {
@@ -1508,6 +1634,117 @@ function initKerf() {
   $('tabsOn').onchange = () => { S.settings.tabs = {...S.settings.tabs, enabled: $('tabsOn').checked}; saveSettings(); paintKerf(); };
   $('tabsCount').onchange = () => { S.settings.tabs = {...S.settings.tabs, count: Math.round(num($('tabsCount').value, 1, 12, 2))}; saveSettings(); paintKerf(); };
   $('tabsWidth').onchange = () => { S.settings.tabs = {...S.settings.tabs, width: num($('tabsWidth').value, 0.1, 5, 0.6)}; saveSettings(); paintKerf(); };
+}
+function deleteMaterial(m) {
+  S.settings.materials = S.settings.materials.filter((x) => x !== m);
+  if (DEFAULT_MATERIALS.some((d) => d.id === m.id)) S.settings.deletedMaterials = [...new Set([...(S.settings.deletedMaterials || []), m.id])];
+  if (S.settings.material === m.id) S.settings.material = '';
+  saveSettings(); paintMaterials();
+}
+/* ------------------------------------------------------------ biblioteca de materiales */
+const OPS3 = [['raster', 'Grabado', 'black'], ['engrave', 'Marcado', 'blue'], ['cut', 'Corte', 'red']];
+const opLine = (v) => !v ? '—' : v.off ? 'no se hace' : `${fmt(v.speed)} mm/s · ${v.passes}× · ${v.power ?? '—'}%`;
+let libFilter = {q: '', cat: ''};
+/** Biblioteca: lista con búsqueda y categorías. Cada acción cierra la lista, hace lo suyo y la vuelve a abrir. */
+async function materialLibrary() {
+  for (;;) {
+    ensureMaterials();
+    let action = null;
+    const search = el('input'); search.type = 'search'; search.placeholder = 'Buscar material…'; search.value = libFilter.q; search.className = 'lib-search';
+    const chips = el('div', 'lib-chips'), list = el('div', 'lib-list');
+    const cats = ['', ...new Set([...MATERIAL_CATEGORIES, ...S.settings.materials.map((m) => m.category || 'Otros')])];
+    const go = (a) => { action = a; $('modal').close('act'); };
+    const paint = () => {
+      chips.replaceChildren(...cats.map((c) => { const b = el('button', 'chip' + (libFilter.cat === c ? ' on' : ''), c || 'Todos'); b.type = 'button'; b.onclick = () => { libFilter.cat = c; paint(); }; return b; }));
+      const q = libFilter.q.trim().toLowerCase();
+      const items = S.settings.materials.filter((m) => (!libFilter.cat || (m.category || 'Otros') === libFilter.cat) && (!q || `${m.name} ${m.category} ${m.notes || ''}`.toLowerCase().includes(q)));
+      items.sort((a, b) => cats.indexOf(a.category || 'Otros') - cats.indexOf(b.category || 'Otros') || (a.thickness || 0) - (b.thickness || 0) || a.name.localeCompare(b.name, 'es', {numeric: true}));
+      list.replaceChildren(...(items.length ? items.map((m) => {
+        const row = el('div', 'lib-row' + (m.id === S.settings.material ? ' current' : ''));
+        const head = el('div', 'lib-head'); head.append(el('b', '', m.name), el('small', 'muted', [m.category, m.thickness ? `${fmt(m.thickness)} mm` : '', m.kerf ? `kerf ${fmt(m.kerf, 2)} mm` : '', m.factory ? 'de fábrica' : 'tuyo'].filter(Boolean).join(' · ')));
+        const ops = el('div', 'lib-ops'); for (const [k, label, dot] of OPS3) { const d = el('div', 'lib-op' + (m.ops?.[k]?.off ? ' off' : '')); d.append(el('span', 'dot ' + dot), el('span', '', `${label}: ${opLine(m.ops?.[k])}`)); ops.append(d); }
+        const acts = el('div', 'lib-acts');
+        const btn = (t, cls, fn, title = '') => { const b = el('button', 'btn ' + cls, t); b.type = 'button'; b.title = title; b.onclick = fn; acts.append(b); };
+        btn(m.id === S.settings.material ? 'En uso' : 'Usar', 'primary', () => go({kind: 'use', m}), 'Carga sus velocidades, potencias y kerf en Corte');
+        btn('Editar', '', () => go({kind: 'edit', m})); btn('Duplicar', '', () => go({kind: 'dup', m}));
+        if (m.factory) btn('Valores de fábrica', '', () => go({kind: 'reset', m}), 'Vuelve a los valores con los que vino');
+        btn('Borrar', 'ghost', () => go({kind: 'del', m}));
+        row.append(head, ops, acts);
+        if (m.notes) row.append(el('p', 'note', m.notes));
+        return row;
+      }) : [el('p', 'muted', 'No hay materiales con ese nombre.')]));
+    };
+    search.oninput = () => { libFilter.q = search.value; paint(); };
+    paint();
+    const tools = el('div', 'row gap wrap');
+    for (const [t, a] of [['Nuevo material…', 'new'], ['Nuevo con lo que tengo en Corte', 'fromCurrent'], ['Importar…', 'import'], ['Exportar…', 'export']]) { const b = el('button', 'btn', t); b.type = 'button'; b.onclick = () => go({kind: a}); tools.append(b); }
+    document.querySelector('#modal').classList.add('wide');
+    const r = await modal('Biblioteca de materiales', [el('p', 'note', 'Valores de inicio para una K40 de 40 W con placa M3. Cada tubo es distinto: afínalos con la probeta y guárdalos aquí.'), search, chips, list, tools], [{label: 'Cerrar', value: 'no'}]);
+    document.querySelector('#modal').classList.remove('wide');
+    if (r !== 'act' || !action) return;
+    const {kind, m} = action;
+    if (kind === 'use') { applyMaterial(m.id); return; }
+    if (kind === 'edit') await materialEditor(m);
+    if (kind === 'dup') await materialEditor({...structuredClone(m), id: 'm' + Date.now().toString(36), name: m.name + ' (copia)', factory: false}, true);
+    if (kind === 'new') await materialEditor({id: 'm' + Date.now().toString(36), name: '', category: libFilter.cat || 'Madera', thickness: 3, kerf: 0.15, price: 0, sheet: {width: 400, height: 400}, ops: structuredClone(DEFAULT_MATERIALS[0].ops)}, true);
+    if (kind === 'fromCurrent') await materialEditor({id: 'm' + Date.now().toString(36), name: '', category: libFilter.cat || 'Madera', thickness: 3, kerf: Number(S.settings.kerf) || 0, price: 0, sheet: {width: S.settings.sheet.width, height: S.settings.sheet.height}, ops: opsSnapshot()}, true);
+    if (kind === 'reset') { const d = DEFAULT_MATERIALS.find((x) => x.id === m.id); if (d) { Object.assign(m, structuredClone(d)); saveSettings(); paintMaterials(); toast(`«${m.name}» volvió a sus valores de fábrica.`, 'ok'); } }
+    if (kind === 'del') { if ((await modal('Borrar material', el('p', '', `¿Borrar «${m.name}» de la biblioteca? Tus diseños no cambian.`), [{label: 'Cancelar', value: 'no'}, {label: 'Borrar', value: 'yes', kind: 'danger'}])) === 'yes') deleteMaterial(m); }
+    if (kind === 'export') await exportMaterials();
+    if (kind === 'import') await importMaterials();
+  }
+}
+/** Editor completo de un material: datos de la hoja y parámetros de las tres operaciones. */
+async function materialEditor(m, isNew = false) {
+  const inp = (v, type = 'number', step = 'any') => { const i = el('input'); i.type = type; i.value = v ?? ''; if (type === 'number') i.step = step; return i; };
+  const name = inp(m.name, 'text'), cat = el('select');
+  for (const c of new Set([...MATERIAL_CATEGORIES, m.category || 'Otros'])) cat.append(new Option(c, c)); cat.value = m.category || 'Otros';
+  const thick = inp(m.thickness ?? 0), kerf = inp(m.kerf ?? 0, 'number', '0.01'), price = inp(m.price ?? 0), sw = inp(m.sheet?.width ?? 400), sh = inp(m.sheet?.height ?? 400);
+  const notes = el('textarea'); notes.rows = 2; notes.className = 'ta'; notes.value = m.notes || '';
+  const g = el('div', 'grid2'); g.append(labeled('Nombre', name), labeled('Categoría', cat), labeled('Grosor (mm)', thick), labeled('Kerf (mm)', kerf), labeled(`Precio por hoja (${S.settings.currency || '$'})`, price), el('span'), labeled('Ancho de la hoja (mm)', sw), labeled('Alto de la hoja (mm)', sh));
+  const table = el('div', 'mat-ops'), fields = {};
+  table.append(el('span'), el('small', 'muted', 'mm/s'), el('small', 'muted', 'Pasadas'), el('small', 'muted', 'Potencia %'), el('small', 'muted', 'Se hace'));
+  for (const [k, label, dot] of OPS3) {
+    const v = m.ops?.[k] || {}, n = el('span', 'op-name'); n.append(el('span', 'dot ' + dot), document.createTextNode(label));
+    const sp = inp(v.speed ?? 10), pa = inp(v.passes ?? 1, 'number', '1'), pw = inp(v.power ?? 50, 'number', '1'), on = el('input'); on.type = 'checkbox'; on.checked = !v.off;
+    fields[k] = {sp, pa, pw, on, step: v.step};
+    table.append(n, sp, pa, pw, on);
+  }
+  const r = await modal(isNew ? 'Nuevo material' : `Editar «${m.name}»`, [g, el('h4', '', 'Parámetros'), table, labeled('Notas (foco, aire, cuidados…)', notes)], [{label: 'Cancelar', value: 'no'}, {label: 'Guardar', value: 'yes', kind: 'primary'}]);
+  if (r !== 'yes') return false;
+  const nm = name.value.trim().slice(0, 50); if (!nm) { toast('Escribe un nombre.', 'warn'); return false; }
+  const num = (i, lo, hi, d) => { const x = Number(i.value); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d; };
+  const ops = {};
+  for (const [k] of OPS3) { const f = fields[k]; ops[k] = {speed: num(f.sp, 0.5, 500, 10), passes: Math.round(num(f.pa, 1, 20, 1)), power: Math.round(num(f.pw, 1, 100, 50)), ...(f.step ? {step: f.step} : {}), ...(f.on.checked ? {} : {off: true})}; }
+  const wasFactory = m.factory && !isNew;
+  Object.assign(m, {name: nm, category: cat.value, thickness: num(thick, 0, 100, 0), kerf: num(kerf, 0, 1, 0), price: num(price, 0, 1e7, 0), sheet: {width: num(sw, 10, 3000, 400), height: num(sh, 10, 3000, 400)}, notes: notes.value.trim().slice(0, 400), ops});
+  if (wasFactory) m.factory = true; // conserva «Valores de fábrica» para poder regresar
+  if (isNew) { ensureMaterials(); S.settings.materials.push(m); }
+  saveSettings();
+  if (S.settings.material === m.id) applyMaterial(m.id); else paintMaterials();
+  toast(`Material «${nm}» guardado.`, 'ok');
+  return true;
+}
+async function exportMaterials() {
+  if (!lz.backup) { toast('Solo en la app de escritorio.', 'info'); return; }
+  const p = await lz.backup.save(JSON.stringify({app: 'lz-nest-materials', version: 1, created: new Date().toISOString(), materials: S.settings.materials}, null, 1), 'materials');
+  if (p) toast('Materiales exportados.', 'ok');
+}
+async function importMaterials() {
+  if (!lz.backup) { toast('Solo en la app de escritorio.', 'info'); return; }
+  const text = await lz.backup.open('materials'); if (!text) return;
+  let d; try { d = JSON.parse(text); } catch { toast('El archivo no es válido.', 'err'); return; }
+  const list = Array.isArray(d?.materials) ? d.materials : d?.settings?.materials;
+  if (!Array.isArray(list)) { toast('El archivo no trae materiales de LZ Nest.', 'err'); return; }
+  ensureMaterials();
+  let added = 0, updated = 0;
+  for (const raw of list) {
+    if (!raw || typeof raw.name !== 'string' || !raw.ops) continue;
+    const m = {...raw, name: raw.name.slice(0, 50), id: String(raw.id || 'm' + Date.now().toString(36) + added).replace(/[^\w-]/g, '').slice(0, 40)};
+    const i = S.settings.materials.findIndex((x) => x.id === m.id);
+    if (i >= 0) { S.settings.materials[i] = m; updated++; } else { S.settings.materials.push(m); added++; }
+  }
+  saveSettings(); paintMaterials(); toast(`${added} materiales nuevos, ${updated} actualizados.`, 'ok');
 }
 function opsSnapshot() { const out = {}; for (const op of S.plan.operations) out[OP_KEY[op.id]] = {speed: op.speed, passes: op.passes, power: op.power, ...(op.type === 'raster' ? {step: op.step} : {})}; return out; }
 async function materialDialog(base = null) {
@@ -1526,8 +1763,8 @@ async function materialDialog(base = null) {
 }
 $('matSelect').onchange = () => applyMaterial($('matSelect').value);
 $('matSave').onclick = () => { const m = currentMaterial(); if (!m) return; m.ops = opsSnapshot(); m.kerf = Number(S.settings.kerf) || 0; saveSettings(); toast(`Velocidades y kerf guardados en «${m.name}».`, 'ok'); };
-$('matNew').onclick = () => materialDialog();
-$('matDel').onclick = async () => { const m = currentMaterial(); if (!m) return; if ((await modal('Borrar material', el('p', '', `¿Borrar «${m.name}»? Tus diseños no cambian.`), [{label: 'Cancelar', value: 'no'}, {label: 'Borrar', value: 'yes', kind: 'danger'}])) !== 'yes') return; S.settings.materials = S.settings.materials.filter((x) => x !== m); S.settings.material = ''; saveSettings(); paintMaterials(); };
+$('matNew').onclick = () => materialLibrary();
+$('matDel').onclick = async () => { const m = currentMaterial(); if (!m) return; if ((await modal('Borrar material', el('p', '', `¿Borrar «${m.name}»? Tus diseños no cambian.`), [{label: 'Cancelar', value: 'no'}, {label: 'Borrar', value: 'yes', kind: 'danger'}])) !== 'yes') return; deleteMaterial(m); };
 function sheetCost(seconds, k = S.sheet) {
   const partArea = sheetInstances(k).reduce((a, i) => a + (geomOf(i.part)?.area || 0), 0);
   return costOf({seconds, partArea, sheetArea: S.settings.sheet.width * S.settings.sheet.height, material: currentMaterial(), rate: S.settings.rate});
@@ -1554,6 +1791,8 @@ function onJobDone({result, seconds, estimated, simulation, meta}) {
     if (due.length) toast(`Mantenimiento: ${due.map((t) => t.label.toLowerCase()).join(', ')}.`, 'warn', 10000);
   }
   paintMaint();
+  // Ajuste avanzado: soltar los motores al terminar para mover el cabezal o la pieza a mano.
+  if (S.settings.unlockAfterJob && !simulation && result !== 'cancelled' && !queue?.length) setTimeout(() => { if (machine.idle) machine.unlock(); }, 400);
   notifyDone(result === 'cancelled' ? `${name}: cancelado` : `${name} terminado`, result === 'cancelled' ? 'El trabajo se canceló.' : `Tardó ${fmtTime(seconds)}.${queue?.length ? ' Pon el material de la siguiente hoja.' : ' Ya puedes sacar las piezas.'}`);
   if (seconds > 0 && estimated > 0) status(`${name}: ${fmtTime(seconds)} reales (estimado ${fmtTime(estimated)}).`);
   // Cola: siguiente hoja.
@@ -1698,10 +1937,68 @@ function paintOrders() {
 const machine = createMachine({
   api: lz.k40, $, buildJob, describeJob, toast, rotary: rotaryOn, registro, onJobDone: (d) => onJobDone(d),
   // Factor real/estimado: mediana de los últimos trabajos reales terminados.
+  startPoint: () => placeStart(),
   timeFactor: () => { const r = loadHistory().filter((h) => !h.simulation && h.result !== 'cancelled' && h.seconds > 20 && h.estimated > 0).slice(0, 12).map((h) => h.seconds / h.estimated).sort((a, b) => a - b); return r.length >= 2 ? r[Math.floor(r.length / 2)] : 1.15; },
   confirm: async ({title, body}) => (await modal(title, body, [{label: 'No enviar', value: 'no'}, {label: 'Iniciar', value: 'yes', kind: 'primary'}])) === 'yes',
-  onChange: () => view.redraw(),
+  onChange: () => { view.redraw(); paintPlace(); },
 });
+
+/* ------------------------------------------------------------ ubicar el diseño (como K40 Whisperer) */
+// Con «Posición actual»: el inicio guardado es el punto de la cama donde queda el punto de referencia del
+// diseño (esquina o centro). Mover el cabezal a las esquinas para revisar no cambia ese inicio.
+var place = {origin: null}; // var: la máquina puede pintar antes de que se lea esta línea
+const refF = () => String(S.settings.refPoint || '0,0').split(',').map(Number);
+const REF_NAMES = {'0,0': 'la esquina superior izquierda', '0.5,0.5': 'el centro', '0.5,0': 'el centro de arriba', '0.5,1': 'el centro de abajo', '1,0': 'la esquina superior derecha', '0,1': 'la esquina inferior izquierda', '1,1': 'la esquina inferior derecha', '0,0.5': 'el centro de la izquierda', '1,0.5': 'el centro de la derecha'};
+function placeBox() { const d = currentBedDesign(); return d ? d.bbox : null; }
+function placeTopLeft(b, o) {
+  const [fx, fy] = refF(), x = o[0] - fx * b.width, y = o[1] - fy * b.height, bed = machine.machine?.bed || S.settings.bed;
+  if (x < -1e-6 || y < -1e-6 || x + b.width > bed.width + 1e-6 || y + b.height > bed.height + 1e-6) throw Error(`Desde ese inicio el diseño (${fmt(b.width)} × ${fmt(b.height)} mm) sale de la cama. Mueve el cabezal o cambia el punto de referencia.`);
+  return [x, y];
+}
+/** Para Marco e Iniciar: esquina donde debe estar el cabezal (o null si empieza justo donde está). */
+function placeStart() {
+  if ($('origin').value !== 'current') return null;
+  const b = placeBox(); if (!b) return null;
+  const [fx, fy] = refF();
+  if (!place.origin && fx === 0 && fy === 0) return null;
+  const o = place.origin || machine.head();
+  if (!o) return [NaN, NaN]; // la máquina pide Home
+  const tl = placeTopLeft(b, o);
+  place.origin ||= o.slice(); paintPlace();
+  return tl;
+}
+function placeGo(fx, fy) {
+  if (!machine.idle) { toast('Conecta la máquina y espera a que esté libre.', 'info'); return; }
+  const h = machine.head(); if (!h) { toast('Haz Home una vez para que la app sepa dónde está el cabezal.', 'warn'); return; }
+  const b = placeBox(); if (!b) { toast('La hoja actual está vacía.', 'info'); return; }
+  const org = $('origin').value;
+  if (org === 'registro') { toast('Con corte a registro usa los puntos de registro.', 'info'); return; }
+  let x0 = b.x, y0 = b.y;
+  try { if (org === 'current') { place.origin ||= h.slice(); [x0, y0] = placeTopLeft(b, place.origin); } } catch (e) { toast(e.message, 'warn', 7000); return; }
+  const bed = machine.machine?.bed || S.settings.bed, tx = x0 + fx * b.width, ty = y0 + fy * b.height;
+  if (tx < 0 || ty < 0 || tx > bed.width || ty > bed.height) { toast('Ese punto queda fuera de la cama.', 'warn'); return; }
+  machine.goto(tx, ty); paintPlace();
+}
+function paintPlace() {
+  if (!place || !$('placeBox')) return;
+  const org = $('origin').value, ok = machine.idle && !!machine.head() && org !== 'registro';
+  for (const b of $('placePad').querySelectorAll('button')) b.disabled = !ok;
+  $('placeHere').disabled = !(machine.idle && machine.head()) || org !== 'current';
+  $('refPoint').disabled = org !== 'current';
+  $('refPoint').value = S.settings.refPoint || '0,0';
+  const name = REF_NAMES[S.settings.refPoint || '0,0'];
+  $('placeNote').textContent = org === 'registro' ? 'Con corte a registro el diseño se ubica con los puntos medidos.'
+    : org === 'home' ? 'Los botones llevan el cabezal a las esquinas y al centro del diseño, tal como está en la hoja. No dispara el láser.'
+    : place.origin ? `Inicio guardado en X ${fmt(place.origin[0])} · Y ${fmt(place.origin[1])} mm: ahí queda ${name} del diseño. Revisar las esquinas no cambia el inicio; al pulsar Marco o Iniciar el cabezal vuelve solo a la esquina donde empieza.`
+    : machine.head() ? `Coloca el puntero donde quieres ${name} del diseño y pulsa «Fijar inicio aquí» (o un botón del pad). Nada dispara el láser.`
+    : manualHint();
+  view.redraw();
+}
+const manualHint = () => machine.manual ? 'Riel desbloqueado: el cabezal marca la esquina superior izquierda. Para usar el centro u otro punto haz Home una vez.' : 'Conecta y haz Home para ubicar el diseño con estos botones.';
+for (const b of $('placePad').querySelectorAll('button')) b.onclick = () => { const [fx, fy] = b.dataset.f.split(',').map(Number); placeGo(fx, fy); };
+$('placeHere').onclick = () => { const h = machine.head(); if (!h) return; place.origin = h.slice(); paintPlace(); toast(`Inicio fijado: ahí queda ${REF_NAMES[S.settings.refPoint || '0,0']} del diseño.`, 'ok'); };
+$('refPoint').onchange = () => { S.settings.refPoint = $('refPoint').value; saveSettings(); paintPlace(); };
+$('origin').addEventListener('change', () => { place.origin = null; paintPlace(); });
 
 /* ------------------------------------------------------------ archivos */
 function serialize() {
@@ -1802,6 +2099,14 @@ async function openSettings() {
   imgSel.value = is.ask === false && [96, 254, 300].includes(is.dpi) ? String(is.dpi) : 'ask';
   const lim = el('label', '', 'Fotos PNG / JPG'); lim.append(imgSel);
   const grid = el('div', 'grid2'); grid.append(lw, lh, lr, lc, lsv, lim);
+  const adv = el('div', 'adv');
+  const chk = (label, val, title = '') => { const l = el('label', 'check'); const i = el('input'); i.type = 'checkbox'; i.checked = !!val; l.title = title; l.append(i, document.createTextNode(' ' + label)); return [l, i]; };
+  const [lUnlock, iUnlock] = chk('Al terminar un trabajo, desbloquear el riel (para mover el cabezal o la pieza a mano)', s.unlockAfterJob, 'Suelta los motores al terminar. Para el siguiente trabajo haz Home o usa «Posición actual».');
+  const [lParts, iParts] = chk('Grabar por partes (logo, luego nombre)', s.engraveParts !== false);
+  const [lSmart, iSmart] = chk('Orden inteligente de corte (cada pieza completa, primero lo de adentro)', s.smartOrder !== false);
+  const ref = el('select'); for (const [v, t] of Object.entries(REF_NAMES)) ref.append(new Option(t[0].toUpperCase() + t.slice(1), v)); ref.value = s.refPoint || '0,0';
+  const lRef = el('label', '', 'Con «Posición actual», el cabezal marca'); lRef.append(ref);
+  adv.append(el('h4', '', 'Avanzado'), lUnlock, lParts, lSmart, lRef, el('p', 'note', 'Recargar diseño: Ctrl+R (o clic derecho) vuelve a leer el archivo después de editarlo en Inkscape o Illustrator, sin perder el acomodo. El Home de la K40 es la esquina superior izquierda (lo fija el conector).'));
   const tools = el('div', 'row gap wrap settings-tools');
   const bk = el('button', 'btn', 'Respaldar ajustes…'), rs = el('button', 'btn', 'Restaurar respaldo…'), lg = el('button', 'btn', 'Ver registro de errores');
   for (const b of [bk, rs, lg]) b.type = 'button';
@@ -1809,7 +2114,7 @@ async function openSettings() {
   lg.onclick = () => lz.log ? lz.log.show() : toast('Solo en la app de escritorio.', 'info');
   tools.append(bk, rs, lg);
   const conn = machine.machine?.bed;
-  const body = [grid, tools, el('p', 'note', 'El respaldo guarda materiales, velocidades, cámara, escalas, historial y pedidos en un archivo. Si algo falla, el registro de errores es el archivo que hay que mandar.'), el('p', 'note', 'Es el área que recorre tu láser desde Home (esquina superior izquierda). La K40 estándar de este taller es 400 × 400 mm.'),
+  const body = [grid, adv, tools, el('p', 'note', 'El respaldo guarda materiales, velocidades, cámara, escalas, historial y pedidos en un archivo. Si algo falla, el registro de errores es el archivo que hay que mandar.'), el('p', 'note', 'Es el área que recorre tu láser desde Home (esquina superior izquierda). La K40 estándar de este taller es 400 × 400 mm.'),
     el('p', 'note', conn ? `El conector está configurado a ${conn.width} × ${conn.height} mm: los trabajos se envían con esa medida y deben caber en ella.` : 'Al enviar, el trabajo debe caber en la cama configurada en el conector (400 × 400 mm por defecto).')];
   const r = await modal('Ajustes de la máquina', body, [{label: 'Cancelar', value: 'no'}, {label: 'Guardar', value: 'yes', kind: 'primary'}]);
   if (r === 'restore') { restoreSettings(); return; }
@@ -1819,6 +2124,8 @@ async function openSettings() {
   s.bed = {width: W, height: H};
   s.rate = Math.max(0, Number(rate.value) || 0); s.currency = cur.value.trim() || '$';
   s.svgScale = svgSel.value === 'ask' ? {upi: ss.upi || 72, ask: true} : {upi: Number(svgSel.value), ask: false};
+  s.unlockAfterJob = iUnlock.checked; s.engraveParts = iParts.checked; s.smartOrder = iSmart.checked; s.refPoint = ref.value;
+  paintFields(); paintPlace();
   s.imgSize = imgSel.value === 'ask' ? {dpi: is.dpi || 254, ask: true} : {dpi: Number(imgSel.value), ask: false};
   if (s.sheet.x + s.sheet.width > W || s.sheet.y + s.sheet.height > H) toast('La hoja sale de la nueva área de trabajo: ajústala en Acomodo.', 'warn', 6000);
   saveSettings(); view.fit(); afterSettings();
@@ -1869,6 +2176,7 @@ async function boot() {
   paintIcons();
   initFields(); initTabs(); initDrop(); initNumbar();
   $('btnImport').onclick = pickFiles;
+  $('btnReload').onclick = reloadDesigns;
   $('devFile').onchange = async () => { importFiles(await readFilesInBrowser($('devFile').files)); $('devFile').value = ''; };
   $('btnOpen').onclick = openProject;
   $('btnSave').onclick = () => saveProject(false);
@@ -1892,6 +2200,7 @@ async function boot() {
   paintMaterials(); paintMaint();
   $('btnPreview').onclick = $('btnPreview2').onclick = previewJob;
   initKerf();
+  $('engraveParts').onchange = () => { S.settings.engraveParts = $('engraveParts').checked; saveSettings(); };
   $('smartOrder').onchange = () => { S.settings.smartOrder = $('smartOrder').checked; saveSettings(); };
   const shell = initShell({lz, toast, importDesigns: importFiles, busy: () => machine.busy, onShowNest: () => view.redraw(), onShowOrders: () => paintOrders(), onFromBox: (n) => {
     document.querySelector('.tab[data-tab=machine]').click();
@@ -1907,7 +2216,7 @@ async function boot() {
     }
     try { await lz.session.save(serialize()); } catch {}
     // Si hay una versión nueva descargada, se instala al cerrar y la app vuelve a abrir.
-    if (!machine.busy && shell.updateReady && await shell.installNow()) return;
+    if (!machine.busy && shell.updateReady && shell.updateKind !== 'code' && await shell.installNow()) return; // la de código se aplica sola al volver a abrir
     lz.app.close();
   });
   refreshAll();

@@ -1,7 +1,7 @@
 // Prepara el canal de actualizaciones: latest.json + instalador partido en trozos de 45 MB.
 // Uso: node scripts/publish-update.mjs <carpeta-destino> "notas"
 import {createHash} from 'node:crypto';
-import {readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync} from 'node:fs';
+import {readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync, existsSync} from 'node:fs';
 import {join, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -9,15 +9,34 @@ const {version} = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const out = process.argv[2], notes = process.argv[3] || '';
 if (!out) throw Error('Falta la carpeta destino.');
 mkdirSync(out, {recursive: true});
-for (const f of readdirSync(out)) if (/^LZ-Nest-.*\.part\d+$/.test(f)) rmSync(join(out, f));
-const exe = readFileSync(join(root, 'dist', `LZ-Nest-${version}-instalador.exe`)), CHUNK = 45 * 1024 * 1024, parts = [];
-for (let i = 0, k = 1; i < exe.length; i += CHUNK, k++) {
-  const name = `LZ-Nest-${version}-instalador.exe.part${k}`, buf = exe.subarray(i, i + CHUNK);
-  writeFileSync(join(out, name), buf);
-  parts.push({name, size: buf.length, sha256: createHash('sha256').update(buf).digest('hex')});
+// Instalador completo (solo si se construyó para esta versión; si no, se deja el anterior publicado).
+const exePath = join(root, 'dist', `LZ-Nest-${version}-instalador.exe`), published = new Date().toISOString(), parts = [];
+let info = null;
+if (process.argv.includes('--code-only') || !existsSync(exePath)) console.log('Sin instalador nuevo: solo se publica la actualización de código.');
+else {
+  for (const f of readdirSync(out)) if (/^LZ-Nest-.*\.part\d+$/.test(f)) rmSync(join(out, f));
+  const exe = readFileSync(exePath), CHUNK = 45 * 1024 * 1024;
+  for (let i = 0, k = 1; i < exe.length; i += CHUNK, k++) {
+    const name = `LZ-Nest-${version}-instalador.exe.part${k}`, buf = exe.subarray(i, i + CHUNK);
+    writeFileSync(join(out, name), buf);
+    parts.push({name, size: buf.length, sha256: createHash('sha256').update(buf).digest('hex')});
+  }
+  info = {app: 'lz-nest', version, size: exe.length, sha256: createHash('sha256').update(exe).digest('hex'), parts, notes, published};
+  writeFileSync(join(out, 'latest.json'), JSON.stringify(info, null, 2) + '\n');
 }
-const info = {app: 'lz-nest', version, size: exe.length, sha256: createHash('sha256').update(exe).digest('hex'), parts, notes, published: new Date().toISOString()};
-writeFileSync(join(out, 'latest.json'), JSON.stringify(info, null, 2) + '\n');
+// Actualización sin instalador: el código de la app (interfaz + proceso principal), archivo por archivo.
+// La app reutiliza los que no cambiaron y baja solo los nuevos. Solo sirve para la misma versión de Electron.
+const electron = JSON.parse(readFileSync(join(root, 'node_modules', 'electron', 'package.json'), 'utf8')).version;
+const codeFiles = {}, list = ['main.js', 'preload.js', 'package.json', 'build/icon.png'];
+const walk = (rel) => { for (const e of readdirSync(join(root, rel), {withFileTypes: true})) { const r = rel + '/' + e.name; if (e.isDirectory()) walk(r); else list.push(r); } };
+walk('renderer');
+rmSync(join(out, 'code'), {recursive: true, force: true});
+for (const rel of list) {
+  const buf = readFileSync(join(root, rel)), dest = join(out, 'code', version, rel);
+  mkdirSync(dirname(dest), {recursive: true}); writeFileSync(dest, buf);
+  codeFiles[rel] = {sha256: createHash('sha256').update(buf).digest('hex'), size: buf.length};
+}
+writeFileSync(join(out, 'code.json'), JSON.stringify({app: 'lz-nest', version, electron, files: codeFiles, notes, published}, null, 1) + '\n');
 writeFileSync(join(out, 'vercel.json'), JSON.stringify({git: {deploymentEnabled: false}}, null, 2) + '\n');
 writeFileSync(join(out, 'README.md'), `# Actualizaciones de LZ Nest\n\nCanal que lee la app de escritorio. Versión publicada: ${version}.\n`);
-console.log(JSON.stringify({version, parts: parts.length, sha256: info.sha256}));
+console.log(JSON.stringify({version, parts: parts.length, sha256: info?.sha256 || null, codeFiles: Object.keys(codeFiles).length, electron}));

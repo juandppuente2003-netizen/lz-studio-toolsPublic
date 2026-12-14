@@ -1,12 +1,12 @@
 {
   "name": "lz-nest",
   "productName": "LZ Nest",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "Acomodo de piezas y control de la K40 para LZ Studio Tools",
   "author": "LZ Studio Tools",
   "license": "UNLICENSED",
   "private": true,
-  "main": "main.js",
+  "main": "boot.js",
   "scripts": {
     "sync": "node scripts/sync-lib.mjs",
     "test": "node scripts/sync-lib.mjs && node test/nest.test.mjs && node test/parts.test.mjs && node test/rotary.test.mjs && node test/kerf.test.mjs && node test/stress.mjs",
@@ -27,6 +27,7 @@
     "productName": "LZ Nest",
     "copyright": "LZ Studio Tools",
     "files": [
+      "boot.js",
       "main.js",
       "preload.js",
       "renderer/**/*",

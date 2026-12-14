@@ -65,7 +65,7 @@ h3::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .part { background: var(--panel2); border-color: var(--line); border-radius: var(--r); transition: border-color .12s, transform .12s var(--ease), box-shadow .12s; }
 .part:hover { border-color: var(--line2); box-shadow: var(--shadow); }
 .part.sel { border-color: rgba(255,106,61,.6); box-shadow: 0 0 0 1px rgba(255,106,61,.25) inset; }
-.part .thumb { background: radial-gradient(circle at 30% 20%, #1b2029, #0b0d11); border: 1px solid var(--line); }
+.part .thumb { background: #ece6da; border: 1px solid var(--line); }
 .empty-parts { border-color: var(--line2); background: repeating-linear-gradient(135deg, transparent 0 10px, rgba(255,255,255,.015) 10px 20px); border-radius: var(--r); }
 
 /* Pestañas segmentadas */
@@ -155,3 +155,40 @@ dialog::backdrop { background: rgba(5,6,9,.6); backdrop-filter: blur(3px); }
 .modal-body .grid3, #modalBody .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
 #modalBody .grid3 label { display: flex; flex-direction: column; gap: 4px; }
 .settings-tools { margin-top: 12px; }
+
+/* biblioteca de materiales */
+#modal.wide { width: min(920px, 94vw); max-width: none; }
+.lib-search { width: 100%; margin: 6px 0 8px; }
+.lib-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.lib-chips .chip { height: 28px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line2); background: var(--panel2); color: var(--muted); cursor: pointer; font: inherit; font-size: 12.5px; }
+.lib-chips .chip.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+.lib-list { display: flex; flex-direction: column; gap: 8px; max-height: 52vh; overflow: auto; padding-right: 4px; margin-bottom: 12px; }
+.lib-row { display: grid; grid-template-columns: minmax(180px, 1.1fr) 1.6fr; gap: 6px 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); }
+.lib-row.current { border-color: #e2582c; }
+.lib-head { display: flex; flex-direction: column; gap: 2px; }
+.lib-ops { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; }
+.lib-op { display: flex; align-items: center; gap: 6px; }
+.lib-op.off { color: var(--faint); text-decoration: line-through; }
+.lib-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.lib-acts .btn { height: 28px; font-size: 12.5px; }
+.lib-row .note { grid-column: 1 / -1; margin: 0; }
+.mat-ops { display: grid; grid-template-columns: 1.2fr 1fr 1fr 1fr auto; gap: 6px 8px; align-items: center; margin-bottom: 10px; }
+.mat-ops input[type=number] { width: 100%; }
+.mat-ops .op-name { display: flex; align-items: center; gap: 6px; }
+.pv-zoom { display: inline-flex; align-items: center; gap: 4px; }
+.pv-zoom [data-a=zlabel] { min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12.5px; }
+.pv-legend i[style*="#111111"] { box-shadow: 0 0 0 1px #9aa3b2; }
+
+/* ubicar el diseño */
+.place { margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); }
+.place h4 { margin: 0 0 8px; font-size: 12.5px; color: var(--text); }
+.place-row { display: flex; gap: 12px; align-items: flex-start; }
+.place-pad { display: grid; grid-template-columns: repeat(3, 38px); gap: 4px; flex: none; }
+.place-pad .btn { width: 38px; height: 38px; padding: 0; display: grid; place-items: center; }
+.place-side { flex: 1; min-width: 0; gap: 8px; }
+.place-side select { width: 100%; }
+.pp { width: 18px; height: 18px; border: 1.5px dashed #8a94a3; border-radius: 2px; position: relative; display: block; }
+.pp::after { content: ''; position: absolute; width: 7px; height: 7px; border-radius: 50%; background: #e2582c; transform: translate(-50%, -50%); }
+.pp.tl::after { left: 0; top: 0; } .pp.t::after { left: 50%; top: 0; } .pp.tr::after { left: 100%; top: 0; }
+.pp.l::after { left: 0; top: 50%; } .pp.c::after { left: 50%; top: 50%; } .pp.r::after { left: 100%; top: 50%; }
+.pp.bl::after { left: 0; top: 100%; } .pp.b::after { left: 50%; top: 100%; } .pp.br::after { left: 100%; top: 100%; }

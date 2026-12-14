@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('lz', {
     openProject: () => ipcRenderer.invoke('file:openProject'),
     saveProject: (text, current, saveAs) => ipcRenderer.invoke('file:saveProject', text, current, saveAs),
     exportSvg: (text, name) => ipcRenderer.invoke('file:exportSvg', text, name),
+    reread: (p) => ipcRenderer.invoke('file:readPaths', [p]),
   },
   session: {
     save: (text) => ipcRenderer.invoke('session:save', text),
@@ -30,8 +31,8 @@ contextBridge.exposeInMainWorld('lz', {
     show: () => ipcRenderer.invoke('log:show'),
   },
   backup: {
-    save: (text) => ipcRenderer.invoke('backup:save', text),
-    open: () => ipcRenderer.invoke('backup:open'),
+    save: (text, kind) => ipcRenderer.invoke('backup:save', text, kind),
+    open: (kind) => ipcRenderer.invoke('backup:open', kind),
   },
   fonts: {
     list: () => ipcRenderer.invoke('fonts:list'),
