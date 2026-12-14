@@ -1,25 +1,25 @@
 {
   "app": "lz-nest",
-  "version": "1.7.0",
-  "size": 108678214,
-  "sha256": "2da6b0bc587338a3c1b3ffba73d7f108244548a82b591e96cabcfa97103cc771",
+  "version": "1.8.0",
+  "size": 108696070,
+  "sha256": "94fc601ea8100549674eda9ab964627409b847f1a018083b9d445dc75d47ac54",
   "parts": [
     {
-      "name": "LZ-Nest-1.7.0-instalador.exe.part1",
+      "name": "LZ-Nest-1.8.0-instalador.exe.part1",
       "size": 47185920,
-      "sha256": "15336663b958466223d9daa19ff7af84e26901dd2928cb88d84ee371b26604b8"
+      "sha256": "d06172ed48653e856a594842c1dba650ea5aaca40efd283e61000390eec8bde8"
     },
     {
-      "name": "LZ-Nest-1.7.0-instalador.exe.part2",
+      "name": "LZ-Nest-1.8.0-instalador.exe.part2",
       "size": 47185920,
-      "sha256": "8dbd9e2d0ebdd68244897ac89b2f00d5710355c5e8686068b289e7077c19c501"
+      "sha256": "ac5ef9e96f1586b5d04380b0bf8c6ea0b9e194a55c4d083fe6ce84d7cb23de5d"
     },
     {
-      "name": "LZ-Nest-1.7.0-instalador.exe.part3",
-      "size": 14306374,
-      "sha256": "22f2bca14d8eb85d26b6359c6165582bc38dad6c659448f9356623de729e43ab"
+      "name": "LZ-Nest-1.8.0-instalador.exe.part3",
+      "size": 14324230,
+      "sha256": "8f36581c56f1e55d509af8e269b89f6dbe98fe9ccafb728021abbcdd59cd5ca1"
     }
   ],
-  "notes": "Interfaz renovada: tipografía Inter, íconos, botones y paneles nuevos, animaciones suaves.",
-  "published": "2026-12-14T08:14:32.200Z"
+  "notes": "Kerf y puentes al cortar, imanes al mover, copiar y pegar entre hojas, tamaño al abrir fotos, texto editable con doble clic, fuentes por familia, tiempo restante real, aviso de Windows al terminar, respaldo de ajustes y registro de errores.",
+  "published": "2026-12-14T08:35:40.279Z"
 }
