@@ -1,4 +1,5 @@
 /* LZ Nest · capa visual «taller de precisión»: grafito, brasa láser y cian de máquina. */
+/* ignore-value overused-font Inter — elegida a propósito: viene empaquetada (funciona sin internet) y sus números tabulares hacen legibles medidas y coordenadas. */
 @font-face { font-family: 'Inter LZ'; src: url('vendor/inter.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
 
 :root {
