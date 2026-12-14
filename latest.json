@@ -1,25 +1,25 @@
 {
   "app": "lz-nest",
-  "version": "1.3.0",
-  "size": 108481983,
-  "sha256": "739837f4acfff95cad390a5591c47dfb664315be66315a9b82b9e0142c63e087",
+  "version": "1.5.0",
+  "size": 108488434,
+  "sha256": "93d3297713560d4dbd5a8bcff182cbdc222803a1444b45cf02ba9c2045d33b6d",
   "parts": [
     {
-      "name": "LZ-Nest-1.3.0-instalador.exe.part1",
+      "name": "LZ-Nest-1.5.0-instalador.exe.part1",
       "size": 47185920,
-      "sha256": "ef747c686b325cacd14b73037d853a38b037a2110f12c63a6af67020be3d0e7e"
+      "sha256": "0b77740b6896219e720fbf66be8a0c7b716a0ef0a74a2695da0a43bad521ff45"
     },
     {
-      "name": "LZ-Nest-1.3.0-instalador.exe.part2",
+      "name": "LZ-Nest-1.5.0-instalador.exe.part2",
       "size": 47185920,
-      "sha256": "e55ffa62e6ef1cee1aed9bb4ed065ddeedb813db2d48d9832eaee57b98bf9465"
+      "sha256": "d3cac506d289dbe3f126e9e28c9fa7c34d3101ed6db2ec895549a79fc073eeaf"
     },
     {
-      "name": "LZ-Nest-1.3.0-instalador.exe.part3",
-      "size": 14110143,
-      "sha256": "6058228dd539e2656c5ca645606a702dfa49842ed4518418517e0785f9f6c1bb"
+      "name": "LZ-Nest-1.5.0-instalador.exe.part3",
+      "size": 14116594,
+      "sha256": "bd08b476123840cbc123a4ead6ff4cfa07176f7b52454898e3330b7adf5b5cf9"
     }
   ],
-  "notes": "Herramientas de la web sin internet: guarda una copia de cada herramienta que abres y el botón «Guardar para usar sin internet». Texto más legible.",
-  "published": "2026-12-14T04:46:26.097Z"
+  "notes": "Todas las herramientas (Box, gorras, termos, mockups, DTF) funcionan sin internet y se actualizan solas cuando cambia la web. «Mandar al corte» desde Box con la K40 de la app.",
+  "published": "2026-12-14T05:01:12.525Z"
 }
