@@ -3,8 +3,8 @@
 
 :root {
   --bg: #0c0e12; --panel: #13161c; --panel2: #191d25; --panel3: #1f242e; --line: #232833; --line2: #2e3542;
-  --text: #e9edf3; --muted: #8a94a3; --faint: #5d6675;
-  --accent: #ff6a3d; --accent2: #ff8a5c; --ember: linear-gradient(180deg, #ff7b4d, #e5532a);
+  --text: #e9edf3; --muted: #8a94a3; --faint: #858fa0;
+  --accent: #ff6a3d; --accent2: #ff8a5c; --ember: linear-gradient(180deg, #e2582c, #c2431c);
   --cyan: #3fd0e8; --ok: #3ccf8e; --warn: #f5b942; --bad: #ff5468;
   --r: 9px; --r-sm: 7px;
   --shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 8px 24px rgba(0,0,0,.35);
@@ -34,8 +34,8 @@ svg.ic { width: 16px; height: 16px; flex: none; stroke-width: 1.9; }
 .btn:hover:not(:disabled) { background: var(--panel3); border-color: #3b4453; }
 .btn:active:not(:disabled) { transform: translateY(1px); }
 .btn:focus-visible, .tab:focus-visible, .rail-btn:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
-.btn.primary { background: var(--ember); border-color: #f0643a; color: #fff; font-weight: 600; box-shadow: 0 1px 0 rgba(255,255,255,.25) inset, 0 6px 18px rgba(229,83,42,.28); }
-.btn.primary:hover:not(:disabled) { background: linear-gradient(180deg, #ff8a5c, #ec5b31); border-color: #ff7b4d; }
+.btn.primary { background: var(--ember); border-color: #d14e24; color: #fff; font-weight: 600; box-shadow: 0 1px 0 rgba(255,255,255,.2) inset, 0 2px 6px rgba(0,0,0,.35); }
+.btn.primary:hover:not(:disabled) { background: linear-gradient(180deg, #ea6233, #cc4a22); border-color: #e2582c; }
 .btn.danger { background: #241417; border-color: #5b2630; color: #ffb3bc; }
 .btn.icon { width: 32px; padding: 0; }
 .btn.update { background: linear-gradient(180deg, #164233, #11352a); border-color: #23704e; color: #c7f7e0; }
@@ -96,7 +96,7 @@ input[type=range] { height: 18px; }
 .numbar label { color: var(--faint); font-size: 12px; }
 .numbar label input { height: 28px; }
 .nest-live { background: rgba(19,22,28,.9); backdrop-filter: blur(12px); border-color: var(--line2); border-radius: 12px; box-shadow: 0 14px 40px rgba(0,0,0,.45); animation: rise .25s var(--ease); }
-.live-row b { font-size: 30px; font-weight: 700; background: var(--ember); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.live-row b { font-size: 30px; font-weight: 700; color: var(--accent2); }
 .tray-banner { border-radius: 99px; padding: 6px 14px; animation: rise .25s var(--ease); }
 .drop-hint { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .drop-hint div { text-align: center; color: var(--muted); padding: 26px 34px; border: 1.5px dashed var(--line2); border-radius: 16px; background: rgba(12,14,18,.55); backdrop-filter: blur(4px); }
