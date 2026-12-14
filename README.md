@@ -1,3 +1,3 @@
 # Actualizaciones de LZ Nest
 
-Canal que lee la app de escritorio. Versión publicada: 1.9.1.
+Canal que lee la app de escritorio. Versión publicada: 1.10.0.

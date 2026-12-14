@@ -41,12 +41,12 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 export function openPreview({job, analysis, bed, onClose}) {
   const {segs, total} = buildTimeline(job, analysis);
   const wrap = document.createElement('div'); wrap.className = 'pv';
-  wrap.innerHTML = `<div class="pv-bar"><b>Vista previa del trabajo</b><span class="pv-info"></span>
+  wrap.innerHTML = `<div class="pv-bar"><b>Vista previa</b><span class="pv-sim">Simulación · el láser no se mueve</span><span class="pv-info"></span>
     <button class="btn" data-a="play">▶ Reproducir</button>
     <select data-a="speed"><option value="1">×1 (real)</option><option value="4">×4</option><option value="16" selected>×16</option><option value="64">×64</option><option value="256">×256</option></select>
     <label class="check small"><input type="checkbox" data-a="travel" checked> Ver viajes</label>
     <button class="btn" data-a="end">Ver terminado</button>
-    <span class="pv-zoom"><button class="btn icon" data-a="zout" title="Alejar (rueda del ratón)">−</button><span data-a="zlabel">100%</span><button class="btn icon" data-a="zin" title="Acercar (rueda del ratón)">+</button><button class="btn" data-a="zfit" title="Ver toda la cama (doble clic)">Ajustar</button></span>
+    <span class="pv-zoom"><button class="btn icon" data-a="zout" title="Alejar (rueda del ratón)">−</button><span data-a="zlabel">100%</span><button class="btn icon" data-a="zin" title="Acercar (rueda del ratón)">+</button><button class="btn" data-a="zpiece" title="Encuadrar el trabajo">Pieza</button><button class="btn" data-a="zfit" title="Ver toda la cama (doble clic)">Cama</button></span>
     <button class="btn primary" data-a="close">Cerrar</button></div>
     <canvas class="pv-canvas"></canvas>
     <div class="pv-foot"><input type="range" min="0" max="1000" value="0" data-a="seek"><span class="pv-time"></span></div>
@@ -103,7 +103,7 @@ export function openPreview({job, analysis, bed, onClose}) {
     // Cabezal.
     ctx.fillStyle = '#e2582c'; ctx.beginPath(); ctx.arc(head[0], head[1], 4 * px, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = 'rgba(226,88,44,.55)'; ctx.lineWidth = px; ctx.beginPath(); ctx.arc(head[0], head[1], 9 * px, 0, Math.PI * 2); ctx.stroke();
-    wrap.querySelector('.pv-time').textContent = `${fmt(now)} de ${fmt(total)}`;
+    wrap.querySelector('.pv-time').innerHTML = `<b>Faltan ${fmt(Math.max(0, total - now))}</b> · ${fmt(now)} de ${fmt(total)}`;
     wrap.querySelector('.pv-info').textContent = cur ? `${cur.kind === 'travel' ? 'Moviéndose sin láser' : cur.name}${cur.pass ? ` · pasada ${cur.pass + 1}` : ''}${cur.pause ? ' · (aquí la M2 pausa para la perilla)' : ''}` : now >= total ? 'Terminado' : '';
     q('seek').value = String(Math.round(now / Math.max(total, 1e-6) * 1000));
     function line(pts) { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke(); }
@@ -122,6 +122,15 @@ export function openPreview({job, analysis, bed, onClose}) {
   q('end').onclick = () => { playing = false; now = total; q('play').textContent = '▶ Reproducir'; draw(); };
   q('seek').oninput = () => { now = Number(q('seek').value) / 1000 * total; draw(); };
   q('travel').onchange = draw;
+  // Encuadrar el trabajo (lo que se quema), no toda la cama.
+  q('zpiece').onclick = () => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const sg of segs) { if (sg.kind === 'travel') continue; const pts = sg.raster ? [[sg.raster.x, sg.raster.y], [sg.raster.x + sg.raster.w, sg.raster.y + sg.raster.h]] : sg.path || []; for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } }
+    if (!(x1 > x0)) return;
+    const b = base(), pad = 0.08, nz = Math.min(40, Math.max(1, Math.min(bed.width / ((x1 - x0) * (1 + 2 * pad)), bed.height / ((y1 - y0) * (1 + 2 * pad)))));
+    vz = nz; const z = b.z0 * vz; vx = b.W / 2 - b.ox0 - ((x0 + x1) / 2) * z; vy = b.H / 2 - b.oy0 - ((y0 + y1) / 2) * z;
+    q('zlabel').textContent = Math.round(vz * 100) + '%'; draw();
+  };
   q('zin').onclick = () => zoomAt(1.5); q('zout').onclick = () => zoomAt(1 / 1.5); q('zfit').onclick = () => { vz = 1; vx = vy = 0; q('zlabel').textContent = '100%'; draw(); };
   const dprXY = (e) => { const r = cv.getBoundingClientRect(), k = devicePixelRatio || 1; return [(e.clientX - r.left) * k, (e.clientY - r.top) * k]; };
   cv.addEventListener('wheel', (e) => { e.preventDefault(); const [x, y] = dprXY(e); zoomAt(Math.exp(-e.deltaY * 0.0015), x, y); }, {passive: false});
