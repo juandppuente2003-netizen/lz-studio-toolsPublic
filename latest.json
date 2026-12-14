@@ -1,25 +1,25 @@
 {
   "app": "lz-nest",
-  "version": "1.2.0",
-  "size": 108487750,
-  "sha256": "42b7362048ea3d8cc48256787e353cf492a5acb435e460582348c92d7135b546",
+  "version": "1.3.0",
+  "size": 108481983,
+  "sha256": "739837f4acfff95cad390a5591c47dfb664315be66315a9b82b9e0142c63e087",
   "parts": [
     {
-      "name": "LZ-Nest-1.2.0-instalador.exe.part1",
+      "name": "LZ-Nest-1.3.0-instalador.exe.part1",
       "size": 47185920,
-      "sha256": "eb11fa0c4442670af1780d4b303764d74126a4190118d51f6dcb09593bb41d3d"
+      "sha256": "ef747c686b325cacd14b73037d853a38b037a2110f12c63a6af67020be3d0e7e"
     },
     {
-      "name": "LZ-Nest-1.2.0-instalador.exe.part2",
+      "name": "LZ-Nest-1.3.0-instalador.exe.part2",
       "size": 47185920,
-      "sha256": "c9338cfa1f1f31bd66798a90531d884b26fdb4a2954f22d4024444b54d6a53f2"
+      "sha256": "e55ffa62e6ef1cee1aed9bb4ed065ddeedb813db2d48d9832eaee57b98bf9465"
     },
     {
-      "name": "LZ-Nest-1.2.0-instalador.exe.part3",
-      "size": 14115910,
-      "sha256": "12ac7f9bc80063bf2b5fb4808aedf32c8777ed1a85c875693b8be5fec1c2b9b9"
+      "name": "LZ-Nest-1.3.0-instalador.exe.part3",
+      "size": 14110143,
+      "sha256": "6058228dd539e2656c5ca645606a702dfa49842ed4518418517e0785f9f6c1bb"
     }
   ],
-  "notes": "Tres operaciones por color, configuración de grabado, rotativo, corte a registro, edición con clic derecho, apartados de la web y actualizaciones automáticas.",
-  "published": "2026-12-14T04:29:33.531Z"
+  "notes": "Herramientas de la web sin internet: guarda una copia de cada herramienta que abres y el botón «Guardar para usar sin internet». Texto más legible.",
+  "published": "2026-12-14T04:46:26.097Z"
 }
