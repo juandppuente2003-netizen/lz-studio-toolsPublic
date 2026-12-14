@@ -356,6 +356,89 @@ function createWindow() {
   win.loadURL('app://local/index.html');
 }
 
+/* ------------------------------------------------------------ control desde el celular (solo la red de la casa)
+   La PC abre una página en la red local; el celular entra con el QR (lleva un código). Solo se aceptan
+   direcciones de red local y peticiones con el código. Iniciar un corte desde el celular requiere que en la
+   PC esté activado «Permitir iniciar»; pausar, reanudar y cancelar siempre se permiten. */
+const remote = {server: null, port: 0, key: '', allowRun: false, state: null, seq: 0, waits: new Map(), sse: new Set(), last: 0, lastIp: ''};
+const isLocalNet = (a = '') => { a = a.replace(/^::ffff:/, ''); return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|169\.254\.)/.test(a) || a === '::1' || /^(fc|fd|fe80)/i.test(a); };
+function lanUrls() {
+  const out = [];
+  for (const list of Object.values(os.networkInterfaces())) for (const n of list || []) if (n.family === 'IPv4' && !n.internal && isLocalNet(n.address) && !n.address.startsWith('169.254.')) out.push(`http://${n.address}:${remote.port}/`);
+  return out.sort((a, b) => (/\/\/192\.168\./.test(b) ? 1 : 0) - (/\/\/192\.168\./.test(a) ? 1 : 0));
+}
+const keyOk = (k) => { if (!remote.key || typeof k !== 'string' || k.length !== remote.key.length) return false; return crypto.timingSafeEqual(Buffer.from(k), Buffer.from(remote.key)); };
+function remoteCmd(cmd, ms = 15000) {
+  return new Promise((resolve) => {
+    if (!win || win.isDestroyed()) { resolve({ok: false, error: 'La app no está lista.'}); return; }
+    const id = ++remote.seq, t = setTimeout(() => { remote.waits.delete(id); resolve({ok: false, error: 'La PC no respondió.'}); }, ms);
+    remote.waits.set(id, (r) => { clearTimeout(t); resolve(r); });
+    win.webContents.send('remote:cmd', id, cmd);
+  });
+}
+const REMOTE_MIME = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml'};
+function readBody(req, max) {
+  return new Promise((resolve, reject) => { const parts = []; let n = 0; req.on('data', (c) => { n += c.length; if (n > max) { reject(new Error('Archivo demasiado grande.')); req.destroy(); } else parts.push(c); }); req.on('end', () => resolve(Buffer.concat(parts))); req.on('error', reject); });
+}
+async function remoteHandler(req, res) {
+  const send = (code, body, type = 'application/json; charset=utf-8', extra = {}) => { res.writeHead(code, {'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...extra}); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
+  if (!isLocalNet(req.socket.remoteAddress)) return send(403, {error: 'Solo red local.'});
+  const url = new URL(req.url, 'http://x'), p = url.pathname;
+  if (!p.startsWith('/api/')) {
+    // Página del celular (sin código: no contiene datos ni da control).
+    const map = {'/': 'remote/index.html', '/index.html': 'remote/index.html', '/inter.woff2': 'vendor/inter.woff2', '/icon.png': 'icon.png'};
+    const rel = map[p] || (/^\/remote\/[\w.-]+$/.test(p) ? p.slice(1) : /^\/vendor\/(icons\.js)$/.test(p) ? p.slice(1) : null);
+    if (!rel) return send(404, 'No encontrado', 'text/plain');
+    try { return send(200, fs.readFileSync(path.join(RENDERER, rel)), REMOTE_MIME[path.extname(rel)] || 'application/octet-stream', {'cache-control': 'no-cache', 'content-security-policy': "default-src 'self'; img-src 'self' blob: data:; script-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self'", 'referrer-policy': 'no-referrer'}); } catch { return send(404, 'No encontrado', 'text/plain'); }
+  }
+  if (!keyOk(req.headers['x-lz-key'] || url.searchParams.get('k'))) return send(401, {error: 'Código incorrecto. Vuelve a escanear el QR de la PC.'});
+  remote.last = Date.now(); remote.lastIp = req.socket.remoteAddress.replace(/^::ffff:/, '');
+  try {
+    if (p === '/api/state' && req.method === 'GET') return send(200, {...(remote.state || {}), allowRun: remote.allowRun});
+    if (p === '/api/events' && req.method === 'GET') {
+      res.writeHead(200, {'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive'});
+      res.write(`data: ${JSON.stringify({...(remote.state || {}), allowRun: remote.allowRun})}\n\n`);
+      remote.sse.add(res); const ping = setInterval(() => res.write(': ping\n\n'), 15000);
+      req.on('close', () => { clearInterval(ping); remote.sse.delete(res); });
+      return;
+    }
+    if ((p === '/api/view.jpg' || p === '/api/camera.jpg') && req.method === 'GET') {
+      const r = await remoteCmd({action: 'snapshot', which: p.includes('camera') ? 'camera' : 'view'}, 8000);
+      if (!r.ok || !r.data) return send(404, {error: r.error || 'Sin imagen.'});
+      return send(200, Buffer.from(r.data.split(',')[1], 'base64'), 'image/jpeg');
+    }
+    if (p === '/api/cmd' && req.method === 'POST') {
+      const cmd = JSON.parse((await readBody(req, 64 * 1024)).toString('utf8') || '{}');
+      if (typeof cmd.action !== 'string') return send(400, {error: 'Orden inválida.'});
+      if ((cmd.action === 'run' || (cmd.action === 'modal' && cmd.kind === 'primary')) && !remote.allowRun) return send(403, {error: 'Iniciar desde el celular está apagado. Actívalo en la PC: Láser › Control desde el celular.'});
+      logLine('remote', `${remote.lastIp}: ${cmd.action}${cmd.id ? ' ' + cmd.id : ''}`);
+      return send(200, await remoteCmd({...cmd, allowRun: remote.allowRun}));
+    }
+    if (p === '/api/upload' && req.method === 'POST') {
+      const name = String(url.searchParams.get('name') || 'diseño').replace(/[\\/:*?"<>|]/g, '_').slice(0, 80);
+      const ext = path.extname(name).toLowerCase(), body = await readBody(req, 25 * 1024 * 1024);
+      if (!['.svg', '.png', '.jpg', '.jpeg'].includes(ext)) return send(400, {error: 'Solo SVG, PNG o JPG.'});
+      logLine('remote', `${remote.lastIp}: envió ${name} (${Math.round(body.length / 1024)} KB)`);
+      const file = ext === '.svg' ? {name, kind: 'svg', text: body.toString('utf8')} : {name, kind: 'image', dataUrl: `data:image/${ext === '.png' ? 'png' : 'jpeg'};base64,${body.toString('base64')}`};
+      return send(200, await remoteCmd({action: 'upload', file}, 60000));
+    }
+    return send(404, {error: 'No encontrado'});
+  } catch (e) { return send(500, {error: e.message}); }
+}
+function stopRemote() { if (remote.server) { for (const r of remote.sse) try { r.end(); } catch {} remote.sse.clear(); remote.server.close(); remote.server = null; remote.port = 0; } }
+function startRemote() {
+  return new Promise((resolve) => {
+    if (remote.server) { resolve(true); return; }
+    let port = 17850;
+    const tryListen = () => {
+      const srv = http.createServer((q, r) => { remoteHandler(q, r).catch(() => { try { r.end(); } catch {} }); });
+      srv.once('error', (e) => { if (e.code === 'EADDRINUSE' && port < 17860) { port++; tryListen(); } else { logLine('remote', e.message); resolve(false); } });
+      srv.listen(port, '0.0.0.0', () => { remote.server = srv; remote.port = port; logLine('remote', `Control desde el celular en el puerto ${port}`); resolve(true); });
+    };
+    tryListen();
+  });
+}
+
 /* ------------------------------------------------------------ registro de errores (para diagnosticar en otra PC) */
 const logFile = () => path.join(app.getPath('userData'), 'logs', 'lz-nest.log');
 function logLine(level, msg) {
@@ -452,6 +535,18 @@ app.whenReady().then(() => {
   ipcMain.handle('app:close', () => { if (win) { win.__closing = true; win.close(); } });
   ipcMain.handle('app:version', () => VERSION);
   ipcMain.on('log:write', (_e, level, msg) => logLine(String(level).slice(0, 12), msg));
+  ipcMain.handle('remote:config', async (_e, cfg = {}) => {
+    remote.key = typeof cfg.key === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(cfg.key) ? cfg.key : remote.key;
+    remote.allowRun = !!cfg.allowRun;
+    if (cfg.on) { const ok = await startRemote(); if (!ok) return {on: false, error: 'No se pudo abrir el puerto en esta PC.'}; } else stopRemote();
+    return {on: !!remote.server, port: remote.port, urls: remote.server ? lanUrls() : [], last: remote.last, lastIp: remote.lastIp};
+  });
+  ipcMain.on('remote:state', (_e, st) => {
+    remote.state = st;
+    const now = Date.now();
+    if (remote.sse.size && now - (remote.lastPush || 0) > 450) { remote.lastPush = now; const msg = `data: ${JSON.stringify({...st, allowRun: remote.allowRun})}\n\n`; for (const r of remote.sse) try { r.write(msg); } catch {} }
+  });
+  ipcMain.on('remote:reply', (_e, id, r) => { const f = remote.waits.get(id); if (f) { remote.waits.delete(id); f(r && typeof r === 'object' ? r : {ok: !!r}); } });
   ipcMain.handle('log:show', () => { const f = logFile(); if (!fs.existsSync(f)) logLine('info', 'Registro creado.'); shell.showItemInFolder(f); return f; });
   ipcMain.handle('backup:save', async (_e, text, kind) => {
     const stamp = new Date().toISOString().slice(0, 10), mats = kind === 'materials';
@@ -544,7 +639,7 @@ app.whenReady().then(() => {
 
   createWindow();
 });
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', () => { stopRemote(); app.quit(); });
 
 function readDesignFile(p) {
   try {

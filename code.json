@@ -1,31 +1,31 @@
 {
  "app": "lz-nest",
- "version": "1.11.0",
+ "version": "1.12.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
-   "sha256": "b4b8aae95e536c692c053e8d39ea37c6d481c1332c7a7879001f6e80cb2436a3",
-   "size": 41093
+   "sha256": "1b6ac8bf81bf56a29f14117a8313cc93d8d1052bdb50dd25656c8027d4a2a6bb",
+   "size": 49412
   },
   "preload.js": {
-   "sha256": "7214deab35698ea15522652e4397103215eb8ef90f9715bb8a0d3d0b7aa10054",
-   "size": 2858
+   "sha256": "5ff216adf7b2e4c5b209c019369270a85e6eaafd535009e19e999ad6a03fa40f",
+   "size": 3136
   },
   "package.json": {
-   "sha256": "1d476b4881c6e65df6ae0bc6f8c58da8b523d58e0bf0a244fcc5559da9a19b95",
-   "size": 1792
+   "sha256": "116cfec3efb4d736a1c73e2b6c5bee6a82c01c97cf960e85c5d5608f66d16773",
+   "size": 1826
   },
   "build/icon.png": {
    "sha256": "cb800ac604edf3a9452176bb8df50a41e2ac27ba7a0e5935c519aa68449ba539",
    "size": 30423
   },
   "renderer/.impeccable/hook.cache.json": {
-   "sha256": "72debf30358425e22b04505204f125cbc7e84358911940e04e1a4a68cc92a5c6",
-   "size": 408
+   "sha256": "4b7240e29ff7542411a3a9f12d09bfc487651db58d9c80257db1ffb4b03e89a1",
+   "size": 565
   },
   "renderer/app.js": {
-   "sha256": "8fbd1140faa221f4a4ec5a1853504e9232942584a16a38636630b42e888e3f18",
-   "size": 198226
+   "sha256": "18415f6968530958c1f4ee0c4d17128bd9e4fae7198acbf7b041f712f6eef984",
+   "size": 208372
   },
   "renderer/camera.js": {
    "sha256": "e6e6d70bac987891a4dee30f761f410c8875695aaba8feebe50a94079ab94715",
@@ -48,8 +48,8 @@
    "size": 1714
   },
   "renderer/index.html": {
-   "sha256": "42b1b17950d4fdfc7e8ad2b5aba6abc083455bc79dfaa12429f93fff52407e34",
-   "size": 30509
+   "sha256": "8730a9c863857f0f2aef68a5a26531c0317714d29cb9a74e3d9a53e035f83cc8",
+   "size": 30679
   },
   "renderer/job-extra.js": {
    "sha256": "96ac79518452e61fa1e6d612b768e1e5c86f31dbdaeb42bd52759ece93dbdb28",
@@ -103,13 +103,29 @@
    "sha256": "74ee4fd5b06384a00ecfb22cf322ce74b4012201dc4e8c1c120711991bdcb150",
    "size": 10178
   },
+  "renderer/remote/app.js": {
+   "sha256": "b76f6dd892a7fdcfea4d839dfdfab0bf91fe2a40cb108f661d5b12b95703e198",
+   "size": 11487
+  },
+  "renderer/remote/index.html": {
+   "sha256": "e92826eefdda76de3a65c4de8a6de732687bd6e2f6211a6d6c4b8f11305bf6c0",
+   "size": 4536
+  },
+  "renderer/remote/manifest.webmanifest": {
+   "sha256": "fb6dfe04162d8ff12b161c025c24c03f24b90d66fa573c66bdb6a79bb9ffb50f",
+   "size": 230
+  },
+  "renderer/remote/style.css": {
+   "sha256": "ba45c5bd58f6169b7a3989b06e5bd971c32a3b4ebd3d7f377df7811f67a1e79e",
+   "size": 7600
+  },
   "renderer/shell.js": {
    "sha256": "6a2da021aaed4e388cb6d544962a9c3568f00c25af840f020d23debdf404c2e3",
    "size": 13429
   },
   "renderer/studio.css": {
-   "sha256": "819b952922a9699cfe41de86ea834fdef4ec827b11a35ae05f780d56fb4ae9f1",
-   "size": 14771
+   "sha256": "cc9c71657f252621cebfa9dbd8e2b01de0a1e7e2457d587dcc001edc482af9b3",
+   "size": 15379
   },
   "renderer/styles.css": {
    "sha256": "17359692c25195259234a3370f36272809a4e4e2f27abe0a6202909059734aed",
@@ -120,8 +136,8 @@
    "size": 203786
   },
   "renderer/vendor/icons.js": {
-   "sha256": "910fda4ff51ea86b5487b5111cce8a989f0ae8bf33ef925445c32877dcdea480",
-   "size": 14442
+   "sha256": "a7bc0378b0a920b0c658a5e3cb61919f560539294d7eecd7267a58ab997df458",
+   "size": 14711
   },
   "renderer/vendor/inter.woff2": {
    "sha256": "7607354f1c7c3affaa83d5efbc70b35528d5f4a9d2976f5537c21a5ffc9caa90",
@@ -130,8 +146,12 @@
   "renderer/vendor/opentype.module.js": {
    "sha256": "8d79d17388114a29d74681dfaed84068b1d7d9b4e39a9544fb6406d25579ad8f",
    "size": 464140
+  },
+  "renderer/vendor/qrcode.mjs": {
+   "sha256": "ea91d7118a5395289170da848b7c6758b996163bfbccf312591ab65a4911b7c0",
+   "size": 51907
   }
  },
- "notes": "Las herramientas (Box, gorras, termos, mockups, DTF) vienen dentro de la app y con sus mismos colores; sin «Mi cuenta» ni «Operar máquina» en Box; el 3D se pausa al salir para que el Acomodo no se trabe.",
- "published": "2026-12-14T20:16:24.429Z"
+ "notes": "Control desde el celular en tu Wi-Fi: ver avance, pausar o cancelar, marco, mover el cabezal, cambiar capas, mandar fotos o diseños y ver la mesa o la cámara.",
+ "published": "2026-12-14T23:37:22.913Z"
 }

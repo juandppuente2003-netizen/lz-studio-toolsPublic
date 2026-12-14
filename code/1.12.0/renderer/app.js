@@ -2056,6 +2056,127 @@ setInterval(() => {
 }, 700);
 function applyShop() { document.body.classList.toggle('shop', !!S.settings.shopMode); $('btnShop').classList.toggle('on', !!S.settings.shopMode); setTimeout(() => view.fit(), 60); }
 
+/* ------------------------------------------------------------ control desde el celular (red de la casa) */
+const newKey = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+let remoteInfo = {on: false, urls: []}, remoteTimer = 0;
+async function applyRemote() {
+  if (!lz.remote) return remoteInfo;
+  const r = S.settings.remote ||= {on: false, key: '', allowRun: false};
+  if (!r.key) { r.key = newKey(); saveSettings(); }
+  remoteInfo = await lz.remote.config({on: !!r.on, key: r.key, allowRun: !!r.allowRun}).catch((e) => ({on: false, error: e.message}));
+  clearInterval(remoteTimer);
+  if (remoteInfo.on) { remoteTimer = setInterval(() => { try { lz.remote.push(remoteState()); } catch (e) { logErr('remote', e); } }, 700); lz.remote.push(remoteState()); }
+  $('btnRemote').classList.toggle('on', !!remoteInfo.on);
+  return remoteInfo;
+}
+const canPress = (id) => { const b = $(id); return !!b && !b.disabled && !b.hidden; };
+/** Lo que ve el celular: estado de la máquina, avance, capas y el aviso que haya en la PC. */
+function remoteState() {
+  const L = machine.live, d = $('modal');
+  return {
+    t: Date.now(), project: S.projectPath ? S.projectPath.split(/[\\/]/).pop() : 'Proyecto sin guardar',
+    pill: $('machinePill').textContent.trim(), conn: $('connTitle').textContent, connDetail: $('connDetail').textContent, msg: $('machineMsg').textContent,
+    head: machine.head(), board: S.settings.board, origin: $('origin').value,
+    live: L ? {frac: L.frac, text: L.text, paused: L.paused} : null,
+    can: Object.fromEntries(['btnConnect', 'btnHome', 'btnFrame', 'btnRun', 'btnPause', 'btnResume', 'btnContinue', 'btnCancel', 'jogUp'].map((id) => [id, canPress(id)])),
+    sheet: {n: S.sheet + 1, of: Math.max(1, new Set(S.instances.filter((i) => i.sheet >= 0).map((i) => i.sheet)).size), pieces: sheetInstances().length},
+    estimate: $('estimate').innerText.split('\n').map((x) => x.trim()).filter(Boolean).join(' · '),
+    ops: S.plan.operations.map((o) => ({id: o.id, name: o.name, on: !!o.enabled, speed: o.speed, passes: o.passes, power: o.power, count: roleCounts[OP_ROLE[o.id]] || 0})),
+    materials: (S.settings.materials || []).map((m) => ({id: m.id, name: m.name, cat: m.category || ''})), material: S.settings.material || '',
+    modal: d.open ? {title: $('modalTitle').textContent, text: $('modalBody').innerText.slice(0, 600), buttons: [...$('modalActions').children].map((b) => ({label: b.textContent, value: b.value, kind: b.classList.contains('primary') ? 'primary' : b.classList.contains('danger') ? 'danger' : ''}))} : null,
+    camera: cam.ready(),
+  };
+}
+const REMOTE_PRESS = new Set(['btnConnect', 'btnHome', 'btnFrame', 'btnPause', 'btnResume', 'btnContinue', 'btnCancel']);
+async function runRemote(cmd) {
+  const ok = (extra = {}) => ({ok: true, ...extra}), no = (error) => ({ok: false, error});
+  switch (cmd.action) {
+    case 'press': if (!REMOTE_PRESS.has(cmd.id)) return no('Botón no permitido.'); if (!canPress(cmd.id)) return no('Ese botón no está disponible ahora.'); $(cmd.id).click(); return ok();
+    case 'run': {
+      if (!cmd.allowRun) return no('Iniciar desde el celular está apagado en la PC.');
+      if (!canPress('btnRun')) return no('La máquina no está lista para iniciar.');
+      if ($('modal').open) return no('Hay un aviso abierto en la PC.');
+      toast('Trabajo iniciado desde el celular.', 'warn', 8000);
+      machine.run('cut', {skipConfirm: true}).catch((e) => logErr('remote', e));
+      return ok();
+    }
+    case 'jog': {
+      const id = {up: 'jogUp', down: 'jogDown', left: 'jogLeft', right: 'jogRight'}[cmd.dir]; if (!id) return no('Dirección inválida.');
+      if (!canPress(id)) return no('Para mover el cabezal conecta la máquina y haz Home.');
+      if ([...$('jogStep').options].some((o) => o.value === String(cmd.step))) $('jogStep').value = String(cmd.step);
+      $(id).click(); return ok();
+    }
+    case 'op': {
+      const card = document.querySelector(`.op3[data-op="${CSS.escape(String(cmd.id))}"]`); if (!card) return no('Capa desconocida.');
+      if (machine.busy) return no('No se cambian capas mientras la máquina trabaja.');
+      if (cmd.field === 'on') { const c = card.querySelector('.js-on'); c.checked = !!cmd.value; c.dispatchEvent(new Event('change', {bubbles: true})); return ok(); }
+      const inp = card.querySelector({speed: '.js-speed', passes: '.js-passes', power: '.js-power'}[cmd.field] || 'x'); if (!inp) return no('Campo inválido.');
+      const v = Number(cmd.value); if (!Number.isFinite(v)) return no('Número inválido.');
+      inp.value = String(Math.min(Number(inp.max) || 1e9, Math.max(Number(inp.min) || 0, v))); inp.dispatchEvent(new Event('change', {bubbles: true})); inp.dispatchEvent(new Event('input', {bubbles: true}));
+      return ok();
+    }
+    case 'material': if (machine.busy) return no('Espera a que termine el trabajo.'); if (!(S.settings.materials || []).some((m) => m.id === cmd.id)) return no('Material desconocido.'); applyMaterial(cmd.id); return ok();
+    case 'modal': {
+      if (!$('modal').open) return no('Ya no hay aviso en la PC.');
+      const b = [...$('modalActions').children].find((x) => x.value === String(cmd.value)); if (!b) return no('Opción inválida.');
+      if (b.classList.contains('primary') && !cmd.allowRun) return no('Confirmar desde el celular está apagado en la PC.');
+      b.click(); return ok();
+    }
+    case 'upload': {
+      const f = cmd.file; if (!f?.name) return no('Archivo inválido.');
+      if (S.nesting) return no('Espera a que termine el acomodo.');
+      if (document.body.dataset.view !== 'nest') document.querySelector('.rail-btn[data-view="nest"]')?.click();
+      await importFiles([f]); toast(`Llegó «${f.name}» desde el celular.`, 'ok', 6000); return ok();
+    }
+    case 'snapshot': {
+      try {
+        let src = $('view');
+        if (cmd.which === 'camera') { if (!cam.ready()) return no('La cámara está apagada.'); const c = document.createElement('canvas'); c.width = cam.video.videoWidth; c.height = cam.video.videoHeight; c.getContext('2d').drawImage(cam.video, 0, 0); src = c; }
+        const k = Math.min(1, 900 / Math.max(src.width, src.height)), c2 = document.createElement('canvas'); c2.width = Math.round(src.width * k); c2.height = Math.round(src.height * k);
+        c2.getContext('2d').drawImage(src, 0, 0, c2.width, c2.height);
+        return ok({data: c2.toDataURL('image/jpeg', 0.72)});
+      } catch (e) { return no(e.message); }
+    }
+    default: return no('Orden desconocida.');
+  }
+}
+async function remoteDialog() {
+  if (!lz.remote) { toast('Solo en la app de escritorio.', 'info'); return; }
+  S.settings.remote ||= {on: false, key: '', allowRun: false};
+  const r = S.settings.remote;
+  const body = el('div', 'remote-dlg');
+  const paint = async () => {
+    const info = await applyRemote();
+    const sw = el('label', 'check big'); const on = el('input'); on.type = 'checkbox'; on.checked = !!r.on; sw.append(on, document.createTextNode(' Permitir el control desde el celular en esta red'));
+    on.onchange = () => { r.on = on.checked; saveSettings(); paint(); };
+    const parts = [sw];
+    if (info.on && info.urls?.length) {
+      const url = `${info.urls[0]}#k=${r.key}`;
+      const {default: qrcode} = await import('./vendor/qrcode.mjs');
+      const q = qrcode(0, 'M'); q.addData(url); q.make();
+      const qr = el('div', 'remote-qr'); qr.innerHTML = q.createSvgTag({cellSize: 5, margin: 3, scalable: true});
+      const side = el('div', 'stack');
+      side.append(el('b', '', 'Escanea con la cámara del iPhone'), el('p', 'note', 'Abre la página en Safari y, si quieres, usa Compartir › «Agregar a pantalla de inicio» para tenerla como app. El celular debe estar en el mismo Wi-Fi que esta PC.'),
+        el('code', 'remote-url', info.urls[0]), el('p', 'note', info.urls.length > 1 ? `Otras direcciones de esta PC: ${info.urls.slice(1).join(' · ')}` : ''));
+      if (info.last) side.append(el('p', 'note', `Último acceso: ${new Date(info.last).toLocaleTimeString('es-MX', {hour: '2-digit', minute: '2-digit'})} desde ${info.lastIp}`));
+      const row = el('div', 'remote-row'); row.append(qr, side); parts.push(row);
+      const ar = el('label', 'check'); const ai = el('input'); ai.type = 'checkbox'; ai.checked = !!r.allowRun; ar.append(ai, document.createTextNode(' Permitir iniciar cortes y confirmar avisos desde el celular'));
+      ai.onchange = () => { r.allowRun = ai.checked; saveSettings(); applyRemote(); };
+      parts.push(ar, el('p', 'note', 'Pausar, reanudar y cancelar siempre se pueden. Iniciar solo si alguien está junto a la máquina: una K40 cortando puede prender el material.'));
+      const nk = el('button', 'btn', 'Cambiar código'); nk.type = 'button'; nk.title = 'Los celulares que ya estaban conectados dejan de tener acceso';
+      nk.onclick = () => { r.key = newKey(); saveSettings(); paint(); toast('Código nuevo: vuelve a escanear el QR en tus celulares.', 'info'); };
+      parts.push(nk, el('p', 'note', 'La primera vez Windows pregunta si LZ Nest puede usar la red: elige «Redes privadas».'));
+    } else if (info.error) parts.push(el('p', 'note err', info.error));
+    else if (r.on) parts.push(el('p', 'note', 'Esta PC no tiene red Wi-Fi o cable conectado.'));
+    else parts.push(el('p', 'note', 'Cuando lo actives aparece un código QR. Desde el celular podrás ver el avance, pausar o cancelar, hacer el marco, mover el cabezal, cambiar capas y mandar fotos o diseños a esta PC.'));
+    body.replaceChildren(...parts);
+  };
+  await paint();
+  $('modal').classList.add('wide');
+  await modal('Control desde el celular', [body], [{label: 'Cerrar', value: 'no', kind: 'primary'}]);
+  $('modal').classList.remove('wide');
+}
+
 /* ------------------------------------------------------------ barra de menús (como LightBurn) */
 const press = (id) => () => { const b = $(id); if (b && !b.disabled && !b.hidden) b.click(); };
 function menus() {
@@ -2080,7 +2201,7 @@ function menus() {
     ['Máquina', [M('Conectar', press('btnConnect'), {off: () => $('btnConnect').hidden || $('btnConnect').disabled}), M('Home', press('btnHome'), {off: () => $('btnHome').disabled}), M('Marco', press('btnFrame'), {off: () => $('btnFrame').disabled}),
       M('Iniciar trabajo…', press('btnRun'), {off: () => $('btnRun').disabled}), M('Todas las hojas en fila…', press('btnQueue'), {off: () => $('btnQueue').disabled}), M('Vista previa', previewJob, {key: 'P'}), '-',
       M('Configuración de grabado…', press('btnEngraveSettings')), M('Ajustes rotatorios…', press('btnRotarySettings')), M('Configuración de la máquina…', () => $('btnMachineCfg').click()), M('Cámara: encender o apagar', () => cameraToggle()), '-',
-      M('Historial de trabajos', showHistory), M('Asistente de configuración…', () => setupWizard(true))]],
+      M('Control desde el celular…', remoteDialog), M('Historial de trabajos', showHistory), M('Asistente de configuración…', () => setupWizard(true))]],
     ['Ver', [M('Ver toda la cama', () => view.fit(), {key: 'F'}), M('Ocultar paneles', togglePanels, {key: 'Tab', on: () => document.body.classList.contains('focus-mode')}),
       M('Cuadrícula en la hoja', () => { S.settings.sheetGrid = S.settings.sheetGrid === false; saveSettings(); view.redraw(); }, {on: () => S.settings.sheetGrid !== false}),
       M('Tema claro', () => $('btnTheme').click(), {on: () => S.settings.theme === 'light'}), M('Modo taller', () => $('btnShop').click(), {on: () => !!S.settings.shopMode})]],
@@ -2461,6 +2582,9 @@ async function boot() {
   setTool('select');
   $('btnKeys').onclick = shortcutsSheet;
   initMenubar();
+  $('btnRemote').onclick = remoteDialog;
+  lz.remote?.onCmd(async (id, cmd) => { let r; try { r = await runRemote(cmd); } catch (e) { r = {ok: false, error: e.message}; } lz.remote.reply(id, r); });
+  if (S.settings.remote?.on) applyRemote();
   $('stImport').onclick = pickFiles; $('stOpen').onclick = openProject; $('stText').onclick = () => textDialog();
   $('stBox').onclick = () => document.querySelector('.rail-btn[data-view="box"]')?.click();
   $('btnTheme').onclick = () => { S.settings.theme = S.settings.theme === 'light' ? 'dark' : 'light'; saveSettings(); applyTheme(); };

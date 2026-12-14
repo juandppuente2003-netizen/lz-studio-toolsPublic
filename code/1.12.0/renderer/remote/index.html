@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="LZ Nest">
+<meta name="theme-color" content="#101318">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="manifest" href="/remote/manifest.webmanifest">
+<title>LZ Nest · control</title>
+<link rel="stylesheet" href="/remote/style.css">
+</head>
+<body>
+<header class="hd">
+  <div class="brand"><img src="/icon.png" alt=""><div><b>LZ Nest</b><small id="project">Conectando…</small></div></div>
+  <span class="pill" id="pill"><i></i><span>…</span></span>
+</header>
+
+<div class="banner" id="banner" hidden></div>
+
+<main id="pair" class="pair" hidden>
+  <h1>Escanea el código de tu PC</h1>
+  <p>En LZ Nest, en la PC: bloque <b>Láser</b> › botón del celular › activa «Permitir el control desde el celular» y escanea el QR con la cámara del iPhone.</p>
+  <p class="muted">El celular tiene que estar en el mismo Wi-Fi que la PC.</p>
+</main>
+
+<main id="app" hidden>
+  <section class="pane" data-pane="estado">
+    <div class="card status">
+      <div class="st-row"><b id="conn">Máquina</b><small id="connDetail"></small></div>
+      <div class="prog" id="progWrap" hidden><div class="bar"><i id="bar"></i></div><div class="prog-txt"><b id="pct">0%</b><span id="liveTxt"></span></div></div>
+      <p class="msg" id="msg"></p>
+      <p class="muted small" id="sheetInfo"></p>
+    </div>
+    <div class="card pcmodal" id="pcModal" hidden><small>Aviso en la PC</small><b id="pmTitle"></b><p id="pmText"></p><div class="pm-btns" id="pmBtns"></div></div>
+    <div class="acts">
+      <button class="b" id="bPause">Pausar</button>
+      <button class="b" id="bResume">Reanudar</button>
+      <button class="b" id="bContinue">Continuar</button>
+      <button class="b" id="bFrame">Marco</button>
+      <button class="b" id="bConnect">Conectar</button>
+      <button class="b primary" id="bRun">Iniciar corte</button>
+      <button class="b danger wide" id="bCancel">Cancelar trabajo</button>
+    </div>
+    <p class="muted small" id="runNote"></p>
+    <p class="muted small safe">El paro físico de la máquina es el freno de verdad. Por Wi-Fi, «Cancelar» puede tardar un par de segundos.</p>
+  </section>
+
+  <section class="pane" data-pane="mover" hidden>
+    <div class="card">
+      <div class="steps" id="steps"></div>
+      <div class="jog">
+        <span></span><button class="b" data-jog="up" aria-label="Arriba">▲</button><span></span>
+        <button class="b" data-jog="left" aria-label="Izquierda">◀</button><button class="b" id="bHome">Home</button><button class="b" data-jog="right" aria-label="Derecha">▶</button>
+        <span></span><button class="b" data-jog="down" aria-label="Abajo">▼</button><span></span>
+      </div>
+      <p class="muted small" id="headPos"></p>
+    </div>
+  </section>
+
+  <section class="pane" data-pane="capas" hidden>
+    <div class="card"><label class="lbl">Material<select id="mat"></select></label></div>
+    <div id="ops"></div>
+    <p class="muted small">Los cambios se aplican en la PC al momento. No se pueden cambiar mientras la máquina trabaja.</p>
+  </section>
+
+  <section class="pane" data-pane="enviar" hidden>
+    <div class="card send">
+      <b>Manda un diseño a la PC</b>
+      <p class="muted">SVG, PNG o JPG. Puedes tomar una foto, elegirla de tu galería o de Archivos. Aparece en el Acomodo de LZ Nest.</p>
+      <label class="b primary file">Elegir foto o archivo<input type="file" id="file" accept="image/png,image/jpeg,.svg,image/svg+xml"></label>
+      <p class="small" id="sendMsg"></p>
+    </div>
+  </section>
+
+  <section class="pane" data-pane="vista" hidden>
+    <div class="seg"><button class="on" data-img="view">Mesa</button><button data-img="camera" id="camBtn">Cámara</button></div>
+    <div class="card img"><img id="snap" alt="Vista de la mesa"><p class="muted small" id="snapNote"></p></div>
+  </section>
+</main>
+
+<nav class="tabs" id="tabs" hidden>
+  <button class="on" data-tab="estado">Estado</button>
+  <button data-tab="mover">Mover</button>
+  <button data-tab="capas">Capas</button>
+  <button data-tab="vista">Vista</button>
+  <button data-tab="enviar">Enviar</button>
+</nav>
+<script src="/remote/app.js" type="module"></script>
+</body>
+</html>
