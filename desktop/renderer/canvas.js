@@ -148,7 +148,15 @@ export function createView(canvas, host) {
   canvas.addEventListener('pointerdown', (ev) => {
     canvas.setPointerCapture(ev.pointerId);
     const mm = toMm(ev);
-    if (ev.button === 1 || ev.button === 2 || spaceDown) { drag = {kind: 'pan', x: ev.clientX, y: ev.clientY, panX: view.panX, panY: view.panY}; canvas.style.cursor = 'grabbing'; return; }
+    if (ev.button === 2) {
+      // Clic derecho: selecciona lo que está debajo (si no lo estaba) y abre el menú.
+      if (ghost || host.locked()) return;
+      const inst = hit(mm);
+      if (inst && !host.selection().has(inst.id)) host.select([inst.id]);
+      if (!inst && !ev.shiftKey) host.select([]);
+      redraw(); host.onContext?.(ev, inst, mm); return;
+    }
+    if (ev.button === 1 || spaceDown) { drag = {kind: 'pan', x: ev.clientX, y: ev.clientY, panX: view.panX, panY: view.panY}; canvas.style.cursor = 'grabbing'; return; }
     if (ghost || host.locked()) return;
     const inst = hit(mm);
     if (inst) {

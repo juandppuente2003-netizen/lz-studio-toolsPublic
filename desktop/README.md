@@ -30,10 +30,9 @@ se pueden llevar al Acomodo con un clic.
 
 ## Actualizaciones automáticas
 
-La app revisa al abrir y cada 6 h los releases de GitHub con etiqueta `nest-vX.Y.Z`, descarga
-`LZ-Nest-X.Y.Z-instalador.exe`, comprueba su `.sha256` y se instala (silenciosa, `/S`) al pulsar
-«Actualizar» o al cerrar la app, nunca con la máquina trabajando. Para publicar:
+La app revisa al abrir y cada 6 h la rama `nest-updates` (latest.json + instalador partido en trozos de 45 MB,
+porque GitHub no acepta archivos de más de 100 MB). Descarga, comprueba el SHA-256 y se instala en silencio
+(`/S`) al pulsar «Actualizar» o al cerrar la app, nunca con la máquina trabajando. Para publicar:
 
 1. Subir `version` en package.json y `npm run dist`.
-2. `sha256sum LZ-Nest-X.Y.Z-instalador.exe > LZ-Nest-X.Y.Z-instalador.exe.sha256`
-3. Release `nest-vX.Y.Z` con los dos archivos.
+2. `node scripts/publish-update.mjs <copia de la rama nest-updates> "notas"`, commit y push de esa rama.

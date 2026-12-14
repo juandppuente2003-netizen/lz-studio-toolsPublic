@@ -6,7 +6,7 @@
 const PENDING = ['pulsing', 'sending', 'sent', 'pausing', 'paused', 'resuming', 'cancelling', 'recovering', 'error', 'awaiting', 'continuing'];
 const REQUIRED = ['persistent-pairing', 'disconnect', 'priority-stop', 'jog', 'current-origin', 'automatic-completion', 'pause-resume', 'automatic-cancel-recovery', 'cancel-keeps-usb', 'operations-v2', 'raster-1bit', 'operation-pauses', 'unlock-rail', 'engrave-500'];
 
-export function createMachine({api, $, buildJob, describeJob, confirm, onChange, toast, rotary = () => false}) {
+export function createMachine({api, $, buildJob, describeJob, confirm, onChange, toast, rotary = () => false, registro = null}) {
   let machine = null, health = null, info = null, active = false, requesting = false, controlBusy = false, lastState = null, timer = null, epoch = 0, polling = false;
   let clock = {start: 0, spent: 0, total: 0};
 
@@ -116,6 +116,7 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
   async function run(mode) {
     if (!machine?.connected || requesting || active) return;
     const vp = versionProblem(); if (vp) { setMsg(vp, true); return; }
+    if (origin() === 'registro' && !registro?.ready()) { setMsg('Captura al menos dos puntos de registro antes de enviar.', true); return; }
     if (origin() === 'current' && !hasPosition() && !manualOrigin()) { setMsg('Para usar la posición actual haz Home, o desbloquea el riel y deja el cabezal en el punto de inicio.', true); return; }
     let job;
     requesting = true; paint(); setMsg(mode === 'frame' ? 'Preparando el marco…' : 'Preparando operaciones…');
@@ -131,7 +132,9 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
     try {
       if (mode === 'cut') { clock = {start: Date.now(), spent: 0, total: job.summarySeconds || 0}; }
       const wire = {...job}; delete wire.summarySeconds; delete wire.summary;
-      const prepared = await call('/prepare', {job: wire, mode, origin: origin()});
+      // Corte a registro: el trabajo ya viene girado y movido a coordenadas reales; se envía desde Home.
+      delete wire.wireOrigin;
+      const prepared = await call('/prepare', {job: wire, mode, origin: job.wireOrigin || origin()});
       if (!prepared.id) throw Error('El conector no preparó un trabajo válido.');
       active = true; lastState = null; g = ++epoch; paint();
       let r = await call('/run', {id: prepared.id, confirmed: true});
@@ -144,6 +147,11 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
     } finally { requesting = false; paint(); }
   }
 
+  async function pulse() {
+    if (!machine?.connected || requesting || active || !hasPosition()) return;
+    requesting = true; paint();
+    try { consume(await call('/pulse', {milliseconds: 50, confirmed: true})); startPolling(); } catch (e) { setMsg(e.message, true); } finally { requesting = false; paint(); }
+  }
   async function control(action) {
     if (!active || controlBusy) return;
     if (action === 'recover' && lastState === 'unknown') {
@@ -190,7 +198,9 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
     $('btnCancel').disabled = !(active && ['sending', 'sent', 'paused', 'awaiting', 'error'].includes(st) && !controlBusy);
     $('btnRecover').hidden = !(active && (st === 'error' || st === 'unknown')); $('btnRecover').disabled = controlBusy;
     $('headPos').textContent = hasPosition() ? `Posición: X ${machine.position[0].toFixed(1)} · Y ${machine.position[1].toFixed(1)} mm (estimada)` : manualOrigin() ? 'Posición: punto manual (sin Home)' : 'Posición: desconocida · haz Home';
-    $('originNote').textContent = origin() === 'current' ? 'La esquina superior izquierda del trabajo empieza en el cabezal. No hace Home al iniciar.' : 'Hace Home y corta cada pieza en su lugar dentro de la hoja (usa la posición de la hoja en la cama).';
+    $('regBox').hidden = origin() !== 'registro';
+    registro?.paint();
+    $('originNote').textContent = origin() === 'registro' ? 'Envía desde Home con el trabajo girado y movido para que coincida con los puntos que capturaste.' : origin() === 'current' ? 'La esquina superior izquierda del trabajo empieza en el cabezal. No hace Home al iniciar.' : 'Hace Home y corta cada pieza en su lugar dentro de la hoja (usa la posición de la hoja en la cama).';
     const m3 = $('board').value === 'M3';
     $('maxPowerRow').hidden = !m3;
     $('boardNote').textContent = m3 ? 'M3: la potencia de cada operación viaja por USB como % del máximo del tubo. Requiere el PWM de la M3 cableado; comprueba con el amperímetro.' : 'M2: la potencia se ajusta en la perilla. Si grabas y cortas, el trabajo se pausa antes del corte para que subas la perilla y pulses Continuar.';
@@ -217,6 +227,10 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
   return {
     probe, paint,
     get busy() { return active || requesting; },
+    get idle() { return !!machine?.connected && !active && !requesting; },
+    get sessionId() { return machine?.sessionId || null; },
+    goto: (x, y) => motion('goto', x, y),
+    pulse,
     get machine() { return machine; },
     head: () => hasPosition() ? machine.position : null,
   };

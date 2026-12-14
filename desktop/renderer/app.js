@@ -3,13 +3,15 @@
  * Importa diseños, los separa en piezas, los acomoda en la hoja y prepara el trabajo para la K40.
  */
 import {importSVG, imageDesign, layersOf} from './lib/svg-import.js';
-import {OP_TYPES, RESOLUTIONS, makeOperation, assignLayerDefault, compatibleTypes, analyzePlan, renderRaster, buildJobV2, pausesBefore} from './lib/job-ops.js';
+import {OP_TYPES, makeOperation, analyzePlan, buildJobV2, pausesBefore, rasterSVG, rasterPixels, sweepStats} from './lib/job-ops.js';
 import {splitDesign, makePart, bedDesign, identityPlacement, instanceBounds, instanceMatrix, pointInRing} from './parts.js';
-import {interleave} from './job-extra.js';
+import {interleave, FIXED, fixedAssignment, renderEngrave, halftoneCurve, DEFAULT_ENGRAVE, fitRegistration, referencePoints} from './job-extra.js';
 import {runNesting, autoThreads} from './nesting.js';
 import {createView} from './canvas.js';
 import {createMachine} from './machine.js';
 import {initShell} from './shell.js';
+import {adjustImage} from './imaging.js';
+import {mul, apply as applyM} from './lib/svg-import.js';
 
 const $ = (id) => document.getElementById(id);
 const lz = window.lz || devBridge();
@@ -18,7 +20,7 @@ const DEFAULTS = {
   bed: {width: 400, height: 400},
   sheet: {width: 400, height: 400, x: 0, y: 0},
   spacing: 2, margin: 3, rotation: 90, precision: 0.5, time: 20, threads: 0, earlyStop: true, earlyStopSec: 8,
-  useHoles: true, multiSheet: true, split: true, board: 'M2', maxPower: 100,
+  useHoles: true, multiSheet: true, split: true, board: 'M3', maxPower: 100,
   rotary: {enabled: false, scale: 1, diameter: 0},
 };
 const mergeSettings = (v) => ({...DEFAULTS, ...v, bed: {...DEFAULTS.bed, ...v?.bed}, sheet: {...DEFAULTS.sheet, ...v?.sheet}, rotary: {...DEFAULTS.rotary, ...v?.rotary}});
@@ -141,6 +143,7 @@ const view = createView($('view'), {
   moveSelection(dx, dy) { for (const i of S.instances) if (S.selection.has(i.id)) { i.x += dx; i.y += dy; } paintSelection(); },
   endChange() { afterLayoutChange(); },
   onZoom: (z) => { $('zoomLabel').textContent = Math.round(z * 100 / 2) + '%'; },
+  onContext: (ev, inst) => openContextMenu(ev, inst),
   onCursor: (mm) => { $('cursorPos').textContent = mm ? `X ${fmt(mm[0])} · Y ${fmt(mm[1])} mm` : ''; },
 });
 
@@ -177,7 +180,7 @@ async function importFiles(files) {
       S.instances.push(inst);
     }
   }
-  for (const layer of projectLayers()) if (!(layer.key in S.plan.assignment)) assignLayerDefault(S.plan, layer);
+  syncPlan();
   refreshAll();
   const n = added.reduce((s, a) => s + a.pieces.length, 0);
   status(`${n} pieza${n === 1 ? '' : 's'} importada${n === 1 ? '' : 's'}${placed ? ' en su posición del archivo' : ''}.`);
@@ -270,6 +273,7 @@ function paintSheets() {
   $('trayBanner').textContent = `${tray} pieza${tray === 1 ? '' : 's'} sin colocar · pulsa Acomodar o arrastra una pieza de la lista a la hoja`;
 }
 function paintSelection() {
+  paintNumbar();
   const n = S.selection.size;
   $('selInfo').textContent = n ? `${n} seleccionada${n === 1 ? '' : 's'} · R gira 90° · [ ] giran 15° · flechas mueven · Supr quita · Ctrl+D duplica` : `${sheetInstances().length} piezas en la hoja`;
   view.redraw();
@@ -333,6 +337,177 @@ window.addEventListener('keydown', (e) => {
   }
   e.preventDefault();
 });
+
+
+/* ------------------------------------------------------------ edición tipo LightBurn */
+const selected = () => S.instances.filter((i) => S.selection.has(i.id));
+function selectionBounds(list = selected()) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const i of list) { const b = instanceBounds(geomOf(i.part), i); x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.width); y1 = Math.max(y1, b.y + b.height); }
+  return list.length ? {x: x0, y: y0, width: x1 - x0, height: y1 - y0} : null;
+}
+/** Transforma la geometría de una pieza (todas sus copias): escala o espejo alrededor de su centro. */
+function transformPart(partId, m) {
+  const p = partById.get(partId); if (!p) return;
+  const g = p.geom, f = (q) => applyM(m, q), det = Math.abs(m[0] * m[3] - m[1] * m[2]);
+  const geom = {...g,
+    elements: g.elements.map((e) => ({...e, subpaths: e.subpaths.map((sp) => ({...sp, points: sp.points.map(f)}))})),
+    images: g.images.map((im) => ({...im, matrix: mul(m, im.matrix), corners: im.corners.map(f)})),
+    rings: g.rings.map((r) => r.map(f)), area: g.area * det,
+    width: Math.abs(m[0]) * g.width + Math.abs(m[2]) * g.height, height: Math.abs(m[1]) * g.width + Math.abs(m[3]) * g.height};
+  p.geom = geom;
+}
+let numLock = true;
+function paintNumbar() {
+  const sel = selected(), b = selectionBounds(sel), bar = $('numbar');
+  bar.classList.toggle('off', !b);
+  const set = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v === '' ? '' : Number(v).toFixed(id === 'nbR' ? 0 : 2); };
+  set('nbX', b ? b.x : ''); set('nbY', b ? b.y : ''); set('nbW', b ? b.width : ''); set('nbH', b ? b.height : '');
+  set('nbR', sel.length === 1 ? sel[0].rot : '');
+  $('nbR').disabled = sel.length !== 1;
+  const one = new Set(sel.map((i) => i.part)).size === 1;
+  for (const id of ['nbW', 'nbH']) { $(id).disabled = !one; $(id).title = one ? 'Cambia el tamaño de la pieza (todas sus copias)' : 'Selecciona copias de una sola pieza para cambiar su tamaño'; }
+  $('nbLock').setAttribute('aria-pressed', String(numLock));
+}
+function initNumbar() {
+  $('nbLock').onclick = () => { numLock = !numLock; paintNumbar(); };
+  const num = (id) => Number($(id).value);
+  $('nbX').onchange = $('nbY').onchange = () => { const b = selectionBounds(); if (!b) return; const dx = num('nbX') - b.x, dy = num('nbY') - b.y; if (!Number.isFinite(dx + dy)) return; commit(); for (const i of selected()) { i.x += dx; i.y += dy; } document.activeElement?.blur(); afterLayoutChange(); };
+  const resize = (axis) => {
+    const sel = selected(), b = selectionBounds(sel); if (!b || new Set(sel.map((i) => i.part)).size !== 1) return;
+    const w = num('nbW'), h = num('nbH');
+    if (!(w > 0.1 && h > 0.1)) { paintNumbar(); return; }
+    let sx = w / b.width, sy = h / b.height;
+    if (numLock) { if (axis === 'w') sy = sx; else sx = sy; }
+    // El tamaño se mide en la hoja (ya girada): se convierte al sistema de la pieza.
+    const r = (sel[0].rot % 180 + 180) % 180;
+    const [px, py] = Math.abs(r - 90) < 45 ? [sy, sx] : [sx, sy];
+    commit();
+    // Como en LightBurn: la esquina superior izquierda de cada copia se queda en su lugar.
+    const copies = S.instances.filter((i) => i.part === sel[0].part), before = copies.map((i) => instanceBounds(geomOf(i.part), i));
+    transformPart(sel[0].part, [px, 0, 0, py, 0, 0]);
+    copies.forEach((i, k) => { const a = instanceBounds(geomOf(i.part), i); i.x += before[k].x - a.x; i.y += before[k].y - a.y; });
+    document.activeElement?.blur(); refreshAll();
+  };
+  $('nbW').onchange = () => resize('w'); $('nbH').onchange = () => resize('h');
+  $('nbR').onchange = () => { const i = selected()[0], v = num('nbR'); if (!i || !Number.isFinite(v)) return; commit(); i.rot = ((v % 360) + 360) % 360; document.activeElement?.blur(); afterLayoutChange(); };
+}
+function mirrorSelection(horizontal) {
+  const parts = [...new Set(selected().map((i) => i.part))]; if (!parts.length) return;
+  commit();
+  for (const id of parts) transformPart(id, horizontal ? [-1, 0, 0, 1, 0, 0] : [1, 0, 0, -1, 0, 0]);
+  refreshAll(); toast(`Espejo aplicado a ${parts.length === 1 ? 'la pieza' : parts.length + ' piezas'} (todas sus copias).`, 'ok');
+}
+function alignSelection(how) {
+  const sel = selected(); if (!sel.length) return;
+  const sb = sheetBox(), all = sel.length === 1 ? {x: 0, y: 0, width: sb.width, height: sb.height} : selectionBounds(sel);
+  commit();
+  for (const i of sel) {
+    const b = instanceBounds(geomOf(i.part), i);
+    if (how === 'left') i.x += all.x - b.x;
+    if (how === 'right') i.x += all.x + all.width - (b.x + b.width);
+    if (how === 'top') i.y += all.y - b.y;
+    if (how === 'bottom') i.y += all.y + all.height - (b.y + b.height);
+    if (how === 'hcenter') i.x += all.x + all.width / 2 - (b.x + b.width / 2);
+    if (how === 'vcenter') i.y += all.y + all.height / 2 - (b.y + b.height / 2);
+  }
+  afterLayoutChange();
+}
+function centerOnSheet() {
+  const sel = selected(), b = selectionBounds(sel); if (!b) return;
+  const sb = sheetBox(), dx = sb.width / 2 - (b.x + b.width / 2), dy = sb.height / 2 - (b.y + b.height / 2);
+  commit(); for (const i of sel) { i.x += dx; i.y += dy; } afterLayoutChange();
+}
+function toTray() { const sel = selected(); if (!sel.length) return; commit(); for (const i of sel) i.sheet = -1; S.selection.clear(); refreshAll(); }
+
+/* Imágenes: se aplican a la pieza (todas sus copias) y siempre se puede volver al original. */
+const imageParts = () => [...new Set(selected().map((i) => i.part))].map((id) => partById.get(id)).filter((p) => p?.geom.images.length);
+async function applyImage(adj, label) {
+  const parts = imageParts(); if (!parts.length) return;
+  status('Procesando imagen…');
+  try {
+    const next = [];
+    for (const p of parts) {
+      const images = [];
+      for (const im of p.geom.images) {
+        const orig = im.origHref || im.href, prevAdj = im.adjust || {};
+        const a = typeof adj === 'function' ? adj(prevAdj) : adj;
+        images.push({...im, origHref: orig, adjust: a, href: a ? await adjustImage(orig, a) : orig});
+      }
+      next.push([p, images]);
+    }
+    commit();
+    for (const [p, images] of next) p.geom = {...p.geom, images};
+    refreshAll(); status(label);
+  } catch (e) { toast('No se pudo procesar la imagen: ' + e.message, 'err'); }
+}
+async function imageAdjustDialog() {
+  const parts = imageParts(); if (!parts.length) return;
+  const first = parts[0].geom.images[0], base = first.origHref || first.href, a = {gray: true, invert: false, brightness: 0, contrast: 0, gamma: 1, ...(first.adjust || {})};
+  const prev = el('img', 'adj-preview'); prev.src = first.href;
+  const slider = (label, key, min, max, step) => { const l = el('label', '', `${label} `); const v = el('b', '', String(a[key])); const r = el('input'); r.type = 'range'; r.min = min; r.max = max; r.step = step; r.value = a[key]; r.oninput = () => { a[key] = Number(r.value); v.textContent = String(a[key]); update(); }; l.append(v, r); return l; };
+  const check = (label, key) => { const l = el('label', 'check'); const c = el('input'); c.type = 'checkbox'; c.checked = !!a[key]; c.onchange = () => { a[key] = c.checked; update(); }; l.append(c, document.createTextNode(label)); return l; };
+  let pending = 0;
+  const update = () => { const n = ++pending; setTimeout(async () => { if (n !== pending) return; try { prev.src = await adjustImage(base, a); } catch {} }, 120); };
+  const body = [prev, check(' Escala de grises', 'gray'), check(' Invertir (para materiales oscuros, vidrio o acrílico por detrás)', 'invert'), slider('Brillo', 'brightness', -100, 100, 1), slider('Contraste', 'contrast', -100, 100, 1), slider('Gamma', 'gamma', 0.2, 3, 0.05),
+    el('p', 'note', 'Se aplica a la imagen de la pieza y a todas sus copias. «Original» la regresa como la importaste.')];
+  update();
+  const r = await modal('Ajustar imagen', body, [{label: 'Original', value: 'orig'}, {label: 'Cancelar', value: 'no'}, {label: 'Aplicar', value: 'yes', kind: 'primary'}]);
+  if (r === 'yes') applyImage({...a}, 'Imagen ajustada.');
+  if (r === 'orig') applyImage(null, 'Imagen original restaurada.');
+}
+
+function openContextMenu(ev, inst) {
+  const menu = $('ctxmenu'), sel = selected(), any = sel.length > 0, imgs = imageParts().length > 0;
+  const items = [];
+  const add = (label, run, {key = '', disabled = false} = {}) => items.push({label, run, key, disabled});
+  const sep = (head) => items.push({sep: true, head});
+  if (any) {
+    add('Duplicar', duplicateSelection, {key: 'Ctrl+D'});
+    add('Girar 90° a la derecha', () => rotateSelection(90), {key: 'R'});
+    add('Girar 90° a la izquierda', () => rotateSelection(-90), {key: 'Shift+R'});
+    add('Espejo horizontal', () => mirrorSelection(true));
+    add('Espejo vertical', () => mirrorSelection(false));
+    add('Cambiar tamaño…', () => { $('nbW').focus(); $('nbW').select(); }, {disabled: new Set(sel.map((i) => i.part)).size !== 1});
+    sep('Posición');
+    add('Centrar en la hoja', centerOnSheet);
+    add(sel.length > 1 ? 'Alinear a la izquierda' : 'Pegar a la izquierda de la hoja', () => alignSelection('left'));
+    add(sel.length > 1 ? 'Alinear a la derecha' : 'Pegar a la derecha de la hoja', () => alignSelection('right'));
+    add(sel.length > 1 ? 'Alinear arriba' : 'Pegar arriba de la hoja', () => alignSelection('top'));
+    add(sel.length > 1 ? 'Alinear abajo' : 'Pegar abajo de la hoja', () => alignSelection('bottom'));
+    add(sel.length > 1 ? 'Centrar en horizontal' : 'Centrar en horizontal en la hoja', () => alignSelection('hcenter'));
+    add(sel.length > 1 ? 'Centrar en vertical' : 'Centrar en vertical en la hoja', () => alignSelection('vcenter'));
+    if (imgs) {
+      sep('Imagen');
+      add('Escala de grises', () => applyImage((p) => ({...p, gray: true}), 'Imagen en escala de grises.'));
+      add('Invertir', () => applyImage((p) => ({gray: true, ...p, invert: !p.invert}), 'Imagen invertida.'));
+      add('Ajustar brillo, contraste…', imageAdjustDialog);
+      add('Volver al original', () => applyImage(null, 'Imagen original restaurada.'));
+    }
+    sep('');
+    add('Llenar la hoja con esta pieza', fillSheet, {disabled: sel.length !== 1});
+    add('Mandar a la bandeja', toTray);
+    add('Eliminar de la hoja', deleteSelection, {key: 'Supr'});
+  } else {
+    add('Importar diseños…', pickFiles, {key: 'Ctrl+I'});
+    add('Seleccionar todo', () => { S.selection = new Set(sheetInstances().map((i) => i.id)); paintSelection(); }, {key: 'Ctrl+A'});
+    add('Acomodar todo', () => startNesting());
+    add('Ver toda la cama', () => view.fit(), {key: 'F'});
+  }
+  menu.replaceChildren(...items.map((it) => {
+    if (it.sep) { const f = document.createDocumentFragment(); f.append(el('hr')); if (it.head) f.append(el('div', 'head', it.head)); return f; }
+    const b = el('button'); b.type = 'button'; b.disabled = it.disabled; b.append(el('span', '', it.label), el('kbd', '', it.key));
+    b.onclick = () => { closeMenu(); it.run(); }; return b;
+  }));
+  menu.hidden = false;
+  const r = menu.getBoundingClientRect();
+  menu.style.left = Math.min(ev.clientX, innerWidth - r.width - 6) + 'px';
+  menu.style.top = Math.min(ev.clientY, innerHeight - r.height - 6) + 'px';
+}
+function closeMenu() { $('ctxmenu').hidden = true; }
+window.addEventListener('pointerdown', (e) => { if (!$('ctxmenu').hidden && !e.target.closest('#ctxmenu')) closeMenu(); }, true);
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); }, true);
+window.addEventListener('blur', closeMenu);
 
 /* ------------------------------------------------------------ acomodo */
 function nestItems({fill = null} = {}) {
@@ -470,7 +645,7 @@ function addRotaryTest() {
   S.parts.push(part); partById.set(part.id, part);
   const sb = sheetBox();
   S.instances.push({id: uid('i'), part: part.id, sheet: S.sheet, x: sb.width / 2, y: Math.min(sb.height / 2, 35), rot: 0});
-  for (const layer of projectLayers()) if (!(layer.key in S.plan.assignment)) assignLayerDefault(S.plan, layer);
+  syncPlan();
   refreshAll();
   toast('Línea de prueba agregada. Grábala con el rotativo, mide la distancia entre las marcas y escríbela en «La línea midió».', 'info', 8000);
 }
@@ -511,6 +686,8 @@ function initFields() {
   const th = $('threads'); th.replaceChildren(new Option(`Auto (${autoThreads()})`, '0'), ...Array.from({length: 8}, (_, i) => new Option(String(i + 1), String(i + 1))));
   $('optSplit').onchange = () => { S.settings.split = $('optSplit').checked; saveSettings(); };
   $('board').addEventListener('change', () => { S.settings.board = $('board').value; saveSettings(); paintPlan(); scheduleAnalysis(); });
+  initPlanFields(); initEngraveDialog();
+  for (const id of ['btnRotarySettings', 'btnRotarySettings2']) $(id).onclick = () => $('rotaryDlg').showModal();
   for (const id of ['rotation', 'precision', 'threads', 'earlyStop', 'useHoles', 'multiSheet']) $(id).addEventListener('change', readNestFields);
   // Medidas rápidas de hoja.
   const presets = [['Cama completa', () => [S.settings.bed.width, S.settings.bed.height]], ['300 × 200', () => [300, 200]], ['300 × 300', () => [300, 300]], ['200 × 200', () => [200, 200]], ['A4', () => [297, 210]]];
@@ -527,67 +704,97 @@ function paintFields() {
   paintRotary();
 }
 
-/* ------------------------------------------------------------ operaciones */
-function paintPlan() {
-  const layers = projectLayers(), plan = S.plan, ops = plan.operations;
-  const table = $('layerTable'); table.replaceChildren();
-  if (!layers.length) table.append(el('p', 'note', 'Importa un diseño para ver sus capas.'));
-  for (const l of layers) {
-    const row = el('div', 'layer');
-    const sw = el('span', 'swatch' + (l.kind === 'image' ? ' img' : '')); if (l.kind !== 'image') sw.style.background = l.color;
-    const label = el('div'); label.append(document.createTextNode(l.kind === 'image' ? 'Imágenes' : `${l.kind === 'fill' ? 'Relleno' : 'Trazo'} ${l.color}`), el('small', '', `${l.count} elemento${l.count === 1 ? '' : 's'}`));
-    const sel = el('select');
-    sel.append(new Option('No usar', ''));
-    for (const t of compatibleTypes(l)) {
-      const [type, outline] = t.split('-');
-      for (const o of ops.filter((x) => x.type === type)) sel.append(new Option(`${o.name}${outline ? ' (contorno)' : ''}`, o.id + (outline ? ':outline' : '')));
-    }
-    sel.value = plan.assignment[l.key] || '';
-    sel.onchange = () => { commit(); if (sel.value) plan.assignment[l.key] = sel.value; else delete plan.assignment[l.key]; scheduleAnalysis(); };
-    row.append(sw, label, sel);
-    table.append(row);
-  }
-  const list = $('opList'); list.replaceChildren();
-  const m3 = S.settings.board === 'M3';
-  ops.forEach((o, index) => {
-    const card = el('div', 'op' + (o.enabled ? '' : ' off')); card.dataset.op = o.id;
-    const head = el('div', 'op-head');
-    const en = el('input'); en.type = 'checkbox'; en.checked = o.enabled; en.title = 'Activar'; en.onchange = () => { commit(); o.enabled = en.checked; card.classList.toggle('off', !o.enabled); scheduleAnalysis(); };
-    const name = el('input'); name.type = 'text'; name.value = o.name; name.onchange = () => { commit(); o.name = name.value.slice(0, 40) || OP_TYPES[o.type].label; paintPlan(); };
-    const del = el('button', 'del', '✕'); del.title = 'Quitar operación'; del.onclick = () => { commit(); S.plan.operations = ops.filter((x) => x !== o); for (const [k, v] of Object.entries(plan.assignment)) if (String(v).replace(/:outline$/, '') === o.id) delete plan.assignment[k]; paintPlan(); scheduleAnalysis(); };
-    head.append(en, name, el('span', 'kind', OP_TYPES[o.type].short), del);
-    const grid = el('div', 'grid3');
-    const num = (label, key, min, max, step) => { const l = el('label', '', label); const i = el('input'); i.type = 'number'; i.min = min; i.max = max; i.step = step; i.value = o[key]; i.onchange = () => { const v = Number(i.value); if (!(v >= min && v <= max)) { i.setAttribute('aria-invalid', 'true'); return; } i.removeAttribute('aria-invalid'); commit(); o[key] = key === 'passes' ? Math.round(v) : v; scheduleAnalysis(); }; l.append(i); return l; };
-    const [lo, hi] = OP_TYPES[o.type].speed;
-    grid.append(num('Velocidad mm/s', 'speed', lo, hi, 1), num('Pasadas', 'passes', 1, 10, 1));
-    if (m3) grid.append(num('Potencia %', 'power', 1, 100, 1));
-    if (o.type === 'raster') {
-      const res = el('label', '', 'Resolución'); const rs = el('select'); for (const r of RESOLUTIONS) rs.append(new Option(`${r.dpi} ppp`, String(r.step))); rs.value = String(o.step); rs.onchange = () => { commit(); o.step = Number(rs.value); scheduleAnalysis(); }; res.append(rs); grid.append(res);
-      const chk = (label, key, title, def) => { const l = el('label', 'check small'); l.title = title; const c = el('input'); c.type = 'checkbox'; c.checked = o[key] ?? def; c.onchange = () => { commit(); o[key] = c.checked; }; l.append(c, document.createTextNode(label)); return l; };
-      card.__extra = [chk('Barrido en ambos sentidos', 'bidirectional', 'Más rápido. Si ves líneas dentadas o dobles en bordes verticales, desmárcalo (barre siempre hacia el mismo lado).', true),
-        chk('Intercalar pasadas', 'interleave', 'Con 2 o más pasadas, cada pasada se corre una fracción de línea: rellena el hueco entre líneas en vez de remarcar las mismas. Recomendado en rotativo.', false)];
-      const dl = el('label', '', 'Tramado'); const ds = el('select'); for (const [v, t] of [['auto', 'Automático'], ['threshold', 'Umbral'], ['floyd', 'Difusión']]) ds.append(new Option(t, v)); ds.value = o.dither; ds.onchange = () => { commit(); o.dither = ds.value; }; dl.append(ds); grid.append(dl);
-    }
-    const pl = el('label', '', 'Pausa antes'); const ps = el('select'); for (const [v, t] of [['auto', 'Automática'], ['yes', 'Sí'], ['no', 'No']]) ps.append(new Option(t, v));
-    ps.value = typeof o.pauseBefore === 'boolean' ? (o.pauseBefore ? 'yes' : 'no') : 'auto'; ps.onchange = () => { commit(); o.pauseBefore = ps.value === 'auto' ? null : ps.value === 'yes'; scheduleAnalysis(); }; pl.append(ps); grid.append(pl);
-    const up = el('button', 'btn icon', '↑'); up.title = 'Subir'; up.disabled = index === 0; up.onclick = () => { commit(); ops.splice(index - 1, 0, ops.splice(index, 1)[0]); paintPlan(); scheduleAnalysis(); };
-    const order = el('label', '', 'Orden'); order.append(up); grid.append(order);
-    card.append(head, grid, ...(card.__extra || []), el('div', 'meta js-meta', ''));
-    list.append(card);
-  });
+/* ------------------------------------------------------------ operaciones (tres fijas por color) */
+/** Siempre tres operaciones: Grabado (negro/imágenes), Marcado (azul) y Corte (rojo), en ese orden. */
+function syncPlan() {
+  const old = S.plan?.operations || [];
+  const keep = (id, type, name) => {
+    const prev = old.find((o) => o.id === id) || old.find((o) => o.type === type);
+    const op = prev ? {...prev, id, type, name} : makeOperation(type, {id, name});
+    if (type === 'raster') op.engrave = {...DEFAULT_ENGRAVE, ...(op.engrave || {})};
+    return op;
+  };
+  S.plan = {operations: [keep(FIXED.raster, 'raster', 'Grabado'), keep(FIXED.engrave, 'engrave', 'Marcado'), keep(FIXED.cut, 'cut', 'Corte')], assignment: {}};
+  const {assignment, ignored} = fixedAssignment(projectLayers());
+  S.plan.assignment = assignment;
+  S.ignored = ignored;
 }
-$('btnAddOp').onclick = () => { commit(); S.plan.operations.push(makeOperation($('newOpType').value)); paintPlan(); };
+const opById = (id) => S.plan.operations.find((o) => o.id === id);
+function initPlanFields() {
+  for (const card of document.querySelectorAll('.op3')) {
+    const id = card.dataset.op, q = (c) => card.querySelector(c);
+    q('.js-on').onchange = () => { commit(); opById(id).enabled = q('.js-on').checked; paintPlan(); scheduleAnalysis(); };
+    for (const [cls, key, round] of [['.js-speed', 'speed', false], ['.js-passes', 'passes', true], ['.js-power', 'power', true]]) {
+      const n = q(cls);
+      n.onchange = () => {
+        const v = Number(n.value), lo = Number(n.min), hi = Number(n.max);
+        if (!(v >= lo && v <= hi)) { n.setAttribute('aria-invalid', 'true'); toast(`Valor entre ${lo} y ${hi}.`, 'warn'); n.value = opById(id)[key]; return; }
+        n.removeAttribute('aria-invalid'); commit(); opById(id)[key] = round ? Math.round(v) : v; scheduleAnalysis();
+      };
+    }
+  }
+}
+function paintPlan() {
+  if (S.plan.operations.length !== 3 || S.plan.operations[0].id !== FIXED.raster) syncPlan();
+  const m3 = S.settings.board === 'M3';
+  for (const card of document.querySelectorAll('.op3')) {
+    const o = opById(card.dataset.op), q = (c) => card.querySelector(c);
+    card.classList.toggle('off', !o.enabled);
+    q('.js-on').checked = o.enabled;
+    for (const [cls, key] of [['.js-speed', 'speed'], ['.js-passes', 'passes'], ['.js-power', 'power']]) if (document.activeElement !== q(cls)) q(cls).value = o[key];
+    q('.js-power-row').hidden = !m3;
+  }
+  const ig = S.ignored || [];
+  $('ignoredColors').textContent = ig.length ? `Se ignoran ${ig.length} color${ig.length === 1 ? '' : 'es'}: ${ig.map((l) => l.color).join(', ')}. Cámbialos a negro, azul o rojo en tu diseño.` : '';
+}
+
+/* ------------------------------------------------------------ configuración de grabado */
+function initEngraveDialog() {
+  const op = () => opById(FIXED.raster), e = () => op().engrave;
+  const paint = () => {
+    const o = op(), s = e();
+    $('engStep').value = (o.step / 1000).toFixed(3); $('engStepMm').textContent = `= ${(o.step * 0.0254).toFixed(4)} mm · ${Math.round(1000 / o.step)} líneas por pulgada`;
+    $('engHalftone').checked = s.halftone; $('engDpi').value = String(s.dpi);
+    $('engBlack').value = s.black; $('engWhite').value = s.white; $('engTrans').value = s.transition;
+    $('engBlackV').textContent = `(${s.black})`; $('engWhiteV').textContent = `(${s.white})`; $('engTransV').textContent = `(${s.transition})`;
+    for (const id of ['engDpi', 'engBlack', 'engWhite', 'engTrans']) $(id).disabled = !s.halftone;
+    $('engInterleave').checked = !!o.interleave; $('engBidir').checked = o.bidirectional !== false;
+    drawCurve();
+  };
+  const drawCurve = () => {
+    const c = $('engCurve'), ctx = c.getContext('2d'), W = c.width, H = c.height, s = e(), pad = 18;
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#000'; ctx.font = '22px Segoe UI, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Salida contra entrada', W / 2, 26);
+    const X = (v) => pad + v / 255 * (W - 2 * pad), Y = (v) => H - pad - v / 255 * (H - 2 * pad - 20);
+    ctx.strokeStyle = '#bbb'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.lineTo(X(255), Y(255)); ctx.stroke();
+    const {xs, ys} = halftoneCurve(s.black, s.white, s.transition);
+    ctx.strokeStyle = s.halftone ? '#000' : '#999'; ctx.lineWidth = 4; ctx.beginPath(); xs.forEach((x, i) => (i ? ctx.lineTo(X(x), Y(ys[i])) : ctx.moveTo(X(x), Y(ys[i])))); ctx.stroke();
+  };
+  const set = (fn) => { commit(); fn(); paint(); scheduleAnalysis(); };
+  $('engStep').onchange = () => { const v = Math.round(Number($('engStep').value) * 1000); if (!(v >= 1 && v <= 40)) { toast('Paso entre 0.001 y 0.040 in.', 'warn'); paint(); return; } set(() => { op().step = v; }); };
+  $('engHalftone').onchange = () => set(() => { e().halftone = $('engHalftone').checked; });
+  $('engDpi').onchange = () => set(() => { e().dpi = Number($('engDpi').value); });
+  for (const [id, key] of [['engBlack', 'black'], ['engWhite', 'white'], ['engTrans', 'transition']]) {
+    $(id).oninput = () => { e()[key] = Number($(id).value); $(id + 'V').textContent = `(${e()[key]})`; drawCurve(); };
+    $(id).onchange = () => { markDirty(); scheduleAnalysis(); };
+  }
+  $('engInterleave').onchange = () => set(() => { op().interleave = $('engInterleave').checked; });
+  $('engBidir').onchange = () => set(() => { op().bidirectional = $('engBidir').checked; });
+  $('engReset').onclick = () => set(() => { op().engrave = {...DEFAULT_ENGRAVE}; op().step = 2; });
+  $('btnEngraveSettings').onclick = () => { paint(); $('engraveDlg').showModal(); };
+}
 
 /* ------------------------------------------------------------ análisis de la hoja */
 let analysisTimer = null, lastAnalysis = null;
 function scheduleAnalysis() { clearTimeout(analysisTimer); analysisTimer = setTimeout(analyzeSheet, 350); }
-function currentBedDesign(k = S.sheet, {forMachine = true} = {}) {
+function currentBedDesign(k = S.sheet, {forMachine = true, post = null} = {}) {
   const insts = sheetInstances(k);
   if (!insts.length) return null;
   const parts = new Map(S.parts.map((p) => [p.id, p.geom]));
-  return bedDesign(parts, insts, {offset: [S.settings.sheet.x, S.settings.sheet.y], scaleY: forMachine && rotaryOn() ? S.settings.rotary.scale : 1, name: `${S.projectPath ? S.projectPath.split(/[\\/]/).pop().replace(/\.lznest$/, '') : 'LZ Nest'} · hoja ${k + 1}`});
+  return bedDesign(parts, insts, {offset: [S.settings.sheet.x, S.settings.sheet.y], scaleY: forMachine && rotaryOn() && !post ? S.settings.rotary.scale : 1, post, name: `${S.projectPath ? S.projectPath.split(/[\\/]/).pop().replace(/\.lznest$/, '') : 'LZ Nest'} · hoja ${k + 1}`});
 }
 function analyzeSheet() {
+  syncPlan(); paintPlan();
   const box = $('estimate'), summary = $('jobSummary');
   box.replaceChildren(); summary.replaceChildren();
   const design = currentBedDesign();
@@ -606,13 +813,24 @@ function analyzeSheet() {
   for (const [k, v] of lines) { const d = el('div'); d.append(document.createTextNode(k + ': '), el('b', '', v)); box.append(d); summary.append(d.cloneNode(true)); }
   if (bad.size) { const d = el('div', 'warn', `${bad.size} pieza${bad.size === 1 ? '' : 's'} encimada${bad.size === 1 ? '' : 's'} o fuera de la hoja (en rojo).`); box.append(d); summary.append(d.cloneNode(true)); }
   for (const p of a.problems) { box.append(el('div', 'bad', p)); summary.append(el('div', 'bad', p)); }
+  const eng = opById(FIXED.raster);
+  if (eng.enabled && !eng.engrave?.halftone && design.images.length) box.append(el('div', 'warn', 'Hay fotos en la hoja: activa «Medio tono» en Configuración de grabado para que salgan con sombras.'));
   for (const w of a.warnings) box.append(el('div', 'warn', w));
 }
 
 /* ------------------------------------------------------------ trabajo para la máquina */
 async function buildJob({bed, mode, origin, profile}) {
-  const design = currentBedDesign();
+  let design = currentBedDesign();
   if (!design) throw Error('La hoja actual está vacía.');
+  let wireOrigin = null;
+  if (origin === 'registro') {
+    if (S.settings.rotary.enabled) throw Error('El corte a registro no se usa con rotativo.');
+    const fit = registro.fit();
+    design = currentBedDesign(S.sheet, {post: fit.matrix});
+    const b = design.bbox;
+    if (b.x < 0 || b.y < 0 || b.x + b.width > bed.width || b.y + b.height > bed.height) throw Error('Con el registro, parte del trabajo queda fuera de la cama.');
+    origin = 'home'; wireOrigin = 'home';
+  }
   const rot = S.settings.rotary;
   if (rot.enabled) {
     if (origin !== 'current') throw Error('Con rotativo usa «Posición actual» como origen (Home no sirve: el eje Y mueve el rodillo).');
@@ -628,10 +846,11 @@ async function buildJob({bed, mode, origin, profile}) {
   const active = a.ops.filter((o) => o.op.enabled && !o.empty);
   if (profile.board === 'M3') for (const o of active) if (!(o.op.power >= 1 && o.op.power <= 100)) throw Error(`${o.op.name}: potencia entre 1 y 100 %.`);
   const renders = new Map();
-  for (const o of active) if (o.op.type === 'raster') renders.set(o.op.id, await renderRaster(o.data.area, o.op));
+  for (const o of active) if (o.op.type === 'raster') renders.set(o.op.id, await renderEngrave(o.data.area, o.op, {rasterSVG, rasterPixels, sweepStats}));
   const job = await buildJobV2({design, placement, plan: S.plan, bed, name: design.name, profile: {board: profile.board, maxPower: profile.maxPower}}, a, renders);
   interleave(job, active.filter((o) => o.op.type !== 'raster' || renders.get(o.op.id)?.sweep.burnPixels));
   job.summarySeconds = a.seconds;
+  if (wireOrigin) job.wireOrigin = wireOrigin;
   job.summary = {pieces: sheetInstances().length, ops: active.map((o) => ({name: o.op.name, type: o.op.type, speed: o.op.speed, passes: o.op.passes, power: o.op.power, interleave: o.op.type === 'raster' && !!o.op.interleave})), bounds: a.bounds, pauses: active.filter((o, i) => pausesBefore(o.op, i, profile.board, active[i - 1]?.op)).length};
   return job;
 }
@@ -641,7 +860,7 @@ function describeJob(job, {origin, simulation, profile}) {
   const body = [
     el('p', '', `Hoja ${S.sheet + 1}: ${s.pieces} pieza${s.pieces === 1 ? '' : 's'} · ${fmt(s.bounds.width)} × ${fmt(s.bounds.height)} mm · tiempo mínimo ${fmtTime(job.summarySeconds)}.`),
     list,
-    el('p', '', origin === 'home' ? `Hará Home y cortará desde X ${fmt(s.bounds.x)} · Y ${fmt(s.bounds.y)} mm.` : 'Empezará en la posición actual del cabezal (sin Home).'),
+    el('p', '', origin === 'registro' ? `Corte a registro: girado ${fmt(registro.fit().angle, 2)}° y alineado a ${registro.count()} puntos (error máximo ${fmt(registro.fit().max, 2)} mm). Hará Home antes.` : origin === 'home' ? `Hará Home y cortará desde X ${fmt(s.bounds.x)} · Y ${fmt(s.bounds.y)} mm.` : 'Empezará en la posición actual del cabezal (sin Home).'),
   ];
   if (S.settings.rotary.enabled) body.push(el('p', '', `Rotativo: eje Y × ${S.settings.rotary.scale}. Empieza donde dejaste el cabezal y el objeto.`));
   const inter = s.ops.filter((o) => o.interleave && o.passes > 1);
@@ -652,9 +871,47 @@ function describeJob(job, {origin, simulation, profile}) {
   return {title: 'Iniciar trabajo', body};
 }
 
+/* ------------------------------------------------------------ corte a registro */
+const registro = (() => {
+  let pairs = [], session = null, key = '';
+  const fingerprint = () => JSON.stringify([S.sheet, S.settings.sheet.x, S.settings.sheet.y, sheetInstances().map((i) => [i.part, i.x, i.y, i.rot])]);
+  const points = () => { const d = currentBedDesign(S.sheet, {forMachine: false}); return d ? referencePoints(d.bbox) : []; };
+  function clear(msg = '') { pairs = []; session = null; key = ''; paint(); $('regResult').textContent = msg; }
+  function check() {
+    if (pairs.length && (key !== fingerprint() || (session && session !== machine.sessionId))) clear('El diseño o la sesión USB cambió: vuelve a capturar los puntos.');
+  }
+  function paint() {
+    if (!$('regPoint')) return;
+    const pts = points(), sel = $('regPoint'), prev = sel.value;
+    sel.replaceChildren(...pts.map(([name, p], i) => new Option(`${name} · X ${fmt(p[0])} Y ${fmt(p[1])}${pairs.some((q) => q.index === i) ? ' ✓' : ''}`, String(i))));
+    if (prev && Number(prev) < pts.length) sel.value = prev;
+    const idle = machine?.idle, pos = machine?.head(), bed = machine?.machine?.bed || S.settings.bed, cur = pts[Number(sel.value)]?.[1];
+    const inside = !!cur && cur[0] >= 0 && cur[1] >= 0 && cur[0] <= bed.width && cur[1] <= bed.height;
+    $('regGo').disabled = !idle || !pos || !inside; $('regPulse').disabled = !idle || !pos; $('regCapture').disabled = !idle || !pos || !pts.length; $('regClear').disabled = !pairs.length;
+    $('regList').replaceChildren(...pairs.map((p, k) => { const d = el('div'); d.append(el('span', '', `${pts[p.index]?.[0] || 'Punto'} → cabezal X ${fmt(p.machine[0], 2)} Y ${fmt(p.machine[1], 2)}`)); const x = el('button', '', '✕'); x.onclick = () => { pairs.splice(k, 1); paint(); }; d.append(x); return d; }));
+    if (pairs.length >= 2) { try { const f = fitRegistration(pairs); $('regResult').textContent = `Giro ${fmt(f.angle, 2)}° · error medio ${f.rms.toFixed(3)} mm · máximo ${f.max.toFixed(3)} mm. Medidas sin cambio.`; } catch (e) { $('regResult').textContent = e.message; } }
+    else if (!$('regResult').textContent.startsWith('El diseño')) $('regResult').textContent = pairs.length ? 'Captura al menos un punto más, lejos del primero.' : 'Sin puntos capturados.';
+  }
+  $('regGo').onclick = () => { const p = points()[Number($('regPoint').value)]; if (p) machine.goto(p[1][0], p[1][1]); };
+  $('regPulse').onclick = () => machine.pulse();
+  $('regCapture').onclick = () => {
+    const i = Number($('regPoint').value), pts = points(), pos = machine.head();
+    if (!pts[i] || !pos) return;
+    if (pairs.length && key !== fingerprint()) pairs = [];
+    key = fingerprint(); session = machine.sessionId;
+    pairs = pairs.filter((p) => p.index !== i).concat([{index: i, design: pts[i][1], machine: [...pos]}]);
+    $('regResult').textContent = ''; paint();
+    // Siguiente punto sugerido: el opuesto.
+    $('regPoint').value = String((i + 4) % 8);
+  };
+  $('regClear').onclick = () => clear();
+  $('regPoint').onchange = () => paint();
+  return {paint: () => { check(); paint(); }, ready: () => { check(); try { fitRegistration(pairs); return true; } catch { return false; } }, fit: () => { check(); return fitRegistration(pairs); }, count: () => pairs.length};
+})();
+
 /* ------------------------------------------------------------ máquina */
 const machine = createMachine({
-  api: lz.k40, $, buildJob, describeJob, toast, rotary: rotaryOn,
+  api: lz.k40, $, buildJob, describeJob, toast, rotary: rotaryOn, registro,
   confirm: async ({title, body}) => (await modal(title, body, [{label: 'No enviar', value: 'no'}, {label: 'Iniciar', value: 'yes', kind: 'primary'}])) === 'yes',
   onChange: () => view.redraw(),
 });
@@ -757,7 +1014,7 @@ function placeFromTray(partId, mm) {
 }
 
 async function boot() {
-  initFields(); initTabs(); initDrop();
+  initFields(); initTabs(); initDrop(); initNumbar();
   $('btnImport').onclick = pickFiles;
   $('devFile').onchange = async () => { importFiles(await readFilesInBrowser($('devFile').files)); $('devFile').value = ''; };
   $('btnOpen').onclick = openProject;

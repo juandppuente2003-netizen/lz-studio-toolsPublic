@@ -58,7 +58,7 @@ function bridge(route, body, timeout) {
   });
 }
 
-const ALLOWED = new Set(['/health', '/status', '/connect', '/disconnect', '/prepare', '/run', '/cancel', '/pause', '/resume', '/recover', '/continue', '/acknowledge', '/motion']);
+const ALLOWED = new Set(['/health', '/status', '/connect', '/disconnect', '/prepare', '/run', '/cancel', '/pause', '/resume', '/recover', '/continue', '/acknowledge', '/motion', '/pulse']);
 
 function connectorInstall() {
   const folder = path.join(k40Folder(), 'connector');
@@ -99,46 +99,43 @@ function setupSite() {
 }
 
 /* ------------------------------------------------------------ actualizaciones desde GitHub */
-const REPO = 'juandppuente2003-netizen/lz-studio-toolsPublic';
+// Canal de actualizaciones: rama `nest-updates` del repositorio con latest.json y el instalador en partes
+// (GitHub no acepta archivos de más de 100 MB). Se comprueba el SHA-256 completo antes de instalar.
+const CHANNEL = 'https://raw.githubusercontent.com/juandppuente2003-netizen/lz-studio-toolsPublic/nest-updates/';
 let update = {state: 'idle'};
 const sendUpdate = () => win?.webContents.send('update:status', update);
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
-async function getJson(url) {
-  const r = await net.fetch(url, {headers: {'User-Agent': 'LZ-Nest', Accept: 'application/vnd.github+json'}});
-  if (!r.ok) throw new Error('GitHub respondió ' + r.status);
-  return r.json();
-}
-/** Busca la versión más nueva (etiquetas nest-vX.Y.Z), la descarga y comprueba su SHA-256. No instala sola. */
+/** Busca la versión publicada, la descarga y comprueba su SHA-256. No instala sola. */
 async function checkUpdates() {
   if (!app.isPackaged || ['checking', 'downloading', 'ready'].includes(update.state)) return update;
   update = {state: 'checking'}; sendUpdate();
   try {
-    const releases = await getJson(`https://api.github.com/repos/${REPO}/releases?per_page=20`);
-    const rel = releases.filter((r) => !r.draft && !r.prerelease && /^nest-v\d+\.\d+\.\d+$/.test(r.tag_name))
-      .sort((a, b) => (newer(a.tag_name.slice(6), b.tag_name.slice(6)) ? -1 : 1))[0];
-    const version = rel?.tag_name.slice(6);
-    if (!rel || !newer(version, app.getVersion())) { update = {state: 'current', version: app.getVersion()}; sendUpdate(); return update; }
-    const exe = rel.assets.find((a) => /instalador\.exe$/i.test(a.name)), sum = rel.assets.find((a) => /\.sha256$/i.test(a.name));
-    if (!exe || !sum) throw new Error('La versión publicada está incompleta.');
-    const expected = (await (await net.fetch(sum.browser_download_url)).text()).trim().split(/\s+/)[0].toLowerCase();
-    const target = path.join(os.tmpdir(), `LZ-Nest-${version}-instalador.exe`);
-    update = {state: 'downloading', version, percent: 0, notes: rel.body || ''}; sendUpdate();
-    const r = await net.fetch(exe.browser_download_url);
-    if (!r.ok) throw new Error('No se pudo descargar (' + r.status + ').');
-    const total = Number(r.headers.get('content-length')) || exe.size, hash = crypto.createHash('sha256'), out = fs.createWriteStream(target);
-    let got = 0, last = 0;
-    const reader = r.body.getReader();
-    for (;;) {
-      const {done, value} = await reader.read();
-      if (done) break;
-      hash.update(value); got += value.length;
-      if (!out.write(Buffer.from(value))) await new Promise((res) => out.once('drain', res));
-      const pct = Math.floor(got * 100 / total);
-      if (pct !== last) { last = pct; update.percent = pct; sendUpdate(); }
+    const r0 = await net.fetch(CHANNEL + 'latest.json?t=' + Date.now(), {cache: 'no-store'});
+    if (!r0.ok) throw new Error('No se pudo consultar las actualizaciones (' + r0.status + ').');
+    const info = await r0.json();
+    if (!/^\d+\.\d+\.\d+$/.test(info.version || '') || !Array.isArray(info.parts) || !/^[0-9a-f]{64}$/.test(info.sha256 || '')) throw new Error('Información de actualización inválida.');
+    if (!newer(info.version, app.getVersion())) { update = {state: 'current', version: app.getVersion()}; sendUpdate(); return update; }
+    const target = path.join(os.tmpdir(), `LZ-Nest-${info.version}-instalador.exe`);
+    update = {state: 'downloading', version: info.version, percent: 0, notes: info.notes || ''}; sendUpdate();
+    const hash = crypto.createHash('sha256'), out = fs.createWriteStream(target), total = info.size || 1;
+    let got = 0, last = -1;
+    for (const part of info.parts) {
+      if (!/^[A-Za-z0-9._-]+$/.test(part.name)) throw new Error('Parte inválida.');
+      const r = await net.fetch(CHANNEL + encodeURIComponent(part.name), {cache: 'no-store'});
+      if (!r.ok) throw new Error('No se pudo descargar (' + r.status + ').');
+      const reader = r.body.getReader();
+      for (;;) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        hash.update(value); got += value.length;
+        if (!out.write(Buffer.from(value))) await new Promise((res) => out.once('drain', res));
+        const pct = Math.min(100, Math.floor(got * 100 / total));
+        if (pct !== last) { last = pct; update.percent = pct; sendUpdate(); }
+      }
     }
     await new Promise((res, rej) => out.end((e) => (e ? rej(e) : res())));
-    if (hash.digest('hex') !== expected) { fs.rmSync(target, {force: true}); throw new Error('La descarga no coincide con la firma publicada; se descartó.'); }
-    update = {state: 'ready', version, file: target, notes: rel.body || ''}; sendUpdate();
+    if (hash.digest('hex') !== info.sha256) { fs.rmSync(target, {force: true}); throw new Error('La descarga no coincide con la firma publicada; se descartó.'); }
+    update = {state: 'ready', version: info.version, file: target, notes: info.notes || ''}; sendUpdate();
   } catch (e) { update = {state: 'error', error: e.message}; sendUpdate(); }
   return update;
 }
