@@ -5,8 +5,14 @@
 const $ = (id) => document.getElementById(id);
 const PARTITION = 'persist:lzsite';
 
+const PAGES = ['index.html', 'dtf.html', 'box/index.html', 'gorras-3d.html', 'termos-3d.html', 'mockups.html', 'gorra-frente.html', 'crop.html', 'editor.html', 'editor.html?tool=remove', 'editor.html?tool=recolor', 'upscale.html', 'premium.html', 'text-creator.html', 'textures.html', 'opacity.html', 'gang-sheet.html', 'vectorize.html', 'color-enhance.html', 'extract.html', 'thickness.html', 'analyzer.html'];
+
 export function initShell({lz, toast, importDesigns, busy, onShowNest}) {
   const frames = new Map();
+  // Pruebas: el proceso principal puede apuntar a un servidor local en lugar de la web oficial.
+  const testBase = new URLSearchParams(location.search).get('site');
+  const BASE = testBase ? testBase.replace(/\/$/, '') + '/' : 'https://www.lzstudiotools.com/';
+  for (const b of document.querySelectorAll('.rail-btn[data-url]')) b.dataset.url = BASE + b.dataset.url.replace(/^https:\/\/www\.lzstudiotools\.com\//, '');
   let current = 'nest';
 
   function show(view, url, label) {
@@ -37,6 +43,28 @@ export function initShell({lz, toast, importDesigns, busy, onShowNest}) {
   $('siteBack').onclick = () => { const f = frames.get(current); if (f?.canGoBack()) f.goBack(); };
   $('siteReload').onclick = () => frames.get(current)?.reload();
   $('siteRetry').onclick = () => { $('siteOffline').hidden = true; frames.get(current)?.reload(); };
+
+  // Guardar todas las herramientas para usarlas sin internet: se abre cada página una vez (sesión del usuario).
+  async function paintCache() { try { const c = await lz.site.cacheStats(); $('siteOfflinePrep').title = `Guardado en esta computadora: ${c.files} archivos · ${(c.bytes / 1048576).toFixed(0)} MB. Abre cada herramienta una vez para guardarla.`; } catch {} }
+  $('siteOfflinePrep').onclick = async () => {
+    const btn = $('siteOfflinePrep'); if (btn.disabled) return;
+    btn.disabled = true;
+    const wv = document.createElement('webview');
+    wv.setAttribute('partition', PARTITION); wv.style.cssText = 'position:absolute;width:1280px;height:800px;left:-20000px;top:0';
+    const next = () => new Promise((res) => { const t = setTimeout(res, 25000); wv.addEventListener('did-stop-loading', () => { clearTimeout(t); res(); }, {once: true}); });
+    for (let i = 0; i < PAGES.length; i++) {
+      btn.textContent = `Guardando ${i + 1}/${PAGES.length}…`;
+      const loaded = next();
+      // La vista se crea ya con su dirección: solo se permiten vistas de la web oficial.
+      if (i === 0) { wv.setAttribute('src', BASE + PAGES[0]); document.body.append(wv); } else { try { wv.loadURL(BASE + PAGES[i]); } catch {} }
+      await loaded; await new Promise((r) => setTimeout(r, 2500));
+    }
+    wv.remove(); btn.disabled = false; btn.textContent = 'Guardar para usar sin internet';
+    const c = await lz.site.cacheStats();
+    toast(`Listo: ${c.files} archivos (${(c.bytes / 1048576).toFixed(0)} MB) guardados en esta computadora. Lo que uses por primera vez (otra gorra, otro modelo) se guarda al abrirlo con internet.`, 'ok', 12000);
+    paintCache();
+  };
+  paintCache();
 
   // Lo que se descarga en Box (SVG, PNG…) se puede llevar directo al Acomodo.
   lz.site?.onDownload(async (d) => {

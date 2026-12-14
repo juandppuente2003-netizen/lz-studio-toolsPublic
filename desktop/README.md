@@ -24,6 +24,8 @@ npm run dist        # dist/win-unpacked + dist/LZ-Nest-<versión>-instalador.exe
 
 ## Apartados de la web
 
+Sin internet: el proceso principal intercepta https de lzstudiotools.com en la sesión `persist:lzsite`; primero va a la red y guarda cada archivo en userData/web-sin-internet; sin red sirve la copia. «Guardar para usar sin internet» abre cada herramienta una vez. Solo guarda lo que la sesión del usuario ya pudo abrir (las herramientas protegidas siguen pidiendo cuenta en línea). Prueba local: `LZ_SITE_TEST=https://127.0.0.1:8443`.
+
 Box, Gorras 3D, Termos 3D, Mockups y DTF se cargan en vivo desde lzstudiotools.com dentro de la app
 (sesión `persist:lzsite`): cada despliegue de la web llega solo. Las descargas van a Descargas y los SVG/PNG
 se pueden llevar al Acomodo con un clic.

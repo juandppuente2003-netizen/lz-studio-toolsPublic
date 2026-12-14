@@ -69,11 +69,61 @@ function connectorInstall() {
 
 /* ------------------------------------------------------------ apartados de la web (Box, Gorras, Termos…) */
 // Se cargan en vivo desde lzstudiotools.com: cada mejora de la web llega sola, sin reinstalar.
-const SITE = /^https:\/\/(www\.)?lzstudiotools\.com(\/|$)/;
+// LZ_SITE_TEST solo existe para las pruebas automáticas (servidor local); la app usa la web oficial.
+const SITE = process.env.LZ_SITE_TEST ? new RegExp('^' + process.env.LZ_SITE_TEST.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(/|$)') : /^https:\/\/(www\.)?lzstudiotools\.com(\/|$)/;
 const SITE_PARTITION = 'persist:lzsite';
 const siteDownloads = new Set();
+/*
+ * Copia local de la web para usarla sin internet. Primero se pide a la red (siempre lo más nuevo);
+ * cada archivo que llega se guarda en esta computadora y, si no hay internet, se sirve la copia.
+ * Solo guarda lo que tu propia sesión ya pudo abrir: las herramientas protegidas siguen pidiendo tu cuenta en línea
+ * y nadie más recibe una copia.
+ */
+const cacheDir = () => path.join(app.getPath('userData'), 'web-sin-internet');
+const cacheKey = (u) => crypto.createHash('sha256').update(u.host.replace(/^www\./, '') + u.pathname + u.search).digest('hex');
+let offlineHits = 0;
+function cached(u) {
+  const base = path.join(cacheDir(), cacheKey(u));
+  try { const meta = JSON.parse(fs.readFileSync(base + '.json', 'utf8')); return {meta, file: base + '.bin'}; } catch { return null; }
+}
+async function siteFetch(ses, request) {
+  const u = new URL(request.url);
+  const pass = () => ses.fetch(request, {bypassCustomProtocolHandlers: true});
+  if (!SITE.test(request.url) || request.method !== 'GET' || u.pathname.startsWith('/api/') || request.headers.get('range')) return pass();
+  let r;
+  try { r = await pass(); }
+  catch (e) {
+    const c = cached(u);
+    if (!c || !fs.existsSync(c.file)) throw e;
+    offlineHits++;
+    return new Response(fs.readFileSync(c.file), {status: 200, headers: {'content-type': c.meta.type || 'application/octet-stream', 'x-lz-sin-internet': '1'}});
+  }
+  if (r.status !== 200 || !r.body) return r;
+  const headers = new Headers(r.headers);
+  // El cuerpo ya viene descomprimido: no se reenvía la codificación original.
+  headers.delete('content-encoding'); headers.delete('content-length');
+  const [toPage, toDisk] = r.body.tee();
+  (async () => {
+    const dir = cacheDir(); fs.mkdirSync(dir, {recursive: true});
+    const base = path.join(dir, cacheKey(u)), tmp = base + '.' + process.pid + '.tmp', out = fs.createWriteStream(tmp), reader = toDisk.getReader();
+    try {
+      for (;;) { const {done, value} = await reader.read(); if (done) break; if (!out.write(Buffer.from(value))) await new Promise((res) => out.once('drain', res)); }
+      await new Promise((res, rej) => out.end((e) => (e ? rej(e) : res())));
+      fs.renameSync(tmp, base + '.bin');
+      fs.writeFileSync(base + '.json', JSON.stringify({url: u.pathname + u.search, type: r.headers.get('content-type') || '', saved: Date.now()}));
+    } catch { out.destroy(); fs.rmSync(tmp, {force: true}); }
+  })();
+  return new Response(toPage, {status: 200, statusText: r.statusText, headers});
+}
+function cacheStats() {
+  let files = 0, bytes = 0;
+  try { for (const f of fs.readdirSync(cacheDir())) if (f.endsWith('.bin')) { files++; bytes += fs.statSync(path.join(cacheDir(), f)).size; } } catch {}
+  return {files, bytes};
+}
+
 function setupSite() {
   const ses = session.fromPartition(SITE_PARTITION);
+  ses.protocol.handle('https', (request) => siteFetch(ses, request));
   // Permisos (portapapeles, red local para el conector K40…) solo para la web oficial.
   ses.setPermissionRequestHandler((_wc, permission, cb, details) => cb(SITE.test(details.requestingUrl || '') && !['geolocation', 'media', 'openExternal'].includes(permission)));
   ses.setPermissionCheckHandler((_wc, permission, origin) => SITE.test(origin || '') && !['geolocation', 'media'].includes(permission));
@@ -171,7 +221,7 @@ function createWindow() {
     e.preventDefault();
     win.webContents.send('app:before-close');
   });
-  win.loadURL('app://local/index.html');
+  win.loadURL('app://local/index.html' + (process.env.LZ_SITE_TEST ? '?site=' + encodeURIComponent(process.env.LZ_SITE_TEST) : ''));
 }
 
 app.whenReady().then(() => {
@@ -247,6 +297,8 @@ app.whenReady().then(() => {
   ipcMain.handle('update:install', () => installUpdate());
   // Archivos bajados desde Box u otros apartados: solo los que bajó esta sesión.
   ipcMain.handle('site:readDownload', (_e, p) => (siteDownloads.has(p) ? readDesignFile(p) : null));
+  ipcMain.handle('site:cacheStats', () => cacheStats());
+  ipcMain.handle('site:clearCache', () => { fs.rmSync(cacheDir(), {recursive: true, force: true}); return cacheStats(); });
   ipcMain.handle('site:showFile', (_e, p) => { if (siteDownloads.has(p)) shell.showItemInFolder(p); });
   setupSite();
   // Revisa al abrir y cada 6 horas.
