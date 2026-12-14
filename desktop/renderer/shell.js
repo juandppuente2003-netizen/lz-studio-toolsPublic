@@ -6,6 +6,41 @@ const $ = (id) => document.getElementById(id);
 const PARTITION = 'persist:lzsite';
 
 let sendArmed = 0;
+/* ---------------------------------------------------------------- herramientas con el estilo de la app
+   La web no se cambia: dentro de la app se le pone la paleta grafito y naranja cobre, se quita «Mi cuenta»
+   (en la app no hay cuenta) y en Box se quita «Operar máquina» (para eso está el Acomodo con la K40 conectada). */
+const THEME_CSS = `
+.account-link, .lz-acc-label, a[href$="account.html"], a[href*="account.html?"], .lz-account, #accountMenu, [data-account-nav] { display: none !important; }
+.workshop-tab[data-space=operate], .workshop-live, .neo-live-bar, .workshop-machine-bar, #sendEngrave { display: none !important; }
+body.workshop .lz-top-nav.lz-appbar { display: none !important; }
+.lz-mainnav a[href="../index.html"], .lz-mainnav a[href="index.html"]:not([aria-current]) { display: none !important; }
+a.lz-logo { pointer-events: none !important; }
+:focus-visible { outline: 2px solid #91cdff !important; outline-offset: 2px !important; }
+.lz-appbar:after { background: linear-gradient(90deg, #ff793d, #ff9566) !important; opacity: .5 !important; }
+::selection { background: rgba(255,121,61,.35); }
+`;
+// Cambia los colores de las hojas de estilo de la página (y los que se carguen después) a la paleta de la app.
+const RECOLOR_JS = `(() => {
+  const MAP = [['030405','101318'],['06080b','101318'],['0a0d12','191e26'],['10141b','252d38'],['171d27','2e3744'],['18202b','2a323e'],['1c2531','2a323e'],['243041','3a4452'],['37465a','718096'],
+    ['2ee6ff','ff793d'],['3b7bff','ff9566'],['8a5cff','ff793d'],['ff3fa9','ff9566'],['02101a','101318'],['35e29a','53d6a1'],['0d1e27','252d38'],['a7b3c2','b6c1ce'],['768396','b6c1ce'],['9aa7b7','b6c1ce'],['f3f7fc','f5f7fa']];
+  const rgb = (h) => [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const reps = MAP.flatMap(([a, b]) => { const [r, g, bl] = rgb(a), [r2, g2, b2] = rgb(b); return [[new RegExp('#' + a, 'gi'), '#' + b], [new RegExp('rgb(a?)\\\\(\\\\s*' + r + ',\\\\s*' + g + ',\\\\s*' + bl + '(?=[,\\\\s)])', 'g'), 'rgb$1(' + r2 + ', ' + g2 + ', ' + b2]]; });
+  const fix = (v) => { let o = v; for (const [re, to] of reps) o = o.replace(re, to); return o; };
+  const walk = (rules) => { for (const r of rules) { if (r.cssRules) walk(r.cssRules); const st = r.style; if (!st) continue; for (let i = 0; i < st.length; i++) { const k = st[i], v = st.getPropertyValue(k), n = fix(v); if (n !== v) st.setProperty(k, n, st.getPropertyPriority(k)); } } };
+  const run = () => { for (const sh of document.styleSheets) { if (sh.__lzDone) continue; try { walk(sh.cssRules); sh.__lzDone = true; } catch {} } for (const el of document.querySelectorAll('[style]')) { const v = el.getAttribute('style'), n = fix(v); if (n !== v) el.setAttribute('style', n); } };
+  run();
+  if (!window.__lzRecolor) { window.__lzRecolor = true; let t = 0; new MutationObserver(() => { clearTimeout(t); t = setTimeout(run, 120); }).observe(document.documentElement, {subtree: true, childList: true}); addEventListener('load', run); }
+  // Box: si se había quedado en «Operar máquina», vuelve a «Preparar corte».
+  const fixSpace = () => { if (document.body?.dataset.workshopSpace === 'operate') document.querySelector('.workshop-tab[data-space=prepare]')?.click(); };
+  fixSpace(); setTimeout(fixSpace, 800);
+  // Sin «Operar máquina», Biblioteca pasa a ser el paso 03.
+  const renum = () => { const n = document.querySelector('.workshop-tab[data-space=library] .workshop-number'); if (n && n.textContent !== '03') n.textContent = '03'; };
+  renum(); setTimeout(renum, 800);
+})();`;
+// Pausar una herramienta oculta: su animación 3D deja de dibujarse (en PCs sin tarjeta de video
+// seguía ocupando el procesador y trababa el Acomodo). Al volver se reanuda donde estaba.
+const PAUSE_JS = `(() => { if (!window.__lzRaf) { window.__lzRaf = window.requestAnimationFrame.bind(window); window.__lzQ = []; window.requestAnimationFrame = (cb) => { if (window.__lzPaused) { window.__lzQ.push(cb); return 0; } return window.__lzRaf(cb); }; } window.__lzPaused = true; document.querySelectorAll('video').forEach((v) => { if (!v.paused && !v.__lzRec) { v.__lzWas = true; v.pause(); } }); })();`;
+const RESUME_JS = `(() => { window.__lzPaused = false; const q = window.__lzQ || []; window.__lzQ = []; for (const cb of q) window.__lzRaf(cb); document.querySelectorAll('video').forEach((v) => { if (v.__lzWas) { v.__lzWas = false; v.play().catch(() => {}); } }); })();`;
 const INJECT_BOX = `(() => {
   if (document.getElementById('lzNestSend')) return;
   const b = document.createElement('button');
@@ -30,6 +65,14 @@ export function initShell({lz, toast, importDesigns, busy, onShowNest, onFromBox
   let webInfo = {state: 'idle'};
   let current = 'nest';
 
+  /** Solo la herramienta visible se dibuja; las ocultas quedan en pausa (sin perder lo que tenían). */
+  function syncFrames(view) {
+    for (const [k, f] of frames) {
+      const on = k === view;
+      f.style.visibility = on ? 'visible' : 'hidden';
+      if (f.__lzOn !== on) { f.__lzOn = on; try { f.executeJavaScript(on ? RESUME_JS : PAUSE_JS).catch(() => {}); } catch {} }
+    }
+  }
   function show(view, url, label) {
     current = view; document.body.dataset.view = view;
     for (const b of document.querySelectorAll('.rail-btn')) b.classList.toggle('active', b.dataset.view === view);
@@ -37,6 +80,7 @@ export function initShell({lz, toast, importDesigns, busy, onShowNest, onFromBox
     document.querySelector('main.layout').hidden = !nest;
     $('ordersview').hidden = !orders;
     $('siteview').hidden = nest || orders;
+    if (nest || orders) syncFrames(view);
     if (nest) { onShowNest?.(); return; }
     if (orders) { onShowOrders?.(); return; }
     $('siteTitle').textContent = label;
@@ -48,12 +92,17 @@ export function initShell({lz, toast, importDesigns, busy, onShowNest, onFromBox
       wv.setAttribute('allowpopups', '');
       // La página de error también «termina de cargar»: se recuerda el fallo hasta la siguiente carga.
       // En Box se agrega «Mandar al corte»: exporta el SVG de Box y lo trae al Acomodo con la K40 de esta app.
-      wv.addEventListener('dom-ready', () => { if (/\/box\//.test(wv.getURL())) wv.executeJavaScript(INJECT_BOX).catch(() => {}); });
+      wv.addEventListener('dom-ready', () => {
+        wv.insertCSS(THEME_CSS).catch(() => {});
+        if (wv.__lzOn === false) wv.executeJavaScript(PAUSE_JS).catch(() => {}); // si navegó estando oculta, sigue en pausa
+        wv.executeJavaScript(RECOLOR_JS).catch(() => {});
+        if (/\/box\//.test(wv.getURL())) wv.executeJavaScript(INJECT_BOX).catch(() => {});
+      });
       wv.addEventListener('console-message', (e) => { if (e.message === '__LZNEST_SEND__') sendArmed = Date.now(); });
       frames.set(view, wv);
       $('siteFrames').append(wv);
     }
-    for (const [k, f] of frames) f.style.visibility = k === view ? 'visible' : 'hidden';
+    syncFrames(view);
     paintWeb({});
   }
   for (const b of document.querySelectorAll('.rail-btn')) b.onclick = () => show(b.dataset.view, b.dataset.url, b.title);

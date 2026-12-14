@@ -1,7 +1,7 @@
 {
   "name": "lz-nest",
   "productName": "LZ Nest",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "description": "Acomodo de piezas y control de la K40 para LZ Studio Tools",
   "author": "LZ Studio Tools",
   "license": "UNLICENSED",
@@ -12,7 +12,7 @@
     "test": "node scripts/sync-lib.mjs && node test/nest.test.mjs && node test/parts.test.mjs && node test/rotary.test.mjs && node test/kerf.test.mjs && node test/stress.mjs",
     "dev": "node scripts/sync-lib.mjs && node scripts/dev-server.mjs",
     "start": "node scripts/sync-lib.mjs && electron .",
-    "dist": "node scripts/sync-lib.mjs && electron-builder --win dir && node scripts/installer.mjs"
+    "dist": "node scripts/sync-lib.mjs && node scripts/web-seed.mjs && electron-builder --win dir && node scripts/installer.mjs"
   },
   "devDependencies": {
     "@fontsource-variable/inter": "^5.3.2",
@@ -52,6 +52,16 @@
       "es",
       "es-419",
       "en-US"
+    ],
+    "extraResources": [
+      {
+        "from": "web-seed",
+        "to": "web",
+        "filter": [
+          "**/*",
+          ".lz-index.json"
+        ]
+      }
     ]
   },
   "type": "commonjs"
