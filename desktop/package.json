@@ -1,0 +1,53 @@
+{
+  "name": "lz-nest",
+  "productName": "LZ Nest",
+  "version": "1.0.0",
+  "description": "Acomodo de piezas y control de la K40 para LZ Studio Tools",
+  "author": "LZ Studio Tools",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "sync": "node scripts/sync-lib.mjs",
+    "test": "node scripts/sync-lib.mjs && node test/nest.test.mjs && node test/parts.test.mjs && node test/stress.mjs",
+    "dev": "node scripts/sync-lib.mjs && node scripts/dev-server.mjs",
+    "start": "node scripts/sync-lib.mjs && electron .",
+    "dist": "node scripts/sync-lib.mjs && electron-builder --win dir && node scripts/installer.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.lzstudiotools.nest",
+    "productName": "LZ Nest",
+    "copyright": "LZ Studio Tools",
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": [
+        "dir"
+      ],
+      "icon": "build/icon.ico",
+      "signExecutable": false
+    },
+    "portable": {
+      "artifactName": "LZ-Nest-${version}-portable.exe"
+    },
+    "electronLanguages": [
+      "es",
+      "es-419",
+      "en-US"
+    ]
+  },
+  "type": "commonjs"
+}

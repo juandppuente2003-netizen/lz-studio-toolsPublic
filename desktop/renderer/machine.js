@@ -1,0 +1,219 @@
+/**
+ * Panel de la máquina: habla con el conector K40 ya instalado (a través del proceso principal).
+ * Reglas: ninguna orden se envía sin un clic en este panel; el corte pide confirmación;
+ * abrir la app o cambiar de pestaña solo consulta el estado (/health, /status).
+ */
+const PENDING = ['pulsing', 'sending', 'sent', 'pausing', 'paused', 'resuming', 'cancelling', 'recovering', 'error', 'awaiting', 'continuing'];
+const REQUIRED = ['persistent-pairing', 'disconnect', 'priority-stop', 'jog', 'current-origin', 'automatic-completion', 'pause-resume', 'automatic-cancel-recovery', 'cancel-keeps-usb', 'operations-v2', 'raster-1bit', 'operation-pauses', 'unlock-rail', 'engrave-500'];
+
+export function createMachine({api, $, buildJob, describeJob, confirm, onChange, toast}) {
+  let machine = null, health = null, info = null, active = false, requesting = false, controlBusy = false, lastState = null, timer = null, epoch = 0, polling = false;
+  let clock = {start: 0, spent: 0, total: 0};
+
+  const setMsg = (text, err = false) => { const m = $('machineMsg'); m.textContent = text || ''; m.classList.toggle('err', !!err); };
+  async function call(route, body) {
+    const r = await api.request(route, body);
+    if (!r.ok) {
+      const e = new Error(r.status === 401 ? 'El código del conector no coincide. Reinstala o reinicia el conector.' : r.data?.error || 'El conector rechazó la solicitud.');
+      e.offline = r.offline; throw e;
+    }
+    return r.data;
+  }
+  const hasPosition = () => Array.isArray(machine?.position);
+  const manualOrigin = () => !hasPosition() && !!machine?.manualOrigin && !!machine?.features?.includes('manual-origin');
+
+  /** Solo lectura: no abre el USB ni mueve nada. */
+  async function probe() {
+    info = await api.info();
+    const r = await api.request('/health');
+    health = r.ok ? r.data : null;
+    if (r.ok) {
+      // /status también es solo lectura: da la versión, las funciones y la cama del conector.
+      try { const s = await call('/status'); health = {...health, ...s}; if (!machine && (s.connected || PENDING.includes(s.state))) adopt(s); } catch {}
+    }
+    paint();
+    return health;
+  }
+  function adopt(s) {
+    machine = {...(machine || {}), ...s};
+    if (PENDING.includes(s.state)) { active = true; lastState = s.state; startPolling(); }
+  }
+
+  function features() { return machine?.features || health?.features || []; }
+  function versionProblem() {
+    const f = features();
+    const missing = REQUIRED.filter((x) => !f.includes(x));
+    return missing.length ? `Actualiza el conector a 0.7.4 (responde ${health?.bridgeVersion || machine?.bridgeVersion || 'una versión anterior'}).` : '';
+  }
+
+  async function connect() {
+    if (requesting || active || machine?.connected) return;
+    requesting = true; paint(); setMsg('Conectando…');
+    try {
+      const s = await call('/status');
+      if (!REQUIRED.every((x) => s.features?.includes(x))) throw Error(`Actualiza el conector a 0.7.4. Está respondiendo ${s.bridgeVersion || 'una versión anterior'}.`);
+      if (PENDING.includes(s.state)) { adopt(s); setMsg(s.message + ' Se recuperó la operación pendiente; no se reenvió.'); }
+      else { machine = await call('/connect', {}); lastState = 'idle'; setMsg(machine.simulation ? 'Conectado en SIMULACIÓN: no se abre el USB.' : 'K40 conectada. Haz Home una vez para habilitar las flechas.'); }
+    } catch (e) { machine = null; setMsg(e.message, true); }
+    finally { requesting = false; paint(); }
+  }
+  async function disconnect() {
+    if (active || requesting) return;
+    requesting = true; paint();
+    try { await call('/disconnect', {}); stopPolling(); machine = null; setMsg('USB liberado. Puedes abrir otro programa de la K40.'); }
+    catch (e) { setMsg(e.message, true); }
+    finally { requesting = false; paint(); }
+  }
+  async function startConnector() {
+    requesting = true; paint(); setMsg('Iniciando el conector instalado…');
+    try { const r = await api.start(); if (!r.ok) throw Error(r.error); setMsg('Conector iniciado. Pulsa Conectar.'); await probe(); }
+    catch (e) { setMsg(e.message, true); }
+    finally { requesting = false; paint(); }
+  }
+
+  function consume(s) {
+    if (clock.start && ['paused', 'idle', 'error', 'awaiting'].includes(s.state)) { clock.spent += (Date.now() - clock.start) / 1000; clock.start = 0; }
+    if (s.state === 'sending' && ['resuming', 'continuing', 'awaiting'].includes(lastState) && clock.total) clock.start = Date.now();
+    if (s.state === 'awaiting' && lastState !== 'awaiting') beep();
+    if (machine) machine = {...machine, ...s};
+    lastState = s.state;
+    if (PENDING.includes(s.state)) active = true;
+    const prog = $('jobProgress');
+    if (s.state === 'idle' && active) {
+      active = false; stopPolling(); prog.hidden = true;
+      if (!s.connected) machine = null;
+      setMsg(s.message || 'Listo.');
+      if (s.outcome?.operation === 'cut') toast(s.outcome.result === 'cancelled' ? 'Trabajo cancelado.' : s.outcome.result === 'simulated' ? 'Simulación terminada.' : 'Trabajo terminado.', s.outcome.result === 'cancelled' ? 'warn' : 'ok');
+    } else if (s.state === 'sending') {
+      prog.hidden = false; prog.value = s.percent || 0;
+      setMsg(['home', 'jog', 'goto'].includes(s.operation) ? 'Moviendo cabezal…' : `Ejecutando · datos enviados a la placa: ${s.percent || 0}% (no es el avance físico).`);
+    } else if (s.state === 'sent' && s.canContinue) { prog.hidden = true; setMsg(s.message); }
+    else if (s.state === 'sent') { prog.hidden = true; setMsg('Todos los datos llegaron a la placa. La máquina sigue trabajando hasta que indique fin.'); }
+    else if (PENDING.includes(s.state)) { if (s.state === 'error') stopPolling(); setMsg(s.message, s.state === 'error'); }
+    paint();
+  }
+  function stopPolling() { clearInterval(timer); timer = null; }
+  function startPolling() { stopPolling(); timer = setInterval(poll, 700); }
+  async function poll() {
+    if (polling) return; polling = true; const g = epoch;
+    try { const s = await call('/status'); if (g === epoch) consume(s); }
+    catch (e) { if (g !== epoch) return; stopPolling(); lastState = 'unknown'; if (machine) machine.position = null; active = true; setMsg(e.message + ' No reenvíes. Revisa la máquina y usa su paro físico si sigue trabajando.', true); paint(); }
+    finally { polling = false; }
+  }
+
+  async function motion(action, dx = 0, dy = 0) {
+    if (!machine?.connected || requesting || active) return;
+    requesting = true; active = true; lastState = null; const g = ++epoch; paint();
+    setMsg(action === 'home' ? 'Solicitando Home…' : action === 'unlock' ? 'Desbloqueando riel…' : 'Moviendo…');
+    try { const r = await call('/motion', {action, dx, dy, confirmed: true}); if (g !== epoch) return; consume(r); if (active) startPolling(); }
+    catch (e) { if (g !== epoch) return; await poll(); if (!active) setMsg(e.message, true); else { lastState = 'unknown'; setMsg(e.message + ' Verifica la máquina antes de continuar.', true); } }
+    finally { requesting = false; paint(); }
+  }
+
+  function origin() { return $('origin').value; }
+  function profile() { return {board: $('board').value, maxPower: Number($('maxPower').value) || 100}; }
+
+  async function run(mode) {
+    if (!machine?.connected || requesting || active) return;
+    const vp = versionProblem(); if (vp) { setMsg(vp, true); return; }
+    if (origin() === 'current' && !hasPosition() && !manualOrigin()) { setMsg('Para usar la posición actual haz Home, o desbloquea el riel y deja el cabezal en el punto de inicio.', true); return; }
+    let job;
+    requesting = true; paint(); setMsg(mode === 'frame' ? 'Preparando el marco…' : 'Preparando operaciones…');
+    try { job = await buildJob({bed: machine.bed, features: features(), mode, origin: origin(), profile: profile()}); }
+    catch (e) { requesting = false; paint(); setMsg(e.message, true); return; }
+    if (mode === 'cut') {
+      requesting = false; paint();
+      const ok = await confirm(describeJob(job, {origin: origin(), simulation: machine.simulation, profile: profile()}));
+      if (!ok) { setMsg('Trabajo no enviado.'); return; }
+      requesting = true; paint();
+    }
+    let g;
+    try {
+      if (mode === 'cut') { clock = {start: Date.now(), spent: 0, total: job.summarySeconds || 0}; }
+      const wire = {...job}; delete wire.summarySeconds; delete wire.summary;
+      const prepared = await call('/prepare', {job: wire, mode, origin: origin()});
+      if (!prepared.id) throw Error('El conector no preparó un trabajo válido.');
+      active = true; lastState = null; g = ++epoch; paint();
+      let r = await call('/run', {id: prepared.id, confirmed: true});
+      if (g !== epoch) return;
+      if (r.state === 'simulated') { r = await call('/acknowledge', {confirmed: true}); if (g !== epoch) return; }
+      consume(r); if (r.state === 'sending' || r.state === 'sent') startPolling(); await poll();
+    } catch (e) {
+      if (g !== undefined && g !== epoch) return;
+      setMsg(e.message, true); if (active) lastState = 'unknown';
+    } finally { requesting = false; paint(); }
+  }
+
+  async function control(action) {
+    if (!active || controlBusy) return;
+    if (action === 'recover' && lastState === 'unknown') {
+      controlBusy = true; ++epoch; paint();
+      try { consume(await call('/status')); if (active) startPolling(); } catch (e) { setMsg(e.message, true); } finally { controlBusy = false; paint(); }
+      return;
+    }
+    controlBusy = true; const g = ++epoch; stopPolling();
+    lastState = {pause: 'pausing', resume: 'resuming', cancel: 'cancelling', recover: 'recovering', continue: 'continuing'}[action]; paint();
+    setMsg({pause: 'Solicitando pausa…', resume: 'Reanudando…', cancel: 'Cancelando…', recover: 'Restableciendo la sesión USB…', continue: 'Enviando la siguiente parte…'}[action]);
+    try { const r = await call('/' + action, {confirmed: true}); if (g !== epoch) return; consume(r); if (active && r.state !== 'error') startPolling(); }
+    catch (e) { lastState = 'unknown'; if (machine) machine.position = null; setMsg(e.message + ' Usa el paro físico si continúa.', true); }
+    finally { controlBusy = false; paint(); }
+  }
+
+  function beep() { try { const ac = new AudioContext(), o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 880; g.gain.value = 0.12; o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.35); setTimeout(() => ac.close(), 800); } catch {} }
+
+  function paint() {
+    const connected = !!machine?.connected, busy = requesting || active, idle = connected && !busy;
+    const card = document.querySelector('.conn-state'), pill = $('machinePill');
+    const state = !health && !machine ? 'off' : busy && active ? 'busy' : connected ? (machine.simulation ? 'sim' : 'ok') : 'idle';
+    for (const el of [card, pill]) { el.classList.toggle('ok', state === 'ok'); el.classList.toggle('sim', state === 'sim'); el.classList.toggle('busy', state === 'busy'); el.classList.toggle('err', state === 'off' && !!info); }
+    const vp = health ? versionProblem() : '';
+    $('connTitle').textContent = !health && !machine ? 'Conector no iniciado' : connected ? (machine.simulation ? 'Conectado · SIMULACIÓN' : 'K40 conectada por USB') : 'Conector listo';
+    $('connDetail').textContent = !health && !machine
+      ? (info?.installed ? 'Está instalado pero no responde. Inícialo.' : info?.platform === 'win32' ? 'No está instalado en esta computadora. Descárgalo e instálalo una vez (INICIAR-LZ-BOX.bat).' : 'No responde en 127.0.0.1:17840.')
+      : `Versión ${health?.bridgeVersion || machine?.bridgeVersion || '?'} · cama ${machine?.bed?.width || health?.bed?.width || '?'} × ${machine?.bed?.height || health?.bed?.height || '?'} mm${vp ? ' · ' + vp : ''}`;
+    pill.querySelector('span').textContent = state === 'off' ? 'K40 · conector apagado' : state === 'busy' ? 'K40 · trabajando' : connected ? (machine.simulation ? 'K40 · simulación' : 'K40 · conectada') : 'K40 · sin conectar';
+    $('btnConnect').hidden = connected || (!health && !machine); $('btnConnect').disabled = busy;
+    $('btnDisconnect').hidden = !connected; $('btnDisconnect').disabled = busy;
+    $('btnStartConnector').hidden = !!health || !!machine || !info?.installed; $('btnStartConnector').disabled = requesting;
+    $('btnGetConnector').hidden = !!health || !!machine || !!info?.installed;
+    for (const id of ['jogUp', 'jogDown', 'jogLeft', 'jogRight']) $(id).disabled = !idle || !hasPosition();
+    $('btnHome').disabled = !idle; $('btnUnlock').disabled = !idle;
+    $('btnFrame').disabled = !idle; $('btnRun').disabled = !idle;
+    const st = lastState;
+    $('btnPause').disabled = !(active && ['sending', 'sent'].includes(st) && !controlBusy);
+    $('btnResume').disabled = !(active && st === 'paused' && !controlBusy);
+    $('btnContinue').disabled = !(active && (st === 'awaiting' || (st === 'sent' && machine?.canContinue)) && !controlBusy);
+    $('btnCancel').disabled = !(active && ['sending', 'sent', 'paused', 'awaiting', 'error'].includes(st) && !controlBusy);
+    $('btnRecover').hidden = !(active && (st === 'error' || st === 'unknown')); $('btnRecover').disabled = controlBusy;
+    $('headPos').textContent = hasPosition() ? `Posición: X ${machine.position[0].toFixed(1)} · Y ${machine.position[1].toFixed(1)} mm (estimada)` : manualOrigin() ? 'Posición: punto manual (sin Home)' : 'Posición: desconocida · haz Home';
+    $('originNote').textContent = origin() === 'current' ? 'La esquina superior izquierda del trabajo empieza en el cabezal. No hace Home al iniciar.' : 'Hace Home y corta cada pieza en su lugar dentro de la hoja (usa la posición de la hoja en la cama).';
+    const m3 = $('board').value === 'M3';
+    $('maxPowerRow').hidden = !m3;
+    $('boardNote').textContent = m3 ? 'M3: la potencia de cada operación viaja por USB como % del máximo del tubo. Requiere el PWM de la M3 cableado; comprueba con el amperímetro.' : 'M2: la potencia se ajusta en la perilla. Si grabas y cortas, el trabajo se pausa antes del corte para que subas la perilla y pulses Continuar.';
+    onChange?.();
+  }
+
+  // Eventos del panel (cada uno es un clic explícito).
+  $('btnConnect').onclick = connect;
+  $('btnDisconnect').onclick = disconnect;
+  $('btnStartConnector').onclick = startConnector;
+  $('btnGetConnector').onclick = () => api.download();
+  $('btnHome').onclick = () => motion('home');
+  $('btnUnlock').onclick = () => motion('unlock');
+  for (const [id, x, y] of [['jogUp', 0, -1], ['jogDown', 0, 1], ['jogLeft', -1, 0], ['jogRight', 1, 0]]) $(id).onclick = () => { const s = Number($('jogStep').value); motion('jog', x * s, y * s); };
+  $('btnFrame').onclick = () => run('frame');
+  $('btnRun').onclick = () => run('cut');
+  $('btnPause').onclick = () => control('pause');
+  $('btnResume').onclick = () => control('resume');
+  $('btnContinue').onclick = () => control('continue');
+  $('btnCancel').onclick = () => control('cancel');
+  $('btnRecover').onclick = () => control('recover');
+  $('origin').onchange = paint; $('board').onchange = paint;
+
+  return {
+    probe, paint,
+    get busy() { return active || requesting; },
+    get machine() { return machine; },
+    head: () => hasPosition() ? machine.position : null,
+  };
+}
