@@ -139,6 +139,7 @@ async function syncWeb() {
     web = {state: 'updated', commit: head, files: Object.keys(files).length, changed: changed.length, removed: removed.length, checked: Date.now(), first: !index.commit}; sendWeb();
   } catch (e) {
     web = {state: index.commit ? 'offline' : 'missing', commit: index.commit, files: Object.keys(index.files).length, error: e.message}; sendWeb();
+    logLine('web', `Sincronización de herramientas: ${e.message}`);
   } finally { webBusy = false; }
   return web;
 }
@@ -223,7 +224,7 @@ async function checkUpdates() {
     await new Promise((res, rej) => out.end((e) => (e ? rej(e) : res())));
     if (hash.digest('hex') !== info.sha256) { fs.rmSync(target, {force: true}); throw new Error('La descarga no coincide con la firma publicada; se descartó.'); }
     update = {state: 'ready', version: info.version, file: target, notes: info.notes || ''}; sendUpdate();
-  } catch (e) { update = {state: 'error', error: e.message}; sendUpdate(); }
+  } catch (e) { update = {state: 'error', error: e.message}; sendUpdate(); logLine('update', e.message); }
   return update;
 }
 function installUpdate() {
@@ -254,7 +255,7 @@ function createWindow() {
     if (!SITE.test(params.src || '') || params.partition !== SITE_PARTITION) e.preventDefault();
   });
   // Si la interfaz deja de responder, la ventana se puede cerrar igual.
-  win.webContents.on('render-process-gone', () => { win.__closing = true; });
+  win.webContents.on('render-process-gone', (_e, d) => { win.__closing = true; logLine('crash', `La interfaz se cerró: ${d?.reason} (${d?.exitCode})`); });
   // Paro de emergencia: Esc dos veces seguidas en cualquier parte de la app cancela el trabajo.
   let lastEsc = 0;
   const watchEsc = (contents) => contents.on('before-input-event', (_e, input) => {
@@ -271,7 +272,20 @@ function createWindow() {
   win.loadURL('app://local/index.html');
 }
 
+/* ------------------------------------------------------------ registro de errores (para diagnosticar en otra PC) */
+const logFile = () => path.join(app.getPath('userData'), 'logs', 'lz-nest.log');
+function logLine(level, msg) {
+  try {
+    const f = logFile(); fs.mkdirSync(path.dirname(f), {recursive: true});
+    try { if (fs.statSync(f).size > 1024 * 1024) fs.renameSync(f, f.replace(/\.log$/, '.anterior.log')); } catch {}
+    fs.appendFileSync(f, `${new Date().toISOString()} [${level}] ${String(msg).replace(/\s+$/, '').slice(0, 4000)}\n`);
+  } catch {}
+}
+process.on('uncaughtException', (e) => logLine('main', e?.stack || e));
+process.on('unhandledRejection', (e) => logLine('main', e?.stack || e));
+if (process.platform === 'win32') app.setAppUserModelId('com.lzstudiotools.nest');
 app.whenReady().then(() => {
+  logLine('info', `LZ Nest ${app.getVersion()} · ${process.platform} ${process.arch} · Electron ${process.versions.electron}`);
   Menu.setApplicationMenu(null);
   protocol.handle('app', (request) => {
     const url = new URL(request.url);
@@ -287,7 +301,9 @@ app.whenReady().then(() => {
 
   ipcMain.handle('k40:request', async (_e, route, body) => {
     if (!ALLOWED.has(route)) return {ok: false, status: 0, data: {error: 'Ruta no permitida.'}};
-    return bridge(route, body, route === '/prepare' ? 180000 : 12000);
+    const r = await bridge(route, body, route === '/prepare' ? 180000 : 12000);
+    if (!r.ok && route !== '/health' && route !== '/status') logLine('k40', `${route} → ${r.status} ${r.data?.error || r.data?.message || ''}`);
+    return r;
   });
   ipcMain.handle('k40:info', () => { const c = connectorInstall(); return {installed: c.installed, folder: c.folder, token: !!readToken(), platform: process.platform, download: CONNECTOR_ZIP}; });
   // Solo inicia el proceso del conector ya instalado (igual que el inicio con Windows). No mueve nada.
@@ -339,6 +355,20 @@ app.whenReady().then(() => {
   ipcMain.handle('session:load', () => { try { return fs.readFileSync(autosave, 'utf8'); } catch { return null; } });
   ipcMain.handle('app:close', () => { if (win) { win.__closing = true; win.close(); } });
   ipcMain.handle('app:version', () => app.getVersion());
+  ipcMain.on('log:write', (_e, level, msg) => logLine(String(level).slice(0, 12), msg));
+  ipcMain.handle('log:show', () => { const f = logFile(); if (!fs.existsSync(f)) logLine('info', 'Registro creado.'); shell.showItemInFolder(f); return f; });
+  ipcMain.handle('backup:save', async (_e, text) => {
+    const stamp = new Date().toISOString().slice(0, 10);
+    const r = await dialog.showSaveDialog(win, {title: 'Respaldar ajustes', defaultPath: `LZ-Nest-ajustes-${stamp}.json`, filters: [{name: 'Respaldo de LZ Nest', extensions: ['json']}]});
+    if (r.canceled) return null;
+    fs.writeFileSync(r.filePath, text, 'utf8'); return r.filePath;
+  });
+  ipcMain.handle('backup:open', async () => {
+    const r = await dialog.showOpenDialog(win, {title: 'Restaurar ajustes', properties: ['openFile'], filters: [{name: 'Respaldo de LZ Nest', extensions: ['json']}]});
+    if (r.canceled || !r.filePaths[0]) return null;
+    const st = fs.statSync(r.filePaths[0]); if (st.size > 20 * 1024 * 1024) return null;
+    return fs.readFileSync(r.filePaths[0], 'utf8');
+  });
   // Pedidos: lista y proyecto de cada pedido, guardados en esta computadora.
   const ordersDir = () => { const d = path.join(app.getPath('userData'), 'pedidos'); fs.mkdirSync(d, {recursive: true}); return d; };
   const safeId = (id) => /^[a-z0-9]{4,40}$/i.test(String(id)) ? String(id) : null;
@@ -351,11 +381,45 @@ app.whenReady().then(() => {
     ? [path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts'), path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'Windows', 'Fonts')]
     : ['/usr/share/fonts', '/usr/local/share/fonts', path.join(app.getPath('home'), '.fonts'), path.join(app.getPath('home'), '.local', 'share', 'fonts')];
   let fontList = null;
+  /** Nombre real de la fuente (familia y estilo) leyendo solo la tabla «name» del archivo. */
+  const styleRank = (st) => { const x = String(st).toLowerCase(); return x === 'regular' || x === 'normal' ? 0 : x === 'italic' ? 1 : x === 'bold' ? 2 : x === 'bold italic' ? 3 : 4; };
+  function fontNames(file) {
+    let fd;
+    try {
+      fd = fs.openSync(file, 'r');
+      const rd = (pos, len) => { const b = Buffer.alloc(len); const n = fs.readSync(fd, b, 0, len, pos); return b.subarray(0, n); };
+      const head = rd(0, 12);
+      if (head.length < 12) return null;
+      const numTables = head.readUInt16BE(4);
+      if (numTables > 200) return null;
+      const dir = rd(12, numTables * 16);
+      let off = -1, len = 0;
+      for (let i = 0; i < numTables; i++) if (dir.toString('latin1', i * 16, i * 16 + 4) === 'name') { off = dir.readUInt32BE(i * 16 + 8); len = dir.readUInt32BE(i * 16 + 12); }
+      if (off < 0 || len > 1 << 20) return null;
+      const t = rd(off, len), count = t.readUInt16BE(2), strOff = t.readUInt16BE(4), found = {};
+      for (let i = 0; i < count; i++) {
+        const r = 6 + i * 12; if (r + 12 > t.length) break;
+        const plat = t.readUInt16BE(r), lang = t.readUInt16BE(r + 4), id = t.readUInt16BE(r + 6), l = t.readUInt16BE(r + 8), o = t.readUInt16BE(r + 10);
+        if (![1, 2, 4, 16, 17].includes(id)) continue;
+        const raw = t.subarray(strOff + o, strOff + o + l); let str;
+        if (plat === 3 || plat === 0) { const sw = Buffer.from(raw); sw.swap16?.(); str = sw.toString('utf16le'); } else if (plat === 1 && lang === 0) str = raw.toString('latin1'); else continue;
+        // Preferencia: español, luego inglés (EE. UU.), luego cualquiera.
+        const score = lang === 0x0C0A || lang === 0x080A ? 3 : lang === 0x0409 || (plat === 1 && lang === 0) ? 2 : 1;
+        if (!found[id] || found[id].score < score) found[id] = {str: str.replace(/\0/g, '').trim(), score};
+      }
+      const family = (found[16] || found[1])?.str, style = (found[17] || found[2])?.str, full = found[4]?.str;
+      return family ? {family, style: style || 'Regular', full} : null;
+    } catch { return null; } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch {} }
+  }
   ipcMain.handle('fonts:list', () => {
     if (fontList) return fontList;
     const out = [], walk = (d, depth = 0) => { let items = []; try { items = fs.readdirSync(d, {withFileTypes: true}); } catch { return; } for (const it of items) { const p = path.join(d, it.name); if (it.isDirectory() && depth < 4) walk(p, depth + 1); else if (/\.(ttf|otf)$/i.test(it.name)) out.push(p); } };
     for (const d of fontDirs()) walk(d);
-    fontList = out.map((file) => ({file, name: path.basename(file).replace(/\.(ttf|otf)$/i, '').replace(/[-_]+/g, ' ')})).sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    fontList = out.map((file) => {
+      const fallback = path.basename(file).replace(/\.(ttf|otf)$/i, '').replace(/[-_]+/g, ' ');
+      const n = fontNames(file) || {};
+      return {file, family: n.family || fallback, style: n.style || 'Regular', name: n.full || (n.family ? `${n.family} ${n.style || ''}`.trim() : fallback)};
+    }).sort((a, b) => a.family.localeCompare(b.family, 'es') || styleRank(a.style) - styleRank(b.style) || a.style.localeCompare(b.style, 'es'));
     return fontList;
   });
   ipcMain.handle('fonts:read', (_e, file) => {

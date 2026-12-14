@@ -206,3 +206,75 @@ export function smartOrder(paths, origin = [0, 0]) {
   return out;
 }
 export function travelOf(paths, origin = [0, 0]) { let at = origin, L = 0; for (const p of paths) { if (!p.points.length) continue; L += dist2(at, p.points[0]); at = p.closed ? p.points[0] : p.points.at(-1); } return L; }
+
+/* ------------------------------------------------------------ kerf y puentes */
+const ringAreaSigned = (r) => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j][0] + r[i][0]) * (r[j][1] - r[i][1]); return a / 2; };
+function inRingK([x, y], r) {
+  let inside = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, yi] = r[i], [xj, yj] = r[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+const ringBox = (r) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of r) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; } return [x0, y0, x1, y1]; };
+/** Parte un contorno cerrado en tramos abiertos dejando `count` puentes de `width` mm repartidos parejo. */
+export function splitTabs(points, count, width) {
+  const n = points.length, cum = [0];
+  for (let i = 1; i <= n; i++) { const a = points[i - 1], b = points[i % n]; cum.push(cum[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+  const L = cum[n];
+  if (!(L > count * width * 3)) return null;
+  const at = (s) => { s = ((s % L) + L) % L; let i = 1; while (i < n && cum[i] < s) i++; const a = points[i - 1], b = points[i % n], seg = cum[i] - cum[i - 1] || 1, t = (s - cum[i - 1]) / seg; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
+  const segs = [];
+  for (let j = 0; j < count; j++) {
+    const s0 = L * (j + 0.5) / count + width / 2, s1 = L * (j + 1.5) / count - width / 2;
+    // Se recorren los vértices en orden a partir de s0.
+    const pts = [at(s0)];
+    for (let k = 1; k <= 2 * n; k++) { const v = cum[((k - 1) % n) + 1] + (k > n ? L : 0); if (v > s0 + 1e-9 && v < s1 - 1e-9) pts.push(points[k % n]); }
+    pts.push(at(s1));
+    segs.push({points: pts, closed: false});
+  }
+  return segs;
+}
+/**
+ * Compensa el ancho del rayo (kerf) en las líneas rojas cerradas: los contornos exteriores crecen
+ * kerf/2 y los huecos se encogen kerf/2, para que las piezas salgan a la medida. Además deja puentes
+ * (micro-uniones) en los contornos exteriores si se piden. Devuelve los elementos nuevos.
+ * `offset(ring, d)` desplaza un anillo d mm (positivo = hacia afuera). Los elementos con noKerf
+ * (p. ej. los que vienen de Box, que ya compensa) solo reciben puentes.
+ */
+export function compensateCut(elements, {kerf = 0, tabs = null, offset = null} = {}) {
+  const k = kerf > 0 && offset ? kerf / 2 : 0;
+  const useTabs = !!(tabs?.enabled && tabs.count > 0 && tabs.width > 0);
+  if (!k && !useTabs) return elements;
+  const out = [], cutEls = [];
+  for (const e of elements) {
+    const sc = e.stroke && colorRole(e.stroke.color) === 'cut', fc = e.fill && colorRole(e.fill.color) === 'cut';
+    if (!sc && !fc) { out.push(e); continue; }
+    const rest = {...e, stroke: sc ? null : e.stroke, fill: fc ? null : e.fill};
+    if (rest.stroke || rest.fill) out.push(rest);
+    const c = {...e, id: e.id + '-k', fill: null, stroke: {color: sc ? e.stroke.color : e.fill.color, widthMm: e.stroke?.widthMm || 0.1}, subpaths: e.subpaths.map((s) => ({...s}))};
+    out.push(c); cutEls.push(c);
+  }
+  const rings = [];
+  for (const e of cutEls) e.subpaths.forEach((s, i) => { if (s.closed && s.points.length > 2) rings.push({e, i, pts: s.points, box: ringBox(s.points), area: Math.abs(ringAreaSigned(s.points))}); });
+  for (const r of rings) {
+    let depth = 0;
+    for (const o of rings) {
+      if (o === r || o.area <= r.area) continue;
+      if (r.box[0] < o.box[0] || r.box[1] < o.box[1] || r.box[2] > o.box[2] || r.box[3] > o.box[3]) continue;
+      if (inRingK(r.pts[0], o.pts)) depth++;
+    }
+    r.depth = depth;
+  }
+  const repl = new Map();
+  for (const r of rings) {
+    let pts = r.pts;
+    if (k && !r.e.noKerf) { const moved = offset(pts, r.depth % 2 ? -k : k); if (moved && moved.length > 2) pts = moved; }
+    let subs = [{points: pts, closed: true}];
+    if (useTabs && r.depth % 2 === 0) { const t = splitTabs(pts, Math.round(tabs.count), tabs.width); if (t) subs = t; }
+    repl.set(r.e.id + '#' + r.i, subs);
+  }
+  for (const e of cutEls) e.subpaths = e.subpaths.flatMap((s, i) => repl.get(e.id + '#' + i) || [s]);
+  return out;
+}

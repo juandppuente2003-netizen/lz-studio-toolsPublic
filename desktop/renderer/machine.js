@@ -6,7 +6,7 @@
 const PENDING = ['pulsing', 'sending', 'sent', 'pausing', 'paused', 'resuming', 'cancelling', 'recovering', 'error', 'awaiting', 'continuing'];
 const REQUIRED = ['persistent-pairing', 'disconnect', 'priority-stop', 'jog', 'current-origin', 'automatic-completion', 'pause-resume', 'automatic-cancel-recovery', 'cancel-keeps-usb', 'operations-v2', 'raster-1bit', 'operation-pauses', 'unlock-rail', 'engrave-500'];
 
-export function createMachine({api, $, buildJob, describeJob, confirm, onChange, toast, rotary = () => false, registro = null, onJobDone = null}) {
+export function createMachine({api, $, buildJob, describeJob, confirm, onChange, toast, rotary = () => false, registro = null, onJobDone = null, timeFactor = () => 1}) {
   let machine = null, health = null, info = null, active = false, requesting = false, controlBusy = false, lastState = null, timer = null, epoch = 0, polling = false;
   let clock = {start: 0, spent: 0, total: 0}, jobMeta = null;
 
@@ -90,12 +90,20 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
       }
       if (s.outcome?.operation === 'cut') toast(s.outcome.result === 'cancelled' ? 'Trabajo cancelado.' : s.outcome.result === 'simulated' ? 'Simulación terminada.' : 'Trabajo terminado.', s.outcome.result === 'cancelled' ? 'warn' : 'ok');
     } else if (s.state === 'sending') {
-      prog.hidden = false; prog.value = s.percent || 0;
-      setMsg(['home', 'jog', 'goto'].includes(s.operation) ? 'Moviendo cabezal…' : `Ejecutando · datos enviados a la placa: ${s.percent || 0}% (no es el avance físico).`);
+      const t = clock.total && s.operation === 'cut' ? timeLeft() : null;
+      prog.hidden = false; prog.value = t ? t.pct : s.percent || 0;
+      setMsg(['home', 'jog', 'goto'].includes(s.operation) ? 'Moviendo cabezal…' : t ? `Cortando · ${t.text} · datos en la placa: ${s.percent || 0}%` : `Ejecutando · datos enviados a la placa: ${s.percent || 0}% (no es el avance físico).`);
     } else if (s.state === 'sent' && s.canContinue) { prog.hidden = true; setMsg(s.message); }
-    else if (s.state === 'sent') { prog.hidden = true; setMsg('Todos los datos llegaron a la placa. La máquina sigue trabajando hasta que indique fin.'); }
+    else if (s.state === 'sent') { const t = clock.total ? timeLeft() : null; prog.hidden = !t; if (t) prog.value = t.pct; setMsg(`Todos los datos llegaron a la placa. La máquina sigue trabajando hasta que indique fin.${t ? ' ' + t.text + '.' : ''}`); }
     else if (PENDING.includes(s.state)) { if (s.state === 'error') stopPolling(); setMsg(s.message, s.state === 'error'); }
     paint();
+  }
+  /** Avance físico estimado por tiempo: el estimado se corrige con lo que de verdad tardaron los trabajos anteriores. */
+  function timeLeft() {
+    const spent = clock.spent + (clock.start ? (Date.now() - clock.start) / 1000 : 0);
+    const total = clock.total * Math.min(3, Math.max(0.8, Number(timeFactor()) || 1));
+    const left = total - spent, mm = (x) => { x = Math.max(0, Math.round(x)); return x < 60 ? `${x} s` : `${Math.floor(x / 60)} min ${String(x % 60).padStart(2, '0')} s`; };
+    return {pct: Math.min(99, Math.round(100 * spent / Math.max(1, total))), text: left > 5 ? `llevas ${mm(spent)} · faltan ≈ ${mm(left)}` : `llevas ${mm(spent)} · terminando…`};
   }
   function stopPolling() { clearInterval(timer); timer = null; }
   function startPolling() { stopPolling(); timer = setInterval(poll, 700); }

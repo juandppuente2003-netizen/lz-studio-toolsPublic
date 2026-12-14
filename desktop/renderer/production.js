@@ -79,6 +79,7 @@ export const MAINT = [
 export const loadHistory = () => { try { return JSON.parse(localStorage.getItem(HKEY) || '[]'); } catch { return []; } };
 export function addHistory(entry) { const h = loadHistory(); h.unshift(entry); try { localStorage.setItem(HKEY, JSON.stringify(h.slice(0, 300))); } catch {} return h; }
 export function loadMaint() { try { return {tubeSeconds: 0, done: {}, ...JSON.parse(localStorage.getItem(MKEY) || '{}')}; } catch { return {tubeSeconds: 0, done: {}}; } }
+export function saveHistory(h) { try { localStorage.setItem(HKEY, JSON.stringify((Array.isArray(h) ? h : []).slice(0, 300))); } catch {} }
 export function saveMaint(m) { try { localStorage.setItem(MKEY, JSON.stringify(m)); } catch {} }
 /** Tareas vencidas: horas de tubo desde la última vez. */
 export function dueTasks(m) { const h = m.tubeSeconds / 3600; return MAINT.map((t) => ({...t, since: h - (m.done[t.id] ?? 0)})).map((t) => ({...t, due: t.since >= t.every})); }

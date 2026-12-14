@@ -14,16 +14,20 @@ import {initShell} from './shell.js';
 import {ICONS} from './vendor/icons.js';
 import {adjustImage} from './imaging.js';
 import {openPreview} from './preview.js';
-import {ROLES, loadFont, fontName, textGeometry, shapeGeometry, maskFromImage, traceMask, ringsToImage, offsetRings} from './design.js';
+import {offsetRing, ROLES, loadFont, fontName, textGeometry, shapeGeometry, maskFromImage, traceMask, ringsToImage, offsetRings} from './design.js';
 import {loadImage} from './imaging.js';
 import {createCamera, homography} from './camera.js';
-import {smartOrder} from './job-extra.js';
-import {DEFAULT_MATERIALS, OP_KEY, costOf, buildTestGrid, loadHistory, addHistory, loadMaint, saveMaint, dueTasks, MAINT} from './production.js';
+import {smartOrder, compensateCut} from './job-extra.js';
+import {DEFAULT_MATERIALS, OP_KEY, costOf, buildTestGrid, loadHistory, addHistory, saveHistory, loadMaint, saveMaint, dueTasks, MAINT} from './production.js';
 import {mul, apply as applyM, boundsOf} from './lib/svg-import.js';
 
 const $ = (id) => document.getElementById(id);
 const lz = window.lz || devBridge();
 const SETTINGS_KEY = 'lznest-settings-v1';
+// Registro de errores: lo que falle en la interfaz queda en un archivo que se puede mandar.
+const logErr = (kind, e) => { try { lz.log?.write(kind, e?.stack || e?.message || String(e)); } catch {} };
+window.addEventListener('error', (e) => logErr('ui', e.error || `${e.message} @ ${e.filename}:${e.lineno}`));
+window.addEventListener('unhandledrejection', (e) => logErr('ui', e.reason));
 const DEFAULTS = {
   bed: {width: 400, height: 400},
   sheet: {width: 400, height: 400, x: 0, y: 0},
@@ -31,9 +35,10 @@ const DEFAULTS = {
   useHoles: true, multiSheet: true, split: true, smartOrder: true, board: 'M3', maxPower: 100,
   rotary: {enabled: false, scale: 1, diameter: 0},
   materials: null, material: 'mdf3', rate: 60, currency: '$',
+  kerf: 0, tabs: {enabled: false, count: 2, width: 0.6},
   settingsVersion: 2,
 };
-const mergeSettings = (v) => ({...DEFAULTS, materials: structuredClone(DEFAULT_MATERIALS), ...v, bed: {...DEFAULTS.bed, ...v?.bed}, sheet: {...DEFAULTS.sheet, ...v?.sheet}, rotary: {...DEFAULTS.rotary, ...v?.rotary}});
+const mergeSettings = (v) => ({...DEFAULTS, materials: structuredClone(DEFAULT_MATERIALS), ...v, bed: {...DEFAULTS.bed, ...v?.bed}, sheet: {...DEFAULTS.sheet, ...v?.sheet}, rotary: {...DEFAULTS.rotary, ...v?.rotary}, tabs: {...DEFAULTS.tabs, ...v?.tabs}});
 
 /* ------------------------------------------------------------ estado */
 const S = {
@@ -79,6 +84,7 @@ function markDirty() {
 
 /* ------------------------------------------------------------ avisos */
 function toast(text, kind = 'info', ms = 4200, actions = []) {
+  if (kind === 'err') logErr('aviso', text);
   const t = document.createElement('div'); t.className = 'toast ' + kind; t.textContent = text;
   if (actions.length) {
     const row = document.createElement('div'); row.className = 'toast-actions';
@@ -87,7 +93,7 @@ function toast(text, kind = 'info', ms = 4200, actions = []) {
   }
   $('toasts').append(t); setTimeout(() => t.remove(), ms);
 }
-function status(text, err = false) { const s = $('statusText'); s.textContent = text; s.classList.toggle('err', err); }
+function status(text, err = false) { const s = $('statusText'); s.textContent = text; s.classList.toggle('err', err); if (err) logErr('aviso', text); }
 /** Diálogo propio. Devuelve el valor del botón pulsado (o '' si se cierra). */
 function modal(title, bodyNode, actions) {
   const d = $('modal');
@@ -158,10 +164,18 @@ const view = createView($('view'), {
     if (b) { const x0 = b.x + sh.x, y0 = b.y + sh.y; dx = Math.max(-x0, Math.min(dx, bed.width - (x0 + b.width))); dy = Math.max(-y0, Math.min(dy, bed.height - (y0 + b.height))); if (b.width > bed.width) dx = -x0; if (b.height > bed.height) dy = -y0; }
     for (const i of S.instances) if (S.selection.has(i.id)) { i.x += dx; i.y += dy; }
     paintSelection();
+    return [dx, dy];
+  },
+  // Guías inteligentes: la selección se pega a orillas y centros de la hoja y de las otras piezas.
+  snapTargets() {
+    const sb = sheetBox(), xs = [0, sb.width / 2, sb.width], ys = [0, sb.height / 2, sb.height];
+    for (const i of sheetInstances()) { if (S.selection.has(i.id)) continue; const b = instanceBounds(geomOf(i.part), i); xs.push(b.x, b.x + b.width / 2, b.x + b.width); ys.push(b.y, b.y + b.height / 2, b.y + b.height); }
+    return {xs, ys};
   },
   endChange() { afterLayoutChange(); },
   onZoom: (z) => { $('zoomLabel').textContent = Math.round(z * 100 / 2) + '%'; },
-  onContext: (ev, inst) => openContextMenu(ev, inst),
+  onContext: (ev, inst, mm) => openContextMenu(ev, inst, mm),
+  onDoubleClick: (inst) => { const p = inst && partById.get(inst.part); if (p?.text) textDialog(p); },
   camera: () => cameraLayer(),
   selectionBox: () => selectionBounds(),
   // Estirar en un solo eje solo si todas las piezas están a 0/90/180/270° (si no, se deformaría).
@@ -191,10 +205,13 @@ async function importFiles(files, {fromBox = false} = {}) {
       }
       else {
         const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(Error('No se pudo leer la imagen.')); im.src = f.dataUrl; });
-        design = imageDesign({name: f.name, href: f.dataUrl, pixelWidth: img.naturalWidth, pixelHeight: img.naturalHeight});
+        const widthMm = await askImageSize(f.name, img.naturalWidth, img.naturalHeight);
+        if (!widthMm) continue;
+        design = imageDesign({name: f.name, href: f.dataUrl, pixelWidth: img.naturalWidth, pixelHeight: img.naturalHeight, widthMm});
       }
       for (const issue of design.issues) if (issue.level !== 'info') toast(`${f.name}: ${issue.message}`, issue.level === 'error' ? 'err' : 'warn', 7000);
       const pieces = splitDesign(design, {split: S.settings.split, name: f.name.replace(/\.[a-z]+$/i, '')});
+      if (fromBox) for (const g of pieces) for (const e of g.elements) e.noKerf = true; // Box ya compensa el kerf
       added.push({file: f.name, design, pieces});
     } catch (e) { toast(`${f.name}: ${e.message}`, 'err', 7000); }
   }
@@ -254,6 +271,28 @@ async function askSvgScale(name, design) {
   if (!(upi > 1 && upi < 10000)) { toast('Escala no válida.', 'warn'); return null; }
   S.settings.svgScale = {upi, ask: !rc.checked}; saveSettings();
   return upi;
+}
+/** Tamaño de una foto al importarla: por resolución (ppp) o escribiendo el ancho/alto. Devuelve el ancho en mm. */
+async function askImageSize(name, pw, ph) {
+  const st = S.settings.imgSize || {dpi: 254, ask: true};
+  const fitW = (w) => { const sb = sheetBox(); const k = Math.min(1, sb.width / w, sb.height / (w * ph / pw)); return w * k; };
+  if (st.ask === false) return fitW(pw * 25.4 / st.dpi);
+  const dpi = numIn(st.dpi, 10, 2400, 1), wIn = numIn(0, 0.1, 5000, 0.1), hIn = numIn(0, 0.1, 5000, 0.1);
+  const paint = () => { const w = pw * 25.4 / (Number(dpi.value) || 254); wIn.value = w.toFixed(1); hIn.value = (w * ph / pw).toFixed(1); };
+  dpi.oninput = paint;
+  wIn.oninput = () => { const v = Number(wIn.value); if (v > 0) { dpi.value = (pw * 25.4 / v).toFixed(1); hIn.value = (v * ph / pw).toFixed(1); } };
+  hIn.oninput = () => { const v = Number(hIn.value); if (v > 0) { const w = v * pw / ph; dpi.value = (pw * 25.4 / w).toFixed(1); wIn.value = w.toFixed(1); } };
+  paint();
+  const presets = el('div', 'row gap wrap');
+  for (const [v, t] of [[96, '96 ppp (pantalla)'], [254, '254 ppp (grabado)'], [300, '300 ppp (impresión)']]) { const b = el('button', 'btn', t); b.type = 'button'; b.onclick = () => { dpi.value = v; paint(); }; presets.append(b); }
+  const g = el('div', 'grid3'); g.append(labeled('Resolución (ppp)', dpi), labeled('Ancho (mm)', wIn), labeled('Alto (mm)', hIn));
+  const remember = el('label', 'check'); const rc = el('input'); rc.type = 'checkbox'; remember.append(rc, document.createTextNode(' Usar siempre esta resolución y no volver a preguntar (se cambia en ⚙)'));
+  const r = await modal('Tamaño de la imagen', [el('p', '', `«${name}» mide ${pw} × ${ph} píxeles. ¿De qué tamaño la quieres?`), presets, g, remember], [{label: 'Cancelar', value: 'no'}, {label: 'Abrir', value: 'yes', kind: 'primary'}]);
+  if (r !== 'yes') return null;
+  const d = Number(dpi.value);
+  if (!(d >= 10 && d <= 2400)) { toast('Resolución no válida.', 'warn'); return null; }
+  S.settings.imgSize = {dpi: d, ask: !rc.checked}; saveSettings();
+  return pw * 25.4 / d;
 }
 /** Escala un diseño entero (coordenadas del documento) por f. */
 function scaleDesign(d, f) {
@@ -396,6 +435,25 @@ function duplicateSelection() {
   for (const i of S.instances.filter((x) => S.selection.has(x.id))) { const c = {...i, id: uid('i'), x: i.x + 5, y: i.y + 5}; S.instances.push(c); ids.push(c.id); }
   S.selection = new Set(ids); refreshAll();
 }
+/* Portapapeles interno: copias de piezas (también entre hojas). */
+let clip = null;
+function copySelection(cut = false) {
+  const sel = selected(); if (!sel.length || S.nesting) return;
+  clip = {items: sel.map((i) => ({part: i.part, x: i.x, y: i.y, rot: i.rot, sheet: i.sheet})), parts: new Map(sel.map((i) => [i.part, partById.get(i.part)])), pastes: 0};
+  if (cut) { commit(); S.instances = S.instances.filter((i) => !S.selection.has(i.id)); S.selection.clear(); refreshAll(); status(`${sel.length} pieza${sel.length === 1 ? '' : 's'} cortada${sel.length === 1 ? '' : 's'}. Ctrl+V para pegar.`); }
+  else status(`${sel.length} pieza${sel.length === 1 ? '' : 's'} copiada${sel.length === 1 ? '' : 's'}. Ctrl+V para pegar (también en otra hoja).`);
+}
+function pasteClip(at = null) {
+  if (!clip || S.nesting) return;
+  commit();
+  for (const [id, part] of clip.parts) if (!partById.has(id) && part) { S.parts.push(part); partById.set(id, part); }
+  const same = clip.items.some((i) => i.sheet === S.sheet), k = same || at ? ++clip.pastes : 0;
+  let ox = same && !at ? 5 * k : 0, oy = ox;
+  if (at) { const sh = sheetBox(), cx = clip.items.reduce((s, i) => s + i.x, 0) / clip.items.length, cy = clip.items.reduce((s, i) => s + i.y, 0) / clip.items.length; ox = at[0] - sh.x - cx; oy = at[1] - sh.y - cy; }
+  const ids = [];
+  for (const it of clip.items) { if (!partById.has(it.part)) continue; const inst = {id: uid('i'), part: it.part, sheet: S.sheet, x: it.x + ox, y: it.y + oy, rot: it.rot}; S.instances.push(inst); ids.push(inst.id); }
+  S.selection = new Set(ids); syncPlan(); refreshAll();
+}
 window.addEventListener('keydown', (e) => {
   if ($('modal').open || document.querySelector('main.layout').hidden) return;
   const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName);
@@ -407,6 +465,9 @@ window.addEventListener('keydown', (e) => {
   if (ctrl && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); return; }
   if (ctrl && e.key.toLowerCase() === 'y') { e.preventDefault(); doRedo(); return; }
   if (ctrl && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicateSelection(); return; }
+  if (ctrl && e.key.toLowerCase() === 'c') { e.preventDefault(); copySelection(); return; }
+  if (ctrl && e.key.toLowerCase() === 'x') { e.preventDefault(); copySelection(true); return; }
+  if (ctrl && e.key.toLowerCase() === 'v') { e.preventDefault(); pasteClip(); return; }
   if (ctrl && e.key.toLowerCase() === 'g') { e.preventDefault(); e.shiftKey ? ungroupSelection() : groupSelection(); return; }
   if (ctrl && e.key.toLowerCase() === 'a') { e.preventDefault(); S.selection = new Set(sheetInstances().map((i) => i.id)); paintSelection(); return; }
   const step = e.shiftKey ? 10 : 1;
@@ -446,6 +507,8 @@ function transformPart(partId, m) {
     rings: g.rings.map((r) => r.map(f)), area: g.area * det,
     width: Math.abs(m[0]) * g.width + Math.abs(m[2]) * g.height, height: Math.abs(m[1]) * g.width + Math.abs(m[3]) * g.height};
   p.geom = geom;
+  // Texto editable: una escala pareja se recuerda en el alto; espejo o estirado lo dejan como dibujo.
+  if (p.text) { const uni = Math.abs(m[1]) < 1e-9 && Math.abs(m[2]) < 1e-9 && m[0] > 0 && Math.abs(m[0] - m[3]) < 1e-6; p.text = uni ? {...p.text, height: p.text.height * m[0], spacing: p.text.spacing * m[0]} : null; }
 }
 let numLock = true;
 function paintNumbar() {
@@ -568,17 +631,20 @@ async function imageAdjustDialog() {
   if (r === 'orig') applyImage(null, 'Imagen original restaurada.');
 }
 
-function openContextMenu(ev, inst) {
+function openContextMenu(ev, inst, mm = null) {
   const menu = $('ctxmenu'), sel = selected(), any = sel.length > 0, imgs = imageParts().length > 0;
   const items = [];
   const add = (label, run, {key = '', disabled = false} = {}) => items.push({label, run, key, disabled});
   const sep = (head) => items.push({sep: true, head});
   if (any) {
+    add('Copiar', () => copySelection(), {key: 'Ctrl+C'});
+    add('Cortar', () => copySelection(true), {key: 'Ctrl+X'});
     add('Duplicar', duplicateSelection, {key: 'Ctrl+D'});
     add('Girar 90° a la derecha', () => rotateSelection(90), {key: 'R'});
     add('Girar 90° a la izquierda', () => rotateSelection(-90), {key: 'Shift+R'});
     add('Espejo horizontal', () => mirrorSelection(true));
     add('Espejo vertical', () => mirrorSelection(false));
+    if (sel.length === 1 && partById.get(sel[0].part)?.text) add('Editar texto…', () => textDialog(partById.get(sel[0].part)), {key: 'Doble clic'});
     add('Repetir en matriz…', arrayDialog, {disabled: sel.length !== 1});
     add('Contorno desplazado (offset)…', offsetDialog, {disabled: sel.length !== 1});
     if (imgs) add('Trazar imagen (a vector)…', traceDialog, {disabled: sel.length !== 1});
@@ -605,6 +671,7 @@ function openContextMenu(ev, inst) {
     add('Mandar a la bandeja', toTray);
     add('Eliminar de la hoja', deleteSelection, {key: 'Supr'});
   } else {
+    add('Pegar aquí', () => pasteClip(mm), {key: 'Ctrl+V', disabled: !clip});
     add('Importar diseños…', pickFiles, {key: 'Ctrl+I'});
     add('Seleccionar todo', () => { S.selection = new Set(sheetInstances().map((i) => i.id)); paintSelection(); }, {key: 'Ctrl+A'});
     add('Acomodar todo', () => startNesting());
@@ -656,23 +723,38 @@ const roleSelect = (def) => { const sel = el('select'); for (const [k, r] of Obj
 const labeled = (label, input) => { const l = el('label', '', label); l.append(input); return l; };
 const numIn = (v, min, max, step = 'any') => { const i = el('input'); i.type = 'number'; i.value = v; i.min = min; i.max = max; i.step = step; return i; };
 let fonts = null, lastFont = null;
-async function textDialog() {
+/** Texto: se elige familia y estilo; el texto queda editable (doble clic) y se rehace al cambiarlo. */
+async function textDialog(editPart = null) {
   if (!lz.fonts) { toast('El texto solo está disponible en la app de escritorio.', 'warn'); return; }
   fonts ||= await lz.fonts.list();
   if (!fonts.length) { toast('No se encontraron fuentes instaladas.', 'warn'); return; }
-  const ta = el('textarea'); ta.rows = 3; ta.value = 'LZ Studio'; ta.className = 'ta';
-  const search = el('input'); search.type = 'text'; search.placeholder = 'Buscar fuente…';
-  const sel = el('select'); sel.size = 7; sel.className = 'font-list';
-  const fill = () => { const q = search.value.toLowerCase(); sel.replaceChildren(...fonts.filter((f) => f.name.toLowerCase().includes(q)).slice(0, 400).map((f) => new Option(f.name, f.file))); if (lastFont && [...sel.options].some((o) => o.value === lastFont)) sel.value = lastFont; else if (sel.options.length) sel.selectedIndex = 0; };
-  search.oninput = fill; fill();
-  const h = numIn(10, 1, 300), sp = numIn(0, -20, 50), align = el('select'); for (const [v, t] of [['left', 'Izquierda'], ['center', 'Centro'], ['right', 'Derecha']]) align.append(new Option(t, v));
-  const role = roleSelect('raster');
+  const prevT = editPart?.text || null;
+  const families = new Map(); for (const f of fonts) { const k = f.family || f.name; if (!families.has(k)) families.set(k, []); families.get(k).push(f); }
+  const ta = el('textarea'); ta.rows = 3; ta.value = prevT?.content ?? 'LZ Studio'; ta.className = 'ta';
+  const search = el('input'); search.type = 'text'; search.placeholder = `Buscar entre ${families.size} fuentes…`;
+  const fam = el('select'); fam.size = 7; fam.className = 'font-list';
+  const style = el('select');
+  const startFile = prevT?.file || lastFont, startFam = fonts.find((f) => f.file === startFile)?.family;
+  const fillStyles = (pick = null) => { const list = families.get(fam.value) || []; style.replaceChildren(...list.map((f) => new Option(f.style || 'Regular', f.file))); if (pick && list.some((f) => f.file === pick)) style.value = pick; };
+  const fill = () => {
+    const q = search.value.trim().toLowerCase(), keep = fam.value || startFam;
+    fam.replaceChildren(...[...families.keys()].filter((k) => k.toLowerCase().includes(q)).slice(0, 500).map((k) => new Option(families.get(k).length > 1 ? `${k}  ·  ${families.get(k).length} estilos` : k, k)));
+    if (keep && [...fam.options].some((o) => o.value === keep)) fam.value = keep; else if (fam.options.length) fam.selectedIndex = 0;
+    fillStyles(startFile);
+  };
+  search.oninput = () => { fill(); draw(); };
+  fam.onchange = () => { fillStyles(); draw(); };
+  const h = numIn(prevT?.height ?? 10, 1, 300), sp = numIn(prevT?.spacing ?? 0, -20, 50), align = el('select'); for (const [v, t] of [['left', 'Izquierda'], ['center', 'Centro'], ['right', 'Derecha']]) align.append(new Option(t, v));
+  align.value = prevT?.align || 'left';
+  const role = roleSelect(prevT?.role || 'raster');
   const prev = el('canvas'); prev.width = 760; prev.height = 150; prev.className = 'text-prev';
+  const prevName = el('small', 'muted');
   let busy = 0;
   const draw = async () => {
     const n = ++busy;
+    if (!style.value) { prevName.textContent = 'Sin fuentes con ese nombre.'; return; }
     try {
-      const font = await loadFont(await lz.fonts.read(sel.value), sel.value);
+      const font = await loadFont(await lz.fonts.read(style.value), style.value);
       if (n !== busy) return;
       const g = textGeometry(font, ta.value || ' ', {height: 10, spacing: Number(sp.value) || 0, align: align.value, role: role.value});
       const ctx = prev.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, prev.width, prev.height);
@@ -681,20 +763,29 @@ async function textDialog() {
       ctx.beginPath(); for (const r of g.rings) r.forEach(([x, y], i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, 10 + (x - x0) * k, 10 + (y - y0) * k));
       if (role.value === 'raster') { ctx.fillStyle = '#000'; ctx.fill('nonzero'); } else { ctx.strokeStyle = role.value === 'cut' ? '#e00' : '#00c'; ctx.lineWidth = 1.5; ctx.stroke(); }
       prevName.textContent = fontName(font);
-    } catch (e) { prevName.textContent = 'No se pudo leer esta fuente.'; }
+    } catch { prevName.textContent = 'No se pudo leer esta fuente.'; }
   };
-  const prevName = el('small', 'muted');
-  for (const x of [ta, sel, sp, align, role]) x.addEventListener('input', draw); sel.addEventListener('change', draw);
+  fill();
+  for (const x of [ta, sp, align, role]) x.addEventListener('input', draw); style.addEventListener('change', draw);
   draw();
-  const g = el('div', 'grid2'); g.append(labeled('Alto de mayúsculas (mm)', h), labeled('Espacio entre letras (mm)', sp), labeled('Alineación', align), labeled('Qué hacer', role));
-  const r = await modal('Agregar texto', [labeled('Texto', ta), search, sel, prev, prevName, g], [{label: 'Cancelar', value: 'no'}, {label: 'Agregar', value: 'yes', kind: 'primary'}]);
-  if (r !== 'yes' || !ta.value.trim()) return;
+  const g = el('div', 'grid2'); g.append(labeled('Estilo', style), labeled('Alto de mayúsculas (mm)', h), labeled('Espacio entre letras (mm)', sp), labeled('Alineación', align), labeled('Qué hacer', role));
+  const r = await modal(editPart ? 'Editar texto' : 'Agregar texto', [labeled('Texto', ta), search, fam, prev, prevName, g, el('p', 'note', 'Doble clic sobre el texto en la hoja para volver a editarlo.')], [{label: 'Cancelar', value: 'no'}, {label: editPart ? 'Aplicar' : 'Agregar', value: 'yes', kind: 'primary'}]);
+  if (r !== 'yes' || !ta.value.trim() || !style.value) return;
   try {
-    lastFont = sel.value;
-    const font = await loadFont(await lz.fonts.read(sel.value), sel.value);
-    const t = textGeometry(font, ta.value, {height: Math.max(0.5, Number(h.value) || 10), spacing: Number(sp.value) || 0, align: align.value, role: role.value});
-    const geom = makePart(t.elements, [], role.value === 'cut' ? t.rings.map((points) => ({points, depth: 0, area: Math.abs(area(points))})) : [], ta.value.split('\n')[0].slice(0, 30));
-    addPart(geom, `Texto «${ta.value.split('\n')[0].slice(0, 20)}»`);
+    lastFont = style.value;
+    const spec = {content: ta.value, file: style.value, height: Math.max(0.5, Number(h.value) || 10), spacing: Number(sp.value) || 0, align: align.value, role: role.value};
+    const font = await loadFont(await lz.fonts.read(spec.file), spec.file);
+    const t = textGeometry(font, spec.content, {height: spec.height, spacing: spec.spacing, align: spec.align, role: spec.role});
+    const label = spec.content.split('\n')[0];
+    const geom = makePart(t.elements, [], spec.role === 'cut' ? t.rings.map((points) => ({points, depth: 0, area: Math.abs(area(points))})) : [], label.slice(0, 30));
+    if (editPart) {
+      commit();
+      editPart.geom = geom; editPart.text = spec; editPart.name = `Texto «${label.slice(0, 20)}»`;
+      syncPlan(); refreshAll(); toast('Texto actualizado (todas sus copias).', 'ok');
+    } else {
+      const inst = addPart(geom, `Texto «${label.slice(0, 20)}»`);
+      partById.get(inst.part).text = spec;
+    }
   } catch (e) { toast(e.message, 'warn'); }
 }
 async function shapeDialog() {
@@ -1159,6 +1250,7 @@ function paintFields() {
   $('optSplit').checked = s.split; $('board').value = s.board;
   $('rotaryOn').checked = s.rotary.enabled;
   $('smartOrder').checked = s.smartOrder !== false;
+  paintKerf();
   paintRotary();
 }
 
@@ -1300,14 +1392,25 @@ async function buildJob({bed, mode, origin, profile}) {
   if (problems().size) throw Error('Hay piezas encimadas o fuera de la hoja. Corrígelas (o vuelve a acomodar) antes de enviar.');
   const sb = S.settings.sheet;
   if (origin === 'home' && (sb.x + sb.width > bed.width + 1e-6 || sb.y + sb.height > bed.height + 1e-6)) throw Error(`La hoja (${fmt(sb.x + sb.width)} × ${fmt(sb.y + sb.height)} mm desde Home) no cabe en la cama del conector (${bed.width} × ${bed.height} mm).`);
+  // Kerf y puentes: solo en lo que se manda a la máquina (la pantalla muestra la medida real de la pieza).
+  const kerf = Number(S.settings.kerf) || 0, tabs = S.settings.tabs;
+  let plan = S.plan;
+  if (kerf > 0 || tabs?.enabled) {
+    const elements = compensateCut(design.elements, {kerf, tabs, offset: offsetRing});
+    const bbox = boundsOf(elements, design.images);
+    // Lo que crece con el kerf no puede salir de la cama.
+    if (bbox.x < -1e-6 || bbox.y < -1e-6 || bbox.x + bbox.width > bed.width + 1e-6 || bbox.y + bbox.height > bed.height + 1e-6) throw Error('Con el kerf, el corte queda pegado a la orilla de la cama: deja al menos medio kerf de margen.');
+    design = {...design, elements, bbox, widthMm: bbox.width, heightMm: bbox.height, layers: layersOf(elements, design.images)};
+    plan = {...S.plan, assignment: fixedAssignment(design.layers).assignment};
+  }
   const placement = identityPlacement(design);
-  const a = analyzePlan(design, placement, S.plan, bed);
+  const a = analyzePlan(design, placement, plan, bed);
   if (a.problems.length) throw Error(a.problems[0]);
   const active = a.ops.filter((o) => o.op.enabled && !o.empty);
   if (profile.board === 'M3') for (const o of active) if (!(o.op.power >= 1 && o.op.power <= 100)) throw Error(`${o.op.name}: potencia entre 1 y 100 %.`);
   const renders = new Map();
   for (const o of active) if (o.op.type === 'raster') renders.set(o.op.id, await renderEngrave(o.data.area, o.op, {rasterSVG, rasterPixels, sweepStats}));
-  const job = await buildJobV2({design, placement, plan: S.plan, bed, name: design.name, profile: {board: profile.board, maxPower: profile.maxPower}}, a, renders);
+  const job = await buildJobV2({design, placement, plan, bed, name: design.name, profile: {board: profile.board, maxPower: profile.maxPower}}, a, renders);
   interleave(job, active.filter((o) => o.op.type !== 'raster' || renders.get(o.op.id)?.sweep.burnPixels));
   // Orden inteligente: pieza por pieza, de adentro hacia afuera, y por cercanía.
   if (S.settings.smartOrder !== false) { let at = [0, 0]; for (const op of job.operations) if (op.type === 'vector' && op.paths.length) { op.paths = smartOrder(op.paths, at); const l = op.paths.at(-1); at = l.closed ? l.points[0] : l.points.at(-1); } }
@@ -1391,8 +1494,20 @@ function paintMaterials() {
 function applyMaterial(id) {
   S.settings.material = id; saveSettings();
   const m = currentMaterial();
-  if (m) { commit(); for (const op of S.plan.operations) { const v = m.ops?.[OP_KEY[op.id]]; if (v) Object.assign(op, {speed: v.speed, passes: v.passes, power: v.power ?? op.power}, v.step ? {step: v.step} : {}); } toast(`Material «${m.name}» cargado.`, 'ok'); }
+  if (m) { commit(); for (const op of S.plan.operations) { const v = m.ops?.[OP_KEY[op.id]]; if (v) Object.assign(op, {speed: v.speed, passes: v.passes, power: v.power ?? op.power}, v.step ? {step: v.step} : {}); } if (m.kerf != null) { S.settings.kerf = m.kerf; saveSettings(); paintKerf(); } toast(`Material «${m.name}» cargado.`, 'ok'); }
   paintMaterials(); paintPlan(); scheduleAnalysis();
+}
+function paintKerf() {
+  const s = S.settings; $('kerf').value = String(s.kerf ?? 0); $('tabsOn').checked = !!s.tabs?.enabled;
+  $('tabsCount').value = String(s.tabs?.count ?? 2); $('tabsWidth').value = String(s.tabs?.width ?? 0.6);
+  $('tabsCount').disabled = $('tabsWidth').disabled = !s.tabs?.enabled;
+}
+function initKerf() {
+  const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+  $('kerf').onchange = () => { S.settings.kerf = num($('kerf').value, 0, 1, 0); saveSettings(); paintKerf(); };
+  $('tabsOn').onchange = () => { S.settings.tabs = {...S.settings.tabs, enabled: $('tabsOn').checked}; saveSettings(); paintKerf(); };
+  $('tabsCount').onchange = () => { S.settings.tabs = {...S.settings.tabs, count: Math.round(num($('tabsCount').value, 1, 12, 2))}; saveSettings(); paintKerf(); };
+  $('tabsWidth').onchange = () => { S.settings.tabs = {...S.settings.tabs, width: num($('tabsWidth').value, 0.1, 5, 0.6)}; saveSettings(); paintKerf(); };
 }
 function opsSnapshot() { const out = {}; for (const op of S.plan.operations) out[OP_KEY[op.id]] = {speed: op.speed, passes: op.passes, power: op.power, ...(op.type === 'raster' ? {step: op.step} : {})}; return out; }
 async function materialDialog(base = null) {
@@ -1405,12 +1520,12 @@ async function materialDialog(base = null) {
   const name = iname.value.trim().slice(0, 40); if (!name) { toast('Escribe un nombre.', 'warn'); return; }
   ensureMaterials();
   const m = base || {id: 'm' + Date.now().toString(36)};
-  Object.assign(m, {name, price: Math.max(0, Number(iprice.value) || 0), sheet: {width: Number(iw.value) || 400, height: Number(ih.value) || 400}, ops: opsSnapshot()});
+  Object.assign(m, {name, price: Math.max(0, Number(iprice.value) || 0), sheet: {width: Number(iw.value) || 400, height: Number(ih.value) || 400}, ops: opsSnapshot(), kerf: Number(S.settings.kerf) || 0});
   if (!base) S.settings.materials.push(m);
   S.settings.material = m.id; saveSettings(); paintMaterials(); toast(`Material «${name}» guardado.`, 'ok');
 }
 $('matSelect').onchange = () => applyMaterial($('matSelect').value);
-$('matSave').onclick = () => { const m = currentMaterial(); if (!m) return; m.ops = opsSnapshot(); saveSettings(); toast(`Velocidades guardadas en «${m.name}».`, 'ok'); };
+$('matSave').onclick = () => { const m = currentMaterial(); if (!m) return; m.ops = opsSnapshot(); m.kerf = Number(S.settings.kerf) || 0; saveSettings(); toast(`Velocidades y kerf guardados en «${m.name}».`, 'ok'); };
 $('matNew').onclick = () => materialDialog();
 $('matDel').onclick = async () => { const m = currentMaterial(); if (!m) return; if ((await modal('Borrar material', el('p', '', `¿Borrar «${m.name}»? Tus diseños no cambian.`), [{label: 'Cancelar', value: 'no'}, {label: 'Borrar', value: 'yes', kind: 'danger'}])) !== 'yes') return; S.settings.materials = S.settings.materials.filter((x) => x !== m); S.settings.material = ''; saveSettings(); paintMaterials(); };
 function sheetCost(seconds, k = S.sheet) {
@@ -1439,6 +1554,7 @@ function onJobDone({result, seconds, estimated, simulation, meta}) {
     if (due.length) toast(`Mantenimiento: ${due.map((t) => t.label.toLowerCase()).join(', ')}.`, 'warn', 10000);
   }
   paintMaint();
+  notifyDone(result === 'cancelled' ? `${name}: cancelado` : `${name} terminado`, result === 'cancelled' ? 'El trabajo se canceló.' : `Tardó ${fmtTime(seconds)}.${queue?.length ? ' Pon el material de la siguiente hoja.' : ' Ya puedes sacar las piezas.'}`);
   if (seconds > 0 && estimated > 0) status(`${name}: ${fmtTime(seconds)} reales (estimado ${fmtTime(estimated)}).`);
   // Cola: siguiente hoja.
   if (queue) {
@@ -1452,6 +1568,14 @@ function onJobDone({result, seconds, estimated, simulation, meta}) {
       machine.run('cut', {skipConfirm: true, meta: {name: `Hoja ${next + 1}`, sheet: next}});
     }, 600);
   }
+}
+/** Aviso de Windows (con sonido) aunque la app esté detrás de otra ventana. */
+function notifyDone(title, body) {
+  try {
+    if (!('Notification' in window)) return;
+    const go = () => { const n = new Notification(title, {body, silent: false}); n.onclick = () => window.focus(); };
+    if (Notification.permission === 'granted') go(); else if (Notification.permission !== 'denied') Notification.requestPermission().then((p) => p === 'granted' && go());
+  } catch (e) { logErr('aviso', e); }
 }
 async function startQueue() {
   const sheets = [...new Set(S.instances.filter((i) => i.sheet >= 0).map((i) => i.sheet))].sort((a, b) => a - b);
@@ -1573,6 +1697,8 @@ function paintOrders() {
 /* ------------------------------------------------------------ máquina */
 const machine = createMachine({
   api: lz.k40, $, buildJob, describeJob, toast, rotary: rotaryOn, registro, onJobDone: (d) => onJobDone(d),
+  // Factor real/estimado: mediana de los últimos trabajos reales terminados.
+  timeFactor: () => { const r = loadHistory().filter((h) => !h.simulation && h.result !== 'cancelled' && h.seconds > 20 && h.estimated > 0).slice(0, 12).map((h) => h.seconds / h.estimated).sort((a, b) => a - b); return r.length >= 2 ? r[Math.floor(r.length / 2)] : 1.15; },
   confirm: async ({title, body}) => (await modal(title, body, [{label: 'No enviar', value: 'no'}, {label: 'Iniciar', value: 'yes', kind: 'primary'}])) === 'yes',
   onChange: () => view.redraw(),
 });
@@ -1632,6 +1758,30 @@ function exportSheetSVG() {
   lz.files.exportSvg(svg, `hoja-${S.sheet + 1}.svg`).then((p) => p && toast('SVG exportado.', 'ok'));
 }
 
+/* ------------------------------------------------------------ respaldo de ajustes */
+async function backupSettings() {
+  if (!lz.backup) { toast('Solo en la app de escritorio.', 'info'); return; }
+  const data = {app: 'lz-nest-backup', version: 1, created: new Date().toISOString(), appVersion: lz.app?.version ? await lz.app.version() : null, settings: S.settings, history: loadHistory(), maint: loadMaint(), orders};
+  const p = await lz.backup.save(JSON.stringify(data, null, 1));
+  if (p) toast('Respaldo guardado.', 'ok');
+}
+async function restoreSettings() {
+  if (!lz.backup) { toast('Solo en la app de escritorio.', 'info'); return false; }
+  const text = await lz.backup.open(); if (!text) return false;
+  let d; try { d = JSON.parse(text); } catch { toast('El archivo no es un respaldo válido.', 'err'); return false; }
+  if (d?.app !== 'lz-nest-backup' || !d.settings) { toast('El archivo no es un respaldo de LZ Nest.', 'err'); return false; }
+  const what = [`${(d.settings.materials || []).length} materiales`, `${(d.history || []).length} trabajos en el historial`, `${(d.orders || []).length} pedidos`].join(', ');
+  const r = await modal('Restaurar respaldo', [el('p', '', `Respaldo del ${String(d.created || '').slice(0, 10) || 'día desconocido'}: ${what}.`), el('p', 'note', 'Reemplaza los ajustes, el historial y los pedidos de esta computadora. Los proyectos abiertos no cambian.')], [{label: 'Cancelar', value: 'no'}, {label: 'Restaurar', value: 'yes', kind: 'primary'}]);
+  if (r !== 'yes') return true;
+  S.settings = mergeSettings(d.settings); saveSettings();
+  if (Array.isArray(d.history)) saveHistory(d.history);
+  if (d.maint && typeof d.maint === 'object') saveMaint(d.maint);
+  if (Array.isArray(d.orders)) { orders = d.orders; await saveOrders(); paintOrders(); }
+  paintFields(); paintMaterials(); paintMaint(); machine.paint(); afterSettings(); view.fit();
+  toast('Respaldo restaurado.', 'ok');
+  return true;
+}
+
 /* ------------------------------------------------------------ ajustes */
 async function openSettings() {
   const s = S.settings;
@@ -1647,17 +1797,29 @@ async function openSettings() {
   svgSel.append(new Option('Preguntar al abrir', 'ask'), new Option('Siempre 72 (Illustrator)', '72'), new Option('Siempre 96 (Inkscape)', '96'), new Option('Siempre 90 (Inkscape viejo)', '90'));
   svgSel.value = ss.ask === false && [72, 96, 90].includes(ss.upi) ? String(ss.upi) : 'ask';
   const lsv = el('label', '', 'SVG sin medidas'); lsv.append(svgSel);
-  const grid = el('div', 'grid2'); grid.append(lw, lh, lr, lc, lsv);
+  const imgSel = el('select'); const is = s.imgSize || {dpi: 254, ask: true};
+  imgSel.append(new Option('Preguntar al abrir', 'ask'), new Option('Siempre 96 ppp', '96'), new Option('Siempre 254 ppp', '254'), new Option('Siempre 300 ppp', '300'));
+  imgSel.value = is.ask === false && [96, 254, 300].includes(is.dpi) ? String(is.dpi) : 'ask';
+  const lim = el('label', '', 'Fotos PNG / JPG'); lim.append(imgSel);
+  const grid = el('div', 'grid2'); grid.append(lw, lh, lr, lc, lsv, lim);
+  const tools = el('div', 'row gap wrap settings-tools');
+  const bk = el('button', 'btn', 'Respaldar ajustes…'), rs = el('button', 'btn', 'Restaurar respaldo…'), lg = el('button', 'btn', 'Ver registro de errores');
+  for (const b of [bk, rs, lg]) b.type = 'button';
+  bk.onclick = backupSettings; rs.onclick = () => $('modal').close('restore');
+  lg.onclick = () => lz.log ? lz.log.show() : toast('Solo en la app de escritorio.', 'info');
+  tools.append(bk, rs, lg);
   const conn = machine.machine?.bed;
-  const body = [grid, el('p', 'note', 'Es el área que recorre tu láser desde Home (esquina superior izquierda). La K40 estándar de este taller es 400 × 400 mm.'),
+  const body = [grid, tools, el('p', 'note', 'El respaldo guarda materiales, velocidades, cámara, escalas, historial y pedidos en un archivo. Si algo falla, el registro de errores es el archivo que hay que mandar.'), el('p', 'note', 'Es el área que recorre tu láser desde Home (esquina superior izquierda). La K40 estándar de este taller es 400 × 400 mm.'),
     el('p', 'note', conn ? `El conector está configurado a ${conn.width} × ${conn.height} mm: los trabajos se envían con esa medida y deben caber en ella.` : 'Al enviar, el trabajo debe caber en la cama configurada en el conector (400 × 400 mm por defecto).')];
   const r = await modal('Ajustes de la máquina', body, [{label: 'Cancelar', value: 'no'}, {label: 'Guardar', value: 'yes', kind: 'primary'}]);
+  if (r === 'restore') { restoreSettings(); return; }
   if (r !== 'yes') return;
   const W = Number(w.value), H = Number(h.value);
   if (!(W >= 50 && W <= 2500 && H >= 50 && H <= 2500)) { toast('Medidas entre 50 y 2500 mm.', 'warn'); return; }
   s.bed = {width: W, height: H};
   s.rate = Math.max(0, Number(rate.value) || 0); s.currency = cur.value.trim() || '$';
   s.svgScale = svgSel.value === 'ask' ? {upi: ss.upi || 72, ask: true} : {upi: Number(svgSel.value), ask: false};
+  s.imgSize = imgSel.value === 'ask' ? {dpi: is.dpi || 254, ask: true} : {dpi: Number(imgSel.value), ask: false};
   if (s.sheet.x + s.sheet.width > W || s.sheet.y + s.sheet.height > H) toast('La hoja sale de la nueva área de trabajo: ajústala en Acomodo.', 'warn', 6000);
   saveSettings(); view.fit(); afterSettings();
 }
@@ -1729,6 +1891,7 @@ async function boot() {
   $('btnProbeta').onclick = probetaDialog; $('btnQueue').onclick = startQueue; $('btnHistory').onclick = showHistory;
   paintMaterials(); paintMaint();
   $('btnPreview').onclick = $('btnPreview2').onclick = previewJob;
+  initKerf();
   $('smartOrder').onchange = () => { S.settings.smartOrder = $('smartOrder').checked; saveSettings(); };
   const shell = initShell({lz, toast, importDesigns: importFiles, busy: () => machine.busy, onShowNest: () => view.redraw(), onShowOrders: () => paintOrders(), onFromBox: (n) => {
     document.querySelector('.tab[data-tab=machine]').click();
@@ -1783,5 +1946,5 @@ function devBridge() {
     session: {save: async (t) => { session = t; }, load: async () => null}, app: {onBeforeClose() {}, close() {}, version: async () => 'dev'}};
 }
 
-window.__lznest = {dlg: {traceDialog, offsetDialog, arrayDialog, probetaDialog, quoteDialog, orderDialog, cameraCalibrate, cameraToggle}, S, paintSelection: () => paintSelection(), selBounds: () => selectionBounds(), importFiles, startNesting, buildJob, machine, problems, view, serialize, load};
+window.__lznest = {dlg: {textDialog, openSettings, traceDialog, offsetDialog, arrayDialog, probetaDialog, quoteDialog, orderDialog, cameraCalibrate, cameraToggle}, S, paintSelection: () => paintSelection(), selBounds: () => selectionBounds(), importFiles, startNesting, buildJob, machine, problems, view, serialize, load, copySelection, pasteClip, compensate: compensateCut};
 boot();

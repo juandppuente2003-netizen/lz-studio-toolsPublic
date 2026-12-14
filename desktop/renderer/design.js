@@ -142,3 +142,14 @@ export function offsetRings(rings, d, {outerOnly = true, round = true} = {}) {
   else paths = out;
   return paths.map((p) => p.map((q) => [q.X / SCALE, q.Y / SCALE])).filter((r) => r.length >= 3);
 }
+/** Desplaza un solo anillo d mm (positivo = crece) con esquinas en punta (para que los encastres queden rectos). */
+export function offsetRing(ring, d) {
+  const C = Clipper(); if (!C) return null;
+  let r = ring.map(([x, y]) => ({X: Math.round(x * SCALE), Y: Math.round(y * SCALE)}));
+  if (!C.Clipper.Orientation(r)) r = r.reverse();
+  const co = new C.ClipperOffset(4, 0.01 * SCALE); co.AddPath(r, C.JoinType.jtMiter, C.EndType.etClosedPolygon);
+  const out = new C.Paths(); co.Execute(out, d * SCALE);
+  let best = null, bestA = 0;
+  for (const p of out) { const a = Math.abs(C.Clipper.Area(p)); if (a > bestA) { bestA = a; best = p; } }
+  return best ? best.map((q) => [q.X / SCALE, q.Y / SCALE]) : null;
+}

@@ -25,6 +25,14 @@ contextBridge.exposeInMainWorld('lz', {
     saveProject: (id, text) => ipcRenderer.invoke('orders:saveProject', id, text),
     readProject: (id) => ipcRenderer.invoke('orders:readProject', id),
   },
+  log: {
+    write: (level, msg) => ipcRenderer.send('log:write', level, msg),
+    show: () => ipcRenderer.invoke('log:show'),
+  },
+  backup: {
+    save: (text) => ipcRenderer.invoke('backup:save', text),
+    open: () => ipcRenderer.invoke('backup:open'),
+  },
   fonts: {
     list: () => ipcRenderer.invoke('fonts:list'),
     read: (file) => ipcRenderer.invoke('fonts:read', file),

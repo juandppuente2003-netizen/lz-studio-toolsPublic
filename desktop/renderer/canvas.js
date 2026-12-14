@@ -11,7 +11,7 @@ export function createView(canvas, host) {
   const ctx = canvas.getContext('2d');
   const view = {zoom: 1, panX: 40, panY: 40, fitted: false};
   const pathCache = new WeakMap(), imageCache = new Map();
-  let drag = null, hover = null, spaceDown = false, ghost = null, needs = true, preview = null;
+  let drag = null, hover = null, spaceDown = false, ghost = null, needs = true, preview = null, guides = null;
   const HANDLES = [['nw', 0, 0], ['n', .5, 0], ['ne', 1, 0], ['e', 1, .5], ['se', 1, 1], ['s', .5, 1], ['sw', 0, 1], ['w', 0, .5]];
   const CURSORS = {nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize'};
 
@@ -129,6 +129,11 @@ export function createView(canvas, host) {
       for (const [, fx, fy] of HANDLES) { const x = b.x + b.width * fx, y = b.y + b.height * fy; ctx.fillStyle = '#fff'; ctx.fillRect(x - h, y - h, 2 * h, 2 * h); ctx.strokeStyle = '#c93d1c'; ctx.lineWidth = 1.5 * px; ctx.strokeRect(x - h, y - h, 2 * h, 2 * h); }
       if (preview) { ctx.fillStyle = '#ffd78a'; ctx.font = `${12 * px}px Segoe UI, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText(`${b.width.toFixed(1)} × ${b.height.toFixed(1)} mm`, b.x, b.y - 4 * px); }
     }
+    if (guides) {
+      const sh = host.sheet(); ctx.strokeStyle = '#3fd0e0'; ctx.lineWidth = px; ctx.setLineDash([4 * px, 3 * px]); ctx.beginPath();
+      for (const g of guides) { if (g.x !== undefined) { ctx.moveTo(sh.x + g.x, sh.y - 8 * px); ctx.lineTo(sh.x + g.x, sh.y + sh.height + 8 * px); } else { ctx.moveTo(sh.x - 8 * px, sh.y + g.y); ctx.lineTo(sh.x + sh.width + 8 * px, sh.y + g.y); } }
+      ctx.stroke(); ctx.setLineDash([]);
+    }
     if (drag?.kind === 'box') {
       const [a, b] = [drag.start, drag.now];
       ctx.strokeStyle = '#ff7a59'; ctx.fillStyle = 'rgba(255,122,89,.08)'; ctx.lineWidth = px;
@@ -197,7 +202,7 @@ export function createView(canvas, host) {
       const sel = host.selection();
       if (ev.shiftKey || ev.ctrlKey) host.toggleSelect(inst.id);
       else if (!sel.has(inst.id)) host.select([inst.id]);
-      drag = {kind: 'move', start: mm, moved: false};
+      drag = {kind: 'move', origin: mm, applied: [0, 0], moved: false};
     } else {
       if (!ev.shiftKey && !ev.ctrlKey) host.select([]);
       drag = {kind: 'box', start: mm, now: mm, add: ev.shiftKey || ev.ctrlKey};
@@ -222,10 +227,21 @@ export function createView(canvas, host) {
     }
     if (drag.kind === 'pan') { view.panX = drag.panX + ev.clientX - drag.x; view.panY = drag.panY + ev.clientY - drag.y; redraw(); return; }
     if (drag.kind === 'move') {
-      const dx = mm[0] - drag.start[0], dy = mm[1] - drag.start[1];
+      let dx = mm[0] - drag.origin[0], dy = mm[1] - drag.origin[1];
       if (!drag.moved && Math.hypot(dx, dy) * view.zoom < 3) return;
-      if (!drag.moved) { host.beginChange(); drag.moved = true; }
-      host.moveSelection(dx, dy); drag.start = mm; redraw(); return;
+      if (!drag.moved) { host.beginChange(); drag.moved = true; drag.box = host.selectionBox?.(); drag.targets = host.snapTargets?.(); }
+      guides = null;
+      // Alt = mover sin imanes.
+      if (drag.box && drag.targets && !ev.altKey) {
+        const tol = 6 / view.zoom, b = drag.box, g = [];
+        const best = (edges, cands) => { let d = Infinity, at = null; for (const e of edges) for (const c of cands) if (Math.abs(c - e) < Math.abs(d)) { d = c - e; at = c; } return Math.abs(d) <= tol ? [d, at] : null; };
+        const sx = best([b.x + dx, b.x + dx + b.width / 2, b.x + dx + b.width], drag.targets.xs), sy = best([b.y + dy, b.y + dy + b.height / 2, b.y + dy + b.height], drag.targets.ys);
+        if (sx) { dx += sx[0]; g.push({x: sx[1]}); }
+        if (sy) { dy += sy[0]; g.push({y: sy[1]}); }
+        guides = g.length ? g : null;
+      }
+      const got = host.moveSelection(dx - drag.applied[0], dy - drag.applied[1]) || [dx - drag.applied[0], dy - drag.applied[1]];
+      drag.applied[0] += got[0]; drag.applied[1] += got[1]; redraw(); return;
     }
     if (drag.kind === 'box') { drag.now = mm; redraw(); }
   });
@@ -239,12 +255,13 @@ export function createView(canvas, host) {
     if (drag.kind === 'resize' && preview && (Math.abs(preview.sx - 1) > 1e-4 || Math.abs(preview.sy - 1) > 1e-4)) {
       const sh = host.sheet(); host.resizeSelection(preview.sx, preview.sy, [preview.ax - sh.x, preview.ay - sh.y]);
     }
-    preview = null;
+    preview = null; guides = null;
     drag = null; canvas.style.cursor = spaceDown ? 'grab' : 'default'; redraw();
   };
   canvas.addEventListener('pointerup', finish);
   canvas.addEventListener('pointercancel', finish);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('dblclick', (ev) => { if (ghost || host.locked()) return; const inst = hit(toMm(ev)); if (inst) host.onDoubleClick?.(inst); });
   canvas.addEventListener('pointerleave', () => { if (hover) { hover = null; redraw(); } host.onCursor?.(null); });
   window.addEventListener('keydown', (e) => { if (e.code === 'Space' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) { spaceDown = true; canvas.style.cursor = 'grab'; e.preventDefault(); } });
   window.addEventListener('keyup', (e) => { if (e.code === 'Space') { spaceDown = false; canvas.style.cursor = 'default'; } });
