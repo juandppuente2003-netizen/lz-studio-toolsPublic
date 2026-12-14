@@ -17,7 +17,7 @@ import {openPreview, buildTimeline} from './preview.js';
 import {offsetRing, ROLES, loadFont, fontName, textGeometry, shapeGeometry, maskFromImage, traceMask, ringsToImage, offsetRings} from './design.js';
 import {loadImage} from './imaging.js';
 import {createCamera, homography} from './camera.js';
-import {smartOrder, compensateCut, engraveClusters} from './job-extra.js';
+import {smartOrder, compensateCut, engraveClusters, colorRole} from './job-extra.js';
 import {DEFAULT_MATERIALS, MATERIAL_CATEGORIES, OP_KEY, costOf, buildTestGrid, loadHistory, addHistory, saveHistory, loadMaint, saveMaint, dueTasks, MAINT} from './production.js';
 import {mul, apply as applyM, boundsOf} from './lib/svg-import.js';
 
@@ -60,7 +60,7 @@ const geomOf = (id) => partById.get(id)?.geom;
 
 function loadSettings() {
   // v2: el taller usa la M3 (las versiones anteriores guardaban la M2 por defecto).
-  try { const v = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); if (v) { if (!(v.settingsVersion >= 2)) { v.board = 'M3'; v.settingsVersion = 2; } return mergeSettings(v); } } catch {}
+  try { const v = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); if (v) { if (!(v.settingsVersion >= 2)) { v.board = 'M3'; v.settingsVersion = 2; } if (v.setupDone === undefined) v.setupDone = true; /* quien ya la usaba no ve el asistente */ return mergeSettings(v); } } catch {}
   return structuredClone(DEFAULTS);
 }
 function ensureMaterials() {
@@ -155,6 +155,7 @@ const view = createView($('view'), {
   visibleInstances: () => sheetInstances(),
   part: geomOf,
   hiddenRoles: () => hiddenRoles,
+  sheetGrid: () => S.settings.sheetGrid !== false,
   live: () => liveView(),
   selection: () => S.selection,
   problems,
@@ -591,6 +592,36 @@ function paintNumbar() {
   const one = new Set(sel.map((i) => i.part)).size === 1;
   for (const id of ['nbW', 'nbH']) { $(id).disabled = !one; $(id).title = one ? 'Cambia el tamaño de la pieza (todas sus copias)' : 'Selecciona copias de una sola pieza para cambiar su tamaño'; }
   $('nbLock').setAttribute('aria-pressed', String(numLock));
+  $('propEmpty').hidden = !!b;
+  paintCtxbar(sel);
+}
+/** Barra de propiedades: cambia según lo seleccionado (como LightBurn). */
+function paintCtxbar(sel = selected()) {
+  const bar = $('ctxbar');
+  if (!sel.length) { bar.replaceChildren(); return; }
+  const btn = (icon, title, run, {label = '', disabled = false} = {}) => { const b = el('button', 'btn' + (label ? '' : ' icon'), label); b.type = 'button'; b.dataset.icon = icon; b.title = title; b.setAttribute('aria-label', title); b.disabled = disabled; b.onclick = run; return b; };
+  const parts = [...new Set(sel.map((i) => i.part))].map((id) => partById.get(id)).filter(Boolean);
+  const items = [
+    btn('rotate-cw', 'Girar 90° (R)', () => rotateSelection(90)),
+    btn('flip-horizontal-2', 'Espejo horizontal', () => mirrorSelection(true)),
+    btn('flip-vertical-2', 'Espejo vertical', () => mirrorSelection(false)),
+    btn('align-center-vertical', sel.length > 1 ? 'Centrar en horizontal' : 'Centrar en la hoja', () => (sel.length > 1 ? alignSelection('hcenter') : centerOnSheet())),
+    btn('copy', 'Duplicar (Ctrl+D)', duplicateSelection),
+    sel.length > 1 ? btn('group', 'Agrupar (Ctrl+G)', groupSelection) : btn('ungroup', 'Desagrupar (Ctrl+Shift+G)', ungroupSelection),
+  ];
+  // Texto: editar sin buscar en menús.
+  if (parts.length === 1 && parts[0].text) {
+    const t = parts[0].text, f = (fonts || []).find((x) => x.file === t.file);
+    items.push(el('span', 'lbl', f ? `${f.family} ${f.style !== 'Regular' ? f.style : ''}`.trim() : 'Texto'), btn('pencil', 'Editar texto (doble clic)', () => textDialog(parts[0]), {label: 'Editar texto'}));
+  }
+  // Imagen: lo más usado a la mano.
+  if (parts.some((p) => p.geom.images?.length)) {
+    items.push(el('span', 'lbl', 'Imagen'), btn('contrast', 'Escala de grises', () => applyImage((p) => ({...p, gray: true}), 'Imagen en escala de grises.'), {label: 'Grises'}),
+      btn('contrast', 'Invertir', () => applyImage((p) => ({gray: true, ...p, invert: !p.invert}), 'Imagen invertida.'), {label: 'Invertir'}),
+      btn('sliders-horizontal', 'Brillo, contraste y gamma', imageAdjustDialog));
+  }
+  bar.replaceChildren(...items);
+  paintIcons(bar);
 }
 function initNumbar() {
   $('nbLock').onclick = () => { numLock = !numLock; paintNumbar(); };
@@ -1382,7 +1413,29 @@ function initPlanFields() {
     }
   }
 }
+const OP_ROLE = {'op-grabado': 'raster', 'op-marcado': 'engrave', 'op-corte': 'cut'};
+let roleCounts = {};
+/** Cuántas piezas de la hoja actual llevan cada operación (para plegar las vacías). */
+/** Acomodar es «el siguiente paso» (naranja) solo si hay piezas esperando en la bandeja. */
+function paintNestEmphasis() { const tray = S.instances.some((i) => i.sheet < 0); $('btnNest').classList.toggle('soft', !tray); }
+function countRoles() {
+  paintNestEmphasis();
+  const per = new Map(), c = {raster: 0, engrave: 0, cut: 0};
+  for (const i of sheetInstances()) {
+    let r = per.get(i.part);
+    if (!r) {
+      const g = geomOf(i.part); r = new Set();
+      if (g) { for (const e of g.elements) { if (e.fill) r.add(colorRole(e.fill.color)); if (e.stroke) r.add(colorRole(e.stroke.color)); } if (g.images?.length) r.add('raster'); }
+      per.set(i.part, r);
+    }
+    for (const k of r) if (k in c) c[k]++;
+  }
+  roleCounts = c;
+  const sheets = new Set(S.instances.filter((i) => i.sheet >= 0).map((i) => i.sheet)).size || 1, n = S.instances.filter((i) => i.sheet >= 0).length;
+  if ($('nestSummary')) $('nestSummary').textContent = `${n} pieza${n === 1 ? '' : 's'} / ${sheets} hoja${sheets === 1 ? '' : 's'}`;
+}
 function paintPlan() {
+  countRoles();
   if (S.plan.operations.length !== 3 || S.plan.operations[0].id !== FIXED.raster) syncPlan();
   const m3 = S.settings.board === 'M3';
   for (const card of document.querySelectorAll('.op3')) {
@@ -1391,6 +1444,9 @@ function paintPlan() {
     q('.js-on').checked = o.enabled;
     for (const [cls, key] of [['.js-speed', 'speed'], ['.js-passes', 'passes'], ['.js-power', 'power']]) if (document.activeElement !== q(cls)) q(cls).value = o[key];
     q('.js-power-row').hidden = !m3;
+    const n = roleCounts[OP_ROLE[card.dataset.op]] || 0;
+    q('.js-count').textContent = n ? `${n} pieza${n === 1 ? '' : 's'}` : 'sin piezas';
+    card.classList.toggle('empty', !n);
   }
   paintPalette();
   const ig = S.ignored || [];
@@ -1639,6 +1695,7 @@ function paintMaterials() {
   sel.value = currentMaterial() ? S.settings.material : '';
   const m = currentMaterial();
   $('matNote').textContent = m ? `${m.notes ? m.notes + ' ' : ''}${m.price ? `Hoja de ${m.sheet?.width || '?'} × ${m.sheet?.height || '?'} mm a ${money(m.price)}. ` : ''}${m.factory ? 'Valores de fábrica: afínalos con la probeta y pulsa Guardar.' : ''}` : 'Elige un material o abre la biblioteca.';
+  $('matNote').title = $('matNote').textContent;
   $('matDel').disabled = !m; $('matSave').disabled = !m;
 }
 function applyMaterial(id) {
@@ -1882,8 +1939,8 @@ async function probetaDialog() {
     const job = await buildTestGrid({type: st.value, speeds: nums(is.value), cols: nums(ic.value).map((v) => Math.round(v)), colKind: m3 ? 'power' : 'passes', cell: Math.max(3, Number(iz.value) || 10), origin: [Number(ix.value) || 0, Number(iy.value) || 0], board: S.settings.board, maxPower: S.settings.maxPower, bed: machine.machine?.bed || S.settings.bed, step: opById(FIXED.raster).step, label: {speed: label.speed, power: label.power}});
     for (const o of job.operations) { const lim = o.type === 'raster' ? [10, 500] : [1, 500]; if (o.speed < lim[0] || o.speed > lim[1]) throw Error(`Velocidad ${o.speed} fuera de rango (${lim[0]}–${lim[1]} mm/s).`); if (m3 && !(o.power >= 1 && o.power <= 100)) throw Error('Potencias entre 1 y 100 %.'); }
     if (r === 'preview') { openPreview({job, analysis: null, bed: job.bed}); return; }
-    if (!machine.machine?.connected) { toast('Conecta la K40 en la pestaña Máquina para enviar la probeta.', 'warn'); document.querySelector('.tab[data-tab=machine]').click(); return; }
-    document.querySelector('.tab[data-tab=machine]').click();
+    if (!machine.machine?.connected) { toast('Conecta la K40 (bloque Láser, a la derecha) para enviar la probeta.', 'warn'); showLaser(); return; }
+    showLaser();
     machine.run('cut', {job, meta: {name: 'Probeta'}});
   } catch (e) { toast(e.message, 'warn', 7000); }
 }
@@ -1937,17 +1994,32 @@ async function orderDialog(o = null, quote = null) {
   if (!o) orders.unshift(order);
   await saveOrders(); paintOrders(); toast('Pedido guardado.', 'ok');
 }
+const tag = (kind, text) => { const sp = el('span', 'st-tag ' + kind); sp.append(el('i'), document.createTextNode(text)); return sp; };
 function paintOrders() {
   const q = ($('ordSearch').value || '').toLowerCase(), fil = $('ordFilter').value, t = $('ordTable');
   const list = orders.filter((o) => (!fil || o.state === fil) && (!q || `${o.number} ${o.client} ${o.what} ${o.phone}`.toLowerCase().includes(q)));
-  t.replaceChildren(); $('ordEmpty').hidden = orders.length > 0;
-  if (!list.length) return;
-  const head = el('tr'); for (const c of ['#', 'Cliente', 'Qué lleva', 'Cant.', 'Precio', 'Debe', 'Entrega', 'Estado', '']) head.append(el('th', '', c)); t.append(head);
+  t.replaceChildren(); $('ordEmpty').hidden = true;
+  $('ordNew').hidden = $('btnQuote').hidden = !orders.length; // con la lista vacía, las acciones van al centro
+  // Lista vacía: «Nuevo pedido» al centro y «Cotizar acomodo» como segunda opción.
+  if (!orders.length) {
+    const box = el('div', 'orders-empty'), nb = el('button', 'btn primary', 'Nuevo pedido'), qb = el('button', 'btn', 'Cotizar el acomodo actual');
+    nb.onclick = () => $('ordNew').click(); qb.onclick = () => $('btnQuote').click();
+    const row = el('div', 'row gap'); row.append(nb, qb);
+    box.append(el('b', '', 'Aún no hay pedidos'), el('span', '', 'Anota aquí lo que te encargan: cliente, cantidad, precio, anticipo y fecha de entrega.'), row);
+    const tr = el('tr'), td = el('td'); td.append(box); tr.append(td); t.append(tr);
+    return;
+  }
+  if (!list.length) { const tr = el('tr'), td = el('td', 'muted', 'Ningún pedido coincide con la búsqueda.'); tr.append(td); t.append(tr); return; }
+  const head = el('tr'); for (const c of ['#', 'Cliente', 'Qué lleva', 'Cant.', 'Importe', 'Entrega', 'Producción', 'Pago', '']) head.append(el('th', '', c)); t.append(head);
   for (const o of list) {
     const tr = el('tr');
     const late = o.due && !['Terminado', 'Entregado'].includes(o.state) && new Date(o.due + 'T23:59') < new Date();
-    for (const v of [o.number, o.client || '—', o.what || '—', o.qty, money(o.price || 0), money(Math.max(0, (o.price || 0) - (o.paid || 0))), (o.due ? new Date(o.due + 'T12:00').toLocaleDateString('es-MX', {day: 'numeric', month: 'short'}) : '—') + (late ? ' ⚠' : '')]) tr.append(el('td', '', String(v)));
+    for (const v of [o.number, o.client || '—', o.what || '—', o.qty, money(o.price || 0)]) tr.append(el('td', '', String(v)));
+    const due = el('td'); due.append(o.due ? new Date(o.due + 'T12:00').toLocaleDateString('es-MX', {day: 'numeric', month: 'short'}) : '—'); if (late) due.append(' ', tag('bad', 'atrasado')); tr.append(due);
     const stc = el('td'); const sel = el('select'); for (const x of STATES) sel.append(new Option(x, x)); sel.value = o.state; sel.onchange = async () => { o.state = sel.value; await saveOrders(); paintOrders(); }; stc.append(sel); tr.append(stc);
+    // El pago va aparte de la producción, siempre con texto junto al color.
+    const price = o.price || 0, paid = o.paid || 0, debt = Math.max(0, price - paid);
+    const pay = el('td'); pay.append(!price ? tag('', 'sin precio') : debt <= 0 ? tag('ok', 'pagado') : paid > 0 ? tag('warn', `anticipo · debe ${money(debt)}`) : tag('bad', `pendiente · ${money(debt)}`)); tr.append(pay);
     const act = el('td'); const box = el('div', 'act');
     const open = el('button', 'btn', 'Abrir diseño'); open.disabled = !o.hasProject; open.onclick = async () => { const text = await lz.orders.readProject(o.id); if (!text) { toast('No se encontró el diseño del pedido.', 'warn'); return; } load(text); shellRef?.show('nest'); toast(`Pedido #${o.number}: diseño abierto. Nada se envía solo.`, 'ok'); };
     const edit = el('button', 'btn', 'Editar'); edit.onclick = () => orderDialog(o);
@@ -1983,6 +2055,97 @@ setInterval(() => {
   view.redraw();
 }, 700);
 function applyShop() { document.body.classList.toggle('shop', !!S.settings.shopMode); $('btnShop').classList.toggle('on', !!S.settings.shopMode); setTimeout(() => view.fit(), 60); }
+
+/* ------------------------------------------------------------ barra de menús (como LightBurn) */
+const press = (id) => () => { const b = $(id); if (b && !b.disabled && !b.hidden) b.click(); };
+function menus() {
+  const sel = () => S.selection.size > 0, one = () => S.selection.size === 1, imgs = () => imageParts().length > 0;
+  const M = (label, run, o = {}) => ({label, run, ...o});
+  return [
+    ['Archivo', [M('Abrir proyecto…', openProject, {key: 'Ctrl+O'}), M('Guardar', () => saveProject(), {key: 'Ctrl+S'}), M('Guardar como…', () => saveProject(true), {key: 'Ctrl+Shift+S'}), '-',
+      M('Importar diseños…', pickFiles, {key: 'Ctrl+I'}), M('Recargar diseños', reloadDesigns, {key: 'Ctrl+R'}), M('Exportar hoja como SVG…', exportSheetSVG), '-',
+      M('Respaldar ajustes…', backupSettings), M('Restaurar respaldo…', restoreSettings), '-', M('Pedidos y cotizaciones', () => document.querySelector('.rail-btn[data-view="orders"]')?.click())]],
+    ['Editar', [M('Deshacer', doUndo, {key: 'Ctrl+Z'}), M('Rehacer', doRedo, {key: 'Ctrl+Y'}), '-',
+      M('Copiar', () => copySelection(), {key: 'Ctrl+C', off: () => !sel()}), M('Cortar', () => copySelection(true), {key: 'Ctrl+X', off: () => !sel()}), M('Pegar', () => pasteClip(), {key: 'Ctrl+V', off: () => !clip}),
+      M('Duplicar', duplicateSelection, {key: 'Ctrl+D', off: () => !sel()}), M('Eliminar de la hoja', deleteSelection, {key: 'Supr', off: () => !sel()}), '-',
+      M('Seleccionar todo', () => { S.selection = new Set(sheetInstances().map((i) => i.id)); paintSelection(); }, {key: 'Ctrl+A'})]],
+    ['Organizar', [M('Girar 90° a la derecha', () => rotateSelection(90), {key: 'R', off: () => !sel()}), M('Espejo horizontal', () => mirrorSelection(true), {off: () => !sel()}), M('Espejo vertical', () => mirrorSelection(false), {off: () => !sel()}), '-',
+      M('Agrupar', groupSelection, {key: 'Ctrl+G', off: () => S.selection.size < 2}), M('Desagrupar', ungroupSelection, {key: 'Ctrl+Shift+G', off: () => !sel()}), '-',
+      M('Centrar en la hoja', centerOnSheet, {off: () => !sel()}), M('Alinear a la izquierda', () => alignSelection('left'), {off: () => !sel()}), M('Alinear a la derecha', () => alignSelection('right'), {off: () => !sel()}),
+      M('Alinear arriba', () => alignSelection('top'), {off: () => !sel()}), M('Alinear abajo', () => alignSelection('bottom'), {off: () => !sel()}), '-',
+      M('Acomodar todo', () => startNesting()), M('Llenar la hoja con la selección', fillSheet, {off: () => !one()}), M('Mandar a la bandeja', toTray, {off: () => !sel()})]],
+    ['Herramientas', [M('Texto…', () => textDialog(), {key: 'T'}), M('Formas…', shapeDialog), M('Medir', () => setTool('measure'), {key: 'M'}), '-',
+      M('Repetir en matriz…', arrayDialog, {off: () => !one()}), M('Contorno desplazado (offset)…', offsetDialog, {off: () => !one()}), M('Trazar imagen…', traceDialog, {off: () => !one() || !imgs()}), M('Brillo y contraste de imagen…', imageAdjustDialog, {off: () => !imgs()}), '-',
+      M('Biblioteca de materiales…', materialLibrary), M('Probeta de potencia y velocidad…', probetaDialog)]],
+    ['Máquina', [M('Conectar', press('btnConnect'), {off: () => $('btnConnect').hidden || $('btnConnect').disabled}), M('Home', press('btnHome'), {off: () => $('btnHome').disabled}), M('Marco', press('btnFrame'), {off: () => $('btnFrame').disabled}),
+      M('Iniciar trabajo…', press('btnRun'), {off: () => $('btnRun').disabled}), M('Todas las hojas en fila…', press('btnQueue'), {off: () => $('btnQueue').disabled}), M('Vista previa', previewJob, {key: 'P'}), '-',
+      M('Configuración de grabado…', press('btnEngraveSettings')), M('Ajustes rotatorios…', press('btnRotarySettings')), M('Configuración de la máquina…', () => $('btnMachineCfg').click()), M('Cámara: encender o apagar', () => cameraToggle()), '-',
+      M('Historial de trabajos', showHistory), M('Asistente de configuración…', () => setupWizard(true))]],
+    ['Ver', [M('Ver toda la cama', () => view.fit(), {key: 'F'}), M('Ocultar paneles', togglePanels, {key: 'Tab', on: () => document.body.classList.contains('focus-mode')}),
+      M('Cuadrícula en la hoja', () => { S.settings.sheetGrid = S.settings.sheetGrid === false; saveSettings(); view.redraw(); }, {on: () => S.settings.sheetGrid !== false}),
+      M('Tema claro', () => $('btnTheme').click(), {on: () => S.settings.theme === 'light'}), M('Modo taller', () => $('btnShop').click(), {on: () => !!S.settings.shopMode})]],
+    ['Ayuda', [M('Atajos de teclado', shortcutsSheet, {key: '?'}), M('Asistente de configuración…', () => setupWizard(true)), M('Ver registro de errores', () => lz.log?.show()),
+      M('Buscar actualizaciones', () => lz.update?.check?.().then(() => toast('Buscando actualizaciones…', 'info'))), '-', M('Acerca de LZ Nest', aboutDialog)]],
+  ];
+}
+let openBarMenu = null;
+function closeMenuBar() { openBarMenu?.pop.remove(); openBarMenu?.btn.classList.remove('open'); openBarMenu = null; }
+function showMenu(btn, items) {
+  closeMenuBar();
+  const pop = el('div', 'menu-pop'); pop.setAttribute('role', 'menu');
+  for (const it of items) {
+    if (it === '-') { pop.append(el('hr')); continue; }
+    const b = el('button'); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.disabled = !!it.off?.();
+    b.append(el('span', 'chk', it.on ? (it.on() ? '✓' : '') : ''), el('span', '', it.label), el('kbd', '', it.key || ''));
+    b.onclick = () => { closeMenuBar(); it.run(); };
+    pop.append(b);
+  }
+  const r = btn.getBoundingClientRect(); pop.style.left = `${r.left}px`; pop.style.top = `${r.bottom + 4}px`;
+  document.body.append(pop); btn.classList.add('open'); openBarMenu = {btn, pop};
+  pop.querySelector('button:not(:disabled)')?.focus();
+  pop.addEventListener('keydown', (e) => {
+    const list = [...pop.querySelectorAll('button:not(:disabled)')], i = list.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); list[(i + 1) % list.length]?.focus(); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); list[(i - 1 + list.length) % list.length]?.focus(); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenuBar(); btn.focus(); }
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); const bs = [...$('menubar').children], j = bs.indexOf(btn); bs[(j + (e.key === 'ArrowRight' ? 1 : -1) + bs.length) % bs.length].click(); }
+  });
+}
+function initMenubar() {
+  const bar = $('menubar');
+  bar.replaceChildren(...menus().map(([name], k) => { const b = el('button', '', name); b.type = 'button'; b.setAttribute('aria-haspopup', 'menu');
+    b.onclick = (e) => { e.stopPropagation(); if (openBarMenu?.btn === b) { closeMenuBar(); return; } showMenu(b, menus()[k][1]); };
+    b.onmouseenter = () => { if (openBarMenu && openBarMenu.btn !== b) showMenu(b, menus()[k][1]); };
+    return b; }));
+  document.addEventListener('pointerdown', (e) => { if (openBarMenu && !openBarMenu.pop.contains(e.target) && !bar.contains(e.target)) closeMenuBar(); });
+  window.addEventListener('blur', closeMenuBar);
+}
+async function aboutDialog() {
+  const v = lz.app?.version ? await lz.app.version() : '';
+  modal('Acerca de LZ Nest', [el('p', '', `LZ Nest ${v} · acomodo, grabado y corte para láser K40 con placa M2 o M3 Nano.`), el('p', 'note', 'Gratis. Funciona sin internet; las actualizaciones llegan solas. El conector usa MeerK40t (licencia MIT). Íconos Lucide (ISC) y tipografía Inter (OFL).')], [{label: 'Cerrar', value: 'no', kind: 'primary'}]);
+}
+
+/* ------------------------------------------------------------ asistente de primera vez */
+async function setupWizard(force = false) {
+  if (!force && S.settings.setupDone) return;
+  const st = {board: S.settings.board || 'M2', w: S.settings.bed?.width || 300, h: S.settings.bed?.height || 200};
+  const choice = el('div', 'wiz-choice');
+  const opt = (v, t, d) => { const b = el('button'); b.type = 'button'; b.append(el('b', '', t), el('small', '', d)); b.onclick = () => { st.board = v; for (const x of choice.children) x.classList.toggle('on', x === b); }; if (st.board === v) b.classList.add('on'); return b; };
+  choice.append(opt('M2', 'M2 Nano', 'La potencia se ajusta en la perilla de la máquina. Entre grabado y corte la app hace una pausa para cambiarla.'), opt('M3', 'M3 Nano', 'La potencia de cada capa se manda por USB. Requiere el PWM cableado.'));
+  const w = numIn(st.w, 50, 2000, 1), h = numIn(st.h, 50, 2000, 1);
+  const sizes = el('div', 'chips'); for (const [a, b2, t] of [[300, 200, 'K40 de fábrica 300 × 200'], [400, 400, '400 × 400'], [500, 300, '500 × 300']]) { const c = el('button', 'chip', t); c.type = 'button'; c.onclick = () => { w.value = a; h.value = b2; }; sizes.append(c); }
+  const g = el('div', 'grid2'); g.append(labeled('Ancho del área (mm)', w), labeled('Alto del área (mm)', h));
+  const r = await modal('Configura tu K40', [el('p', '', '¿Qué placa tiene tu máquina? Viene escrita en la tarjeta verde dentro del gabinete (al lado de la fuente).'), choice, el('h4', '', 'Área de trabajo'), sizes, g,
+    el('p', 'note', 'Para cortar hace falta el conector LZ K40 (usa el mismo controlador USB que K40 Whisperer). Todo se puede cambiar después en Máquina › Configuración.')], [{label: 'Ahora no', value: 'no'}, {label: 'Listo', value: 'yes', kind: 'primary'}]);
+  S.settings.setupDone = true;
+  if (r === 'yes') {
+    const W = Math.round(Number(w.value)) || st.w, H = Math.round(Number(h.value)) || st.h;
+    S.settings.board = st.board; S.settings.bed = {width: W, height: H};
+    if (S.settings.sheet.x + S.settings.sheet.width > W || S.settings.sheet.y + S.settings.sheet.height > H) S.settings.sheet = {x: 0, y: 0, width: W, height: H};
+    paintFields(); afterSettings(); view.fit(); toast(`Listo: ${st.board} con área de ${W} × ${H} mm.`, 'ok');
+  }
+  saveSettings();
+}
 
 /* ------------------------------------------------------------ herramientas, paneles, tema y atajos */
 function setTool(t) {
@@ -2231,13 +2394,12 @@ async function openSettings() {
 
 /* ------------------------------------------------------------ arranque */
 function initTabs() {
-  for (const t of document.querySelectorAll('.tab')) t.onclick = () => {
-    for (const x of document.querySelectorAll('.tab')) x.classList.toggle('active', x === t);
-    for (const p of document.querySelectorAll('.tabpane')) p.classList.toggle('active', p.dataset.pane === t.dataset.tab);
-    // Solo consulta: nunca conecta ni mueve.
-    if (t.dataset.tab === 'machine') machine.probe().catch(() => {});
-  };
+  // Ya no hay pestañas: Capas y Láser siempre están a la vista. Se consulta el conector al volver a la app (solo lectura).
+  window.addEventListener('focus', () => { if (!machine.busy) machine.probe().catch(() => {}); });
+  $('btnMachineCfg').onclick = () => { paintMaint(); $('machineDlg').showModal(); };
 }
+/** Lleva la vista al bloque Láser (antes: pestaña Máquina). */
+function showLaser() { $('blkLaser').scrollIntoView({behavior: 'smooth', block: 'start'}); machine.probe().catch(() => {}); }
 function initDrop() {
   const wrap = $('canvasWrap');
   const over = (e) => { e.preventDefault(); wrap.classList.add('drop'); };
@@ -2298,6 +2460,7 @@ async function boot() {
   $('tbText').onclick = () => textDialog(); $('tbShapes').onclick = shapeDialog; $('tbFit').onclick = () => view.fit(); $('tbPanels').onclick = togglePanels;
   setTool('select');
   $('btnKeys').onclick = shortcutsSheet;
+  initMenubar();
   $('stImport').onclick = pickFiles; $('stOpen').onclick = openProject; $('stText').onclick = () => textDialog();
   $('stBox').onclick = () => document.querySelector('.rail-btn[data-view="box"]')?.click();
   $('btnTheme').onclick = () => { S.settings.theme = S.settings.theme === 'light' ? 'dark' : 'light'; saveSettings(); applyTheme(); };
@@ -2311,7 +2474,7 @@ async function boot() {
   $('engraveParts').onchange = () => { S.settings.engraveParts = $('engraveParts').checked; saveSettings(); };
   $('smartOrder').onchange = () => { S.settings.smartOrder = $('smartOrder').checked; saveSettings(); };
   const shell = initShell({lz, toast, importDesigns: importFiles, busy: () => machine.busy, onShowNest: () => view.redraw(), onShowOrders: () => paintOrders(), onFromBox: (n) => {
-    document.querySelector('.tab[data-tab=machine]').click();
+    showLaser();
     toast(`Box: ${n} hoja${n === 1 ? '' : 's'} lista${n === 1 ? '' : 's'} en el Acomodo, en su misma posición. Revisa y pulsa «Iniciar trabajo» (nada se envía solo).`, 'ok', 10000);
   }});
   shellRef = shell;
@@ -2340,6 +2503,8 @@ async function boot() {
       }
     }
   } catch {}
+  setupWizard().catch(() => {});
+  if (innerHeight < 760) $('secSheet').open = false; // pantallas bajas: más lugar para la lista de diseños
   paintUndo();
 }
 

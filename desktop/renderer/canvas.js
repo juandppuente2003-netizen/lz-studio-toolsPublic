@@ -7,8 +7,8 @@ import {drawWarped} from './camera.js';
 import {colorRole} from './job-extra.js';
 
 // La hoja se dibuja clara (como el material) para que negro = grabado, azul = marcado y rojo = corte se vean como en el archivo.
-const DARK = {bg: '#0b0e12', bed: '#141920', grid: '#1d242d', grid10: '#242c37', sheet: '#ece6da', sheetLine: '#a88a5c', margin: '#bfae8c', text: '#7d8896'};
-const LIGHT = {bg: '#dde1e6', bed: '#c9cfd7', grid: '#bdc4cd', grid10: '#aeb6c0', sheet: '#f6efe1', sheetLine: '#9c7c4c', margin: '#c4ae86', text: '#4f5967'};
+const DARK = {bg: '#101318', bed: '#171c23', grid: '#1d242d', grid10: '#242c37', sheet: '#f2f1ed', sheetLine: '#a88a5c', margin: '#bfae8c', text: '#b6c1ce', sheetGrid: '#dadcd8'};
+const LIGHT = {bg: '#dde1e6', bed: '#c9cfd7', grid: '#bdc4cd', grid10: '#aeb6c0', sheet: '#f6f5f1', sheetLine: '#9c7c4c', margin: '#c4ae86', text: '#4f5967', sheetGrid: '#dfe1dd'};
 let COLORS = DARK;
 const SHOW = {'#000000': '#0a0a0a'};
 const showColor = (c) => SHOW[c] || c;
@@ -95,6 +95,13 @@ export function createView(canvas, host) {
     ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('Home', 3 * px, 3 * px);
     // Hoja de material.
     ctx.fillStyle = COLORS.sheet; ctx.globalAlpha = cam ? 0.15 : 1; ctx.fillRect(sheet.x, sheet.y, sheet.width, sheet.height); ctx.globalAlpha = 1;
+    // Cuadrícula de 10 mm sobre la hoja (opcional, menú Ver).
+    if (!cam && host.sheetGrid?.() !== false) {
+      ctx.strokeStyle = COLORS.sheetGrid; ctx.lineWidth = px; ctx.beginPath();
+      for (let x = 10; x < sheet.width; x += 10) { ctx.moveTo(sheet.x + x, sheet.y); ctx.lineTo(sheet.x + x, sheet.y + sheet.height); }
+      for (let y = 10; y < sheet.height; y += 10) { ctx.moveTo(sheet.x, sheet.y + y); ctx.lineTo(sheet.x + sheet.width, sheet.y + y); }
+      ctx.stroke();
+    }
     ctx.strokeStyle = COLORS.sheetLine; ctx.lineWidth = 1.5 * px; ctx.strokeRect(sheet.x, sheet.y, sheet.width, sheet.height);
     if (host.margin() > 0) { ctx.setLineDash([4 * px, 4 * px]); ctx.strokeStyle = COLORS.margin; ctx.lineWidth = px; const m = host.margin(); ctx.strokeRect(sheet.x + m, sheet.y + m, sheet.width - 2 * m, sheet.height - 2 * m); ctx.setLineDash([]); }
 

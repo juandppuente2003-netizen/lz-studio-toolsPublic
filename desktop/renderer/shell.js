@@ -31,7 +31,7 @@ export function initShell({lz, toast, importDesigns, busy, onShowNest, onFromBox
   let current = 'nest';
 
   function show(view, url, label) {
-    current = view;
+    current = view; document.body.dataset.view = view;
     for (const b of document.querySelectorAll('.rail-btn')) b.classList.toggle('active', b.dataset.view === view);
     const nest = view === 'nest', orders = view === 'orders';
     document.querySelector('main.layout').hidden = !nest;
