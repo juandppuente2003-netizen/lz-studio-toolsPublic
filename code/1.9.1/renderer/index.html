@@ -26,6 +26,8 @@
   </div>
   <button class="btn update" id="btnUpdate" hidden></button>
   <div class="machine-pill" id="machinePill" title="Estado del conector K40"><i></i><span>K40 · sin conectar</span></div>
+  <button class="btn icon" id="btnKeys" data-icon="keyboard" title="Atajos de teclado (?)" aria-label="Atajos de teclado"></button>
+  <button class="btn icon" id="btnTheme" data-icon="sun" title="Tema claro u oscuro" aria-label="Cambiar tema"></button>
   <button class="btn icon" id="btnSettings" data-icon="settings" title="Ajustes de la máquina y de la app" aria-label="Ajustes"></button>
 </header>
 
@@ -83,8 +85,35 @@
     </div>
     <div class="canvas-wrap" id="canvasWrap">
       <canvas id="view"></canvas>
+      <div class="toolbar" id="toolbar" role="toolbar" aria-label="Herramientas">
+        <button class="btn icon" data-tool="select" data-icon="mouse-pointer-2" title="Seleccionar y mover (V)"></button>
+        <button class="btn icon" data-tool="hand" data-icon="hand" title="Mover la vista (H · o mantén Espacio)"></button>
+        <button class="btn icon" data-tool="measure" data-icon="ruler" title="Medir distancias (M · Shift = recto)"></button>
+        <span class="tb-sep"></span>
+        <button class="btn icon" id="tbText" data-icon="type" title="Texto (T)"></button>
+        <button class="btn icon" id="tbShapes" data-icon="shapes" title="Formas"></button>
+        <span class="tb-sep"></span>
+        <button class="btn icon" id="tbFit" data-icon="maximize" title="Ver toda la cama (F)"></button>
+        <button class="btn icon" id="tbPanels" data-icon="panel-left-close" title="Ocultar o mostrar los paneles (Tab)"></button>
+      </div>
       <div class="drop-hint" id="dropHint"><div><span data-icon="file-up"></span><b>Arrastra aquí tus diseños</b>SVG, PNG o JPG · o usa Importar, Texto y Formas</div></div>
+      <div class="start" id="startScreen" hidden>
+        <div class="start-card">
+          <h2>¿Qué hacemos hoy?</h2>
+          <div class="start-actions">
+            <button class="start-act" id="stImport" data-icon="file-up"><b>Importar diseños</b><small>SVG, PNG o JPG · o arrástralos aquí</small></button>
+            <button class="start-act" id="stOpen" data-icon="folder-open"><b>Abrir proyecto</b><small>Un .lznest guardado</small></button>
+            <button class="start-act" id="stBox" data-icon="box"><b>Hacer una caja en Box</b><small>Y mandarla al corte</small></button>
+            <button class="start-act" id="stText" data-icon="type"><b>Texto o formas</b><small>Con tus fuentes</small></button>
+          </div>
+          <div class="start-cols">
+            <div><h4>Proyectos recientes</h4><div class="start-recent" id="stRecent"></div></div>
+            <div><h4>Pedidos pendientes</h4><div class="start-orders" id="stOrders"></div></div>
+          </div>
+        </div>
+      </div>
       <div class="tray-banner" id="trayBanner" hidden></div>
+      <div class="live-job" id="liveJob" hidden><i></i><span></span></div>
       <div class="nest-live" id="nestLive" hidden>
         <div class="live-row"><b id="liveUsage">—</b><span>aprovechamiento</span></div>
         <div class="live-meta" id="liveMeta"></div>
@@ -95,11 +124,10 @@
         <button class="btn icon" id="btnFit" data-icon="maximize" title="Ver toda la cama (F)"></button>
         <button class="btn icon" id="btnCam" data-icon="camera" title="Ver la cámara sobre la cama"></button>
         <span id="zoomLabel">100%</span>
-        <span class="cursor" id="cursorPos"></span>
         <b class="badge" id="rotaryBadge" hidden></b>
       </div>
     </div>
-    <footer class="status" id="statusBar"><span id="statusText">Listo.</span><span id="selInfo"></span></footer>
+    <footer class="status" id="statusBar"><span id="statusText">Listo.</span><span class="cursor" id="cursorPos"></span><span id="selInfo"></span></footer>
   </section>
 
   <aside class="panel right">
@@ -204,6 +232,7 @@
     </section>
 
     <section class="tabpane" data-pane="machine">
+      <button class="btn wide shop-toggle" id="btnShop" data-icon="hard-hat" title="Botones grandes y alto contraste para usar la app de pie junto al láser">Modo taller</button>
       <div class="conn" id="connCard">
         <div class="conn-state"><i id="connDot"></i><div><b id="connTitle">Conector K40</b><small id="connDetail">Comprobando…</small></div></div>
         <div class="row gap wrap">

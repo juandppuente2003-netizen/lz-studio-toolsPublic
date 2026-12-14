@@ -4,9 +4,12 @@
  */
 import {instanceMatrix} from './parts.js';
 import {drawWarped} from './camera.js';
+import {colorRole} from './job-extra.js';
 
 // La hoja se dibuja clara (como el material) para que negro = grabado, azul = marcado y rojo = corte se vean como en el archivo.
-const COLORS = {bed: '#141920', grid: '#1d242d', grid10: '#242c37', sheet: '#ece6da', sheetLine: '#a88a5c', margin: '#bfae8c', text: '#7d8896'};
+const DARK = {bg: '#0b0e12', bed: '#141920', grid: '#1d242d', grid10: '#242c37', sheet: '#ece6da', sheetLine: '#a88a5c', margin: '#bfae8c', text: '#7d8896'};
+const LIGHT = {bg: '#dde1e6', bed: '#c9cfd7', grid: '#bdc4cd', grid10: '#aeb6c0', sheet: '#f6efe1', sheetLine: '#9c7c4c', margin: '#c4ae86', text: '#4f5967'};
+let COLORS = DARK;
 const SHOW = {'#000000': '#0a0a0a'};
 const showColor = (c) => SHOW[c] || c;
 
@@ -14,7 +17,7 @@ export function createView(canvas, host) {
   const ctx = canvas.getContext('2d');
   const view = {zoom: 1, panX: 40, panY: 40, fitted: false};
   const pathCache = new WeakMap(), imageCache = new Map();
-  let drag = null, hover = null, spaceDown = false, ghost = null, needs = true, preview = null, guides = null;
+  let drag = null, hover = null, spaceDown = false, ghost = null, needs = true, preview = null, guides = null, tool = 'select', measure = null;
   const HANDLES = [['nw', 0, 0], ['n', .5, 0], ['ne', 1, 0], ['e', 1, .5], ['se', 1, 1], ['s', .5, 1], ['sw', 0, 1], ['w', 0, .5]];
   const CURSORS = {nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize'};
 
@@ -30,9 +33,10 @@ export function createView(canvas, host) {
   function fit() {
     const r = canvas.getBoundingClientRect(), bed = host.bed();
     if (!r.width || !r.height) return;
-    const pad = 46;
-    view.zoom = Math.min((r.width - pad * 2) / bed.width, (r.height - pad * 2) / bed.height);
-    view.panX = (r.width - bed.width * view.zoom) / 2; view.panY = (r.height - bed.height * view.zoom) / 2;
+    // Se deja lugar a la izquierda para la barra de herramientas.
+    const pad = 46, left = 58;
+    view.zoom = Math.min((r.width - pad * 2 - left) / bed.width, (r.height - pad * 2) / bed.height);
+    view.panX = left + (r.width - left - bed.width * view.zoom) / 2; view.panY = (r.height - bed.height * view.zoom) / 2;
     view.fitted = true; host.onZoom?.(view.zoom); redraw();
   }
   const toMm = (ev) => { const r = canvas.getBoundingClientRect(); return [(ev.clientX - r.left - view.panX) / view.zoom, (ev.clientY - r.top - view.panY) / view.zoom]; };
@@ -47,8 +51,8 @@ export function createView(canvas, host) {
     for (const e of part.elements) {
       const p = new Path2D();
       for (const s of e.subpaths) { s.points.forEach((q, i) => i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1])); if (s.closed) p.closePath(); }
-      if (e.fill) fills.push({p, color: e.fill.color, rule: e.fill.rule === 'evenodd' ? 'evenodd' : 'nonzero'});
-      if (e.stroke) strokes.push({p, color: e.stroke.color});
+      if (e.fill) fills.push({p, color: e.fill.color, role: colorRole(e.fill.color), rule: e.fill.rule === 'evenodd' ? 'evenodd' : 'nonzero'});
+      if (e.stroke) strokes.push({p, color: e.stroke.color, role: colorRole(e.stroke.color)});
     }
     c = {material, strokes, fills};
     pathCache.set(part, c);
@@ -70,7 +74,8 @@ export function createView(canvas, host) {
   function draw() {
     const k = dpr(), bed = host.bed(), sheet = host.sheet(), z = view.zoom;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#0b0e12'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    COLORS = document.documentElement.dataset.theme === 'light' ? LIGHT : DARK;
+    ctx.fillStyle = COLORS.bg; ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(k * z, 0, 0, k * z, k * view.panX, k * view.panY);
     const px = 1 / z;
     // Cama y rejilla.
@@ -106,16 +111,37 @@ export function createView(canvas, host) {
       const P = partPaths(part);
       ctx.fillStyle = bad.has(inst.id) ? 'rgba(255,40,60,.22)' : sel.has(inst.id) ? 'rgba(226,88,44,.14)' : hover === inst.id ? 'rgba(0,0,0,.08)' : 'rgba(120,90,50,.07)';
       ctx.fill(P.material, 'evenodd');
-      for (const f of P.fills) { ctx.fillStyle = showColor(f.color); ctx.globalAlpha = cam ? 0.75 : 0.95; ctx.fill(f.p, f.rule); ctx.globalAlpha = 1; }
-      for (const im of part.images) {
+      const hid = host.hiddenRoles?.() || new Set();
+      for (const f of P.fills) { if (hid.has(f.role)) continue; ctx.fillStyle = showColor(f.color); ctx.globalAlpha = cam ? 0.75 : 0.95; ctx.fill(f.p, f.rule); ctx.globalAlpha = 1; }
+      for (const im of hid.has('raster') ? [] : part.images) {
         const img = imageOf(im.href);
         if (!img) continue;
         ctx.save(); ctx.transform(...im.matrix); ctx.globalAlpha = 0.85; ctx.drawImage(img, im.x, im.y, im.width, im.height); ctx.restore();
       }
       // Trazos gruesos y saturados: rojo y azul se distinguen a cualquier zoom.
       ctx.lineWidth = 1.8 * px;
-      for (const s of P.strokes) { ctx.strokeStyle = showColor(s.color); ctx.stroke(s.p); }
+      for (const s of P.strokes) { if (hid.has(s.role)) continue; ctx.strokeStyle = showColor(s.color); ctx.stroke(s.p); }
       if (sel.has(inst.id) || bad.has(inst.id)) { ctx.strokeStyle = bad.has(inst.id) ? '#ff2a3d' : '#e2582c'; ctx.lineWidth = 2 * px; ctx.setLineDash([5 * px, 3 * px]); ctx.stroke(P.material); ctx.setLineDash([]); }
+      ctx.restore();
+    }
+    // Avance en vivo: lo ya hecho se pinta encima (estimado por tiempo).
+    const live = ghost ? null : host.live?.();
+    if (live) {
+      ctx.save();
+      if (live.scaleY !== 1) { ctx.translate(0, live.offY); ctx.scale(1, 1 / live.scaleY); ctx.translate(0, -live.offY); }
+      const lw = 2.4 * px / Math.min(1, live.scaleY);
+      let head = null;
+      for (const sg of live.segs) {
+        if (sg.t0 > live.t) break;
+        const f = Math.min(1, (live.t - sg.t0) / Math.max(1e-6, sg.t1 - sg.t0));
+        if (sg.kind === 'travel') { head = [sg.from[0] + (sg.to[0] - sg.from[0]) * f, sg.from[1] + (sg.to[1] - sg.from[1]) * f]; continue; }
+        if (sg.raster) { const r = sg.raster; ctx.fillStyle = 'rgba(255,122,26,.28)'; ctx.fillRect(r.x, r.y, r.w, r.h * f); head = [r.x + r.w / 2, r.y + r.h * f]; continue; }
+        ctx.strokeStyle = sg.kind === 'cut' ? '#ff7a1a' : '#ffb347'; ctx.lineWidth = lw; ctx.beginPath();
+        const pts = sg.path; let acc = 0, L = sg.len * f; ctx.moveTo(pts[0][0], pts[0][1]); head = pts[0];
+        for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (acc + d >= L) { const k2 = d ? (L - acc) / d : 1; head = [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * k2, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * k2]; ctx.lineTo(head[0], head[1]); break; } acc += d; ctx.lineTo(pts[i][0], pts[i][1]); head = pts[i]; }
+        ctx.stroke();
+      }
+      if (head) { ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.arc(head[0], head[1], 4.5 * px, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = 'rgba(255,122,26,.45)'; ctx.lineWidth = 2 * px; ctx.beginPath(); ctx.arc(head[0], head[1], 10 * px, 0, Math.PI * 2); ctx.stroke(); }
       ctx.restore();
     }
     // Cabezal (posición informada por el conector).
@@ -132,6 +158,26 @@ export function createView(canvas, host) {
       const h = 4.5 * px;
       for (const [, fx, fy] of HANDLES) { const x = b.x + b.width * fx, y = b.y + b.height * fy; ctx.fillStyle = '#fff'; ctx.fillRect(x - h, y - h, 2 * h, 2 * h); ctx.strokeStyle = '#c93d1c'; ctx.lineWidth = 1.5 * px; ctx.strokeRect(x - h, y - h, 2 * h, 2 * h); }
       if (preview) { ctx.fillStyle = '#ffd78a'; ctx.font = `${12 * px}px Segoe UI, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText(`${b.width.toFixed(1)} × ${b.height.toFixed(1)} mm`, b.x, b.y - 4 * px); }
+    }
+    // Distancias a las orillas de la hoja mientras se mueve (como una regla).
+    if (drag?.kind === 'move' && drag.moved && sb) {
+      const sh = host.sheet(), fs = 11 * px, lab = (t, x, y) => { ctx.font = `600 ${fs}px Inter LZ, Segoe UI, sans-serif`; const w = ctx.measureText(t).width + 8 * px; ctx.fillStyle = 'rgba(20,24,30,.92)'; ctx.fillRect(x - w / 2, y - 8 * px, w, 16 * px); ctx.fillStyle = '#ffd78a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, x, y); };
+      const cy = sb.y + sb.height / 2, cx = sb.x + sb.width / 2;
+      const dims = [[sh.x, cy, sb.x, cy, sb.x - sh.x], [sb.x + sb.width, cy, sh.x + sh.width, cy, sh.x + sh.width - sb.x - sb.width], [cx, sh.y, cx, sb.y, sb.y - sh.y], [cx, sb.y + sb.height, cx, sh.y + sh.height, sh.y + sh.height - sb.y - sb.height]];
+      ctx.strokeStyle = '#ffb347'; ctx.lineWidth = px; ctx.setLineDash([2 * px, 2 * px]);
+      for (const [x0, y0, x1, y1, d] of dims) { if (d < 0.05) continue; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); }
+      ctx.setLineDash([]);
+      for (const [x0, y0, x1, y1, d] of dims) if (d >= 0.05) lab(`${d.toFixed(1)}`, (x0 + x1) / 2, (y0 + y1) / 2);
+    }
+    if (measure) {
+      const {a, b} = measure, d = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(-(b[1] - a[1]), b[0] - a[0]) * 180 / Math.PI;
+      ctx.strokeStyle = '#3fd0e0'; ctx.lineWidth = 1.5 * px; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      for (const p of [a, b]) { ctx.beginPath(); ctx.arc(p[0], p[1], 3 * px, 0, Math.PI * 2); ctx.fillStyle = '#3fd0e0'; ctx.fill(); }
+      if (d > 0.01) {
+        const t = `${d.toFixed(2)} mm · ${Math.abs(b[0] - a[0]).toFixed(1)} × ${Math.abs(b[1] - a[1]).toFixed(1)} · ${ang.toFixed(1)}°`, fs = 12 * px;
+        ctx.font = `600 ${fs}px Inter LZ, Segoe UI, sans-serif`; const w = ctx.measureText(t).width + 12 * px, x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2 - 14 * px;
+        ctx.fillStyle = 'rgba(20,24,30,.94)'; ctx.fillRect(x - w / 2, y - 10 * px, w, 20 * px); ctx.fillStyle = '#e8fbff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, x, y);
+      }
     }
     if (guides) {
       const sh = host.sheet(); ctx.strokeStyle = '#3fd0e0'; ctx.lineWidth = px; ctx.setLineDash([4 * px, 3 * px]); ctx.beginPath();
@@ -194,9 +240,10 @@ export function createView(canvas, host) {
       if (!inst && !ev.shiftKey) host.select([]);
       redraw(); host.onContext?.(ev, inst, mm); return;
     }
-    if (ev.button === 1 || spaceDown) { drag = {kind: 'pan', x: ev.clientX, y: ev.clientY, panX: view.panX, panY: view.panY}; canvas.style.cursor = 'grabbing'; return; }
+    if (ev.button === 0 && tool === 'measure') { measure = {a: mm, b: mm}; drag = {kind: 'measure'}; redraw(); return; }
+    if (ev.button === 1 || spaceDown || (ev.button === 0 && tool === 'hand')) { drag = {kind: 'pan', x: ev.clientX, y: ev.clientY, panX: view.panX, panY: view.panY}; canvas.style.cursor = 'grabbing'; return; }
     if (ghost || host.locked()) return;
-    const hd = ev.button === 0 ? handleAt(mm) : null;
+    const hd = ev.button === 0 && tool === 'select' ? handleAt(mm) : null;
     if (hd) {
       const b = hd.box, ax = b.x + b.width * (1 - hd.fx), ay = b.y + b.height * (1 - hd.fy);
       drag = {kind: 'resize', hd, ax, ay, box: b}; preview = {ax, ay, sx: 1, sy: 1}; redraw(); return;
@@ -218,8 +265,8 @@ export function createView(canvas, host) {
     host.onCursor?.(mm);
     if (!drag) {
       const hd = handleAt(mm);
-      if (hd) { canvas.style.cursor = CURSORS[hd.id]; return; }
-      const h = ghost ? null : hit(mm); const id = h ? h.id : null; if (id !== hover) { hover = id; redraw(); } canvas.style.cursor = spaceDown ? 'grab' : h ? 'move' : 'default'; return;
+      if (hd && tool === 'select') { canvas.style.cursor = CURSORS[hd.id]; return; }
+      const h = ghost || tool !== 'select' ? null : hit(mm); const id = h ? h.id : null; if (id !== hover) { hover = id; redraw(); } canvas.style.cursor = spaceDown || tool === 'hand' ? 'grab' : tool === 'measure' ? 'crosshair' : h ? 'move' : 'default'; return;
     }
     if (drag.kind === 'resize') {
       const {hd, ax, ay, box} = drag, corner = hd.fx !== .5 && hd.fy !== .5;
@@ -228,6 +275,12 @@ export function createView(canvas, host) {
       if (corner && !ev.shiftKey) { const k = Math.max(sx, sy); sx = sy = k; }
       if (!host.canStretch?.()) { const k = hd.fx === .5 ? sy : hd.fy === .5 ? sx : Math.max(sx, sy); sx = sy = k; }
       preview = {ax, ay, sx, sy}; redraw(); return;
+    }
+    if (drag.kind === 'measure') {
+      let b = mm;
+      // Shift: recto (horizontal o vertical).
+      if (ev.shiftKey) b = Math.abs(mm[0] - measure.a[0]) > Math.abs(mm[1] - measure.a[1]) ? [mm[0], measure.a[1]] : [measure.a[0], mm[1]];
+      measure.b = b; redraw(); return;
     }
     if (drag.kind === 'pan') { view.panX = drag.panX + ev.clientX - drag.x; view.panY = drag.panY + ev.clientY - drag.y; redraw(); return; }
     if (drag.kind === 'move') {
@@ -274,6 +327,9 @@ export function createView(canvas, host) {
     redraw, fit, toMm,
     clientToMm: (x, y) => toMm({clientX: x, clientY: y}),
     setGhost(items) { ghost = items; redraw(); },
+    setTool(t) { tool = t; if (t !== 'measure') measure = null; canvas.style.cursor = t === 'hand' ? 'grab' : t === 'measure' ? 'crosshair' : 'default'; redraw(); },
+    get tool() { return tool; },
+    clearMeasure() { measure = null; redraw(); },
     get zoom() { return view.zoom; },
   };
 }

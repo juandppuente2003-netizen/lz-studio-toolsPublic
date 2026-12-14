@@ -388,6 +388,18 @@ app.whenReady().then(() => {
     return r.filePaths.map(readDesignFile).filter(Boolean);
   });
   ipcMain.handle('file:readPaths', (_e, paths) => (Array.isArray(paths) ? paths : []).slice(0, 50).map(readDesignFile).filter(Boolean));
+  // Proyectos recientes (pantalla de inicio): ruta, nombre, fecha y miniatura pequeña.
+  const recentFile = () => path.join(app.getPath('userData'), 'recientes.json');
+  const readRecent = () => { try { const l = JSON.parse(fs.readFileSync(recentFile(), 'utf8')); return Array.isArray(l) ? l : []; } catch { return []; } };
+  ipcMain.handle('recent:list', () => readRecent().map((r) => ({...r, exists: fs.existsSync(r.path)})));
+  ipcMain.handle('recent:add', (_e, entry) => {
+    if (!entry || typeof entry.path !== 'string' || !/\.lznest$/i.test(entry.path)) return false;
+    const thumb = typeof entry.thumb === 'string' && entry.thumb.startsWith('data:image/') && entry.thumb.length < 200000 ? entry.thumb : null;
+    const list = [{path: entry.path, name: path.basename(entry.path).replace(/\.lznest$/i, ''), date: Date.now(), pieces: Number(entry.pieces) || 0, thumb}, ...readRecent().filter((r) => r.path !== entry.path)].slice(0, 12);
+    fs.writeFileSync(recentFile(), JSON.stringify(list)); return true;
+  });
+  ipcMain.handle('recent:open', (_e, p) => { if (!readRecent().some((r) => r.path === p)) return null; try { return {path: p, text: fs.readFileSync(p, 'utf8')}; } catch { return null; } });
+  ipcMain.handle('recent:remove', (_e, p) => { fs.writeFileSync(recentFile(), JSON.stringify(readRecent().filter((r) => r.path !== p))); return true; });
   ipcMain.handle('file:openProject', async () => {
     const r = await dialog.showOpenDialog(win, {title: 'Abrir proyecto', properties: ['openFile'], filters: [{name: 'Proyecto LZ Nest', extensions: ['lznest']}]});
     if (r.canceled) return null;

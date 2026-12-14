@@ -1,18 +1,18 @@
 {
  "app": "lz-nest",
- "version": "1.9.0",
+ "version": "1.9.1",
  "electron": "45.7.0",
  "files": {
   "main.js": {
-   "sha256": "19e0f6c023a166e62c9c3b55fc007b628c7e16107911b4c5da18842bf502bce1",
-   "size": 37729
+   "sha256": "36f07b094fe879d786267c2d348bd0fa9ecc7fd0637372c4e83c17fb051efe5a",
+   "size": 39096
   },
   "preload.js": {
-   "sha256": "e40e77daeeae58026bd99fd8452d766e40cd3520b3ba382a2f84edd131e1bf58",
-   "size": 2615
+   "sha256": "7214deab35698ea15522652e4397103215eb8ef90f9715bb8a0d3d0b7aa10054",
+   "size": 2858
   },
   "package.json": {
-   "sha256": "76c836cd2906ebcd82c7bc4d0e7ad2970eb041b0c74d140ded248b6f2cf385ec",
+   "sha256": "51c0979c9620ef5c6b82293c59a77ae5fbe45d8bdd901863249d933e84bb5549",
    "size": 1591
   },
   "build/icon.png": {
@@ -20,20 +20,20 @@
    "size": 30423
   },
   "renderer/.impeccable/hook.cache.json": {
-   "sha256": "1640b4d257747431203f461dcf171e9d7af5c044854abb5789fc2f0dc8575958",
+   "sha256": "c128aa8880466ccf4958a136f937aaa7b5ab85bf5f4f6acd1df61624c448297a",
    "size": 408
   },
   "renderer/app.js": {
-   "sha256": "276f34f315350b27cb41b3ef8d28330ea02ac7a3d2ff67438e61feb22b59048a",
-   "size": 173074
+   "sha256": "5d7ff08174bc62c4d1aa270ee4e3ff0739e278e464fcc91a209490091e920923",
+   "size": 182974
   },
   "renderer/camera.js": {
    "sha256": "e6e6d70bac987891a4dee30f761f410c8875695aaba8feebe50a94079ab94715",
    "size": 3908
   },
   "renderer/canvas.js": {
-   "sha256": "d27e0ee9ff6fad078d73b35a7eada04ccaccc1d8d2b944b329d057dd7f7aab0d",
-   "size": 16973
+   "sha256": "ec7021b4f879a901d01230b7c70907b6f74c311f5b69a6ec6e162545e3b46451",
+   "size": 22375
   },
   "renderer/design.js": {
    "sha256": "cb94479d5b1eb6f7862215387341987586d4d9b750f0d25a8830ee3be0e3ec29",
@@ -48,8 +48,8 @@
    "size": 1714
   },
   "renderer/index.html": {
-   "sha256": "b2f78c441081fc2111ee3b5c127559b8fd90a53805546c4919adaca2b73dca72",
-   "size": 26963
+   "sha256": "98398cbe68d9f73b8060d4280e76c4c734388d7557606c6b38fb630d40a8ac09",
+   "size": 29434
   },
   "renderer/job-extra.js": {
    "sha256": "96ac79518452e61fa1e6d612b768e1e5c86f31dbdaeb42bd52759ece93dbdb28",
@@ -68,8 +68,8 @@
    "size": 35108
   },
   "renderer/machine.js": {
-   "sha256": "df944e4d951ec197f5a9ccb98f3172e6b358891a8c5f2bad305f60ca6598db3b",
-   "size": 19414
+   "sha256": "f2f0bdd44a892d74d98421f159764c627b170e445dbf46818f4b4fb385f676cc",
+   "size": 19920
   },
   "renderer/nest-core.js": {
    "sha256": "c1a407e744d0dd7dd1d9fc6df31d7e5ad9ca0545a0f87cc28f4c4c5791b07ef8",
@@ -96,8 +96,8 @@
    "size": 11212
   },
   "renderer/pro.css": {
-   "sha256": "da4d1a5913652d71e98071c0b8f70b4a896b52bf4a1112f443d57cd699954f3c",
-   "size": 14651
+   "sha256": "d20b13878bf544259dc9814e895bc7312ea3d7b5fba8cb32eed0f94796e159ef",
+   "size": 25243
   },
   "renderer/production.js": {
    "sha256": "74ee4fd5b06384a00ecfb22cf322ce74b4012201dc4e8c1c120711991bdcb150",
@@ -116,8 +116,8 @@
    "size": 203786
   },
   "renderer/vendor/icons.js": {
-   "sha256": "cd7e62c3e9cb11a93a4d804d428511195fb76d69343f583128f5175c82d92fcc",
-   "size": 9917
+   "sha256": "80d06591aa1f0a0362a6d46dae03936f1c8055ec77d98e5f6ab6fc891deb26bb",
+   "size": 11674
   },
   "renderer/vendor/inter.woff2": {
    "sha256": "7607354f1c7c3affaa83d5efbc70b35528d5f4a9d2976f5537c21a5ffc9caa90",
@@ -128,6 +128,6 @@
    "size": 464140
   }
  },
- "notes": "Actualizaciones sin instalador, biblioteca de materiales, grabado por partes, mesa con colores reales, zoom en la vista previa, mandril, ubicar el diseño (centro o esquinas), recargar diseño y ajustes avanzados.",
- "published": "2026-12-14T09:00:10.086Z"
+ "notes": "Capas visibles, barra de herramientas, medir, distancias al mover, avance del corte en la mesa, modo taller, paneles ocultables (Tab), tema claro, atajos (?) e inicio rápido.",
+ "published": "2026-12-14T09:10:38.195Z"
 }

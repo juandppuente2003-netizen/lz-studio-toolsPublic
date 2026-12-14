@@ -8,7 +8,7 @@ const REQUIRED = ['persistent-pairing', 'disconnect', 'priority-stop', 'jog', 'c
 
 export function createMachine({api, $, buildJob, describeJob, confirm, onChange, toast, rotary = () => false, registro = null, onJobDone = null, timeFactor = () => 1, startPoint = null}) {
   let machine = null, health = null, info = null, active = false, requesting = false, controlBusy = false, lastState = null, timer = null, epoch = 0, polling = false;
-  let clock = {start: 0, spent: 0, total: 0}, jobMeta = null;
+  let clock = {start: 0, spent: 0, total: 0}, jobMeta = null, liveJob = null;
 
   const setMsg = (text, err = false) => { const m = $('machineMsg'); m.textContent = text || ''; m.classList.toggle('err', !!err); };
   async function call(route, body) {
@@ -80,7 +80,7 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
     if (PENDING.includes(s.state)) active = true;
     const prog = $('jobProgress');
     if (s.state === 'idle' && active) {
-      active = false; stopPolling(); prog.hidden = true;
+      active = false; liveJob = null; stopPolling(); prog.hidden = true;
       if (!s.connected) machine = null;
       setMsg(s.message || 'Listo.');
       if (s.outcome?.operation === 'cut') {
@@ -158,7 +158,7 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
     }
     let g;
     try {
-      if (mode === 'cut') { clock = {start: Date.now(), spent: 0, total: job.summarySeconds || 0}; jobMeta = meta || job.meta || null; }
+      if (mode === 'cut') { clock = {start: Date.now(), spent: 0, total: job.summarySeconds || 0}; jobMeta = meta || job.meta || null; liveJob = job; }
       const wire = {...job}; delete wire.summarySeconds; delete wire.summary;
       // Corte a registro: el trabajo ya viene girado y movido a coordenadas reales; se envía desde Home.
       delete wire.wireOrigin;
@@ -264,5 +264,11 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
     get machine() { return machine; },
     head: () => hasPosition() ? machine.position : null,
     get manual() { return manualOrigin(); },
+    // Avance estimado del corte en curso (por tiempo, corregido con el historial).
+    get live() {
+      if (!liveJob || !active || !clock.total) return null;
+      const spent = clock.spent + (clock.start ? (Date.now() - clock.start) / 1000 : 0), total = clock.total * Math.min(3, Math.max(0.8, Number(timeFactor()) || 1));
+      return {job: liveJob, frac: Math.min(0.995, spent / Math.max(1, total)), text: timeLeft().text, paused: !clock.start};
+    },
   };
 }

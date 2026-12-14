@@ -26,6 +26,12 @@ contextBridge.exposeInMainWorld('lz', {
     saveProject: (id, text) => ipcRenderer.invoke('orders:saveProject', id, text),
     readProject: (id) => ipcRenderer.invoke('orders:readProject', id),
   },
+  recent: {
+    list: () => ipcRenderer.invoke('recent:list'),
+    add: (entry) => ipcRenderer.invoke('recent:add', entry),
+    open: (p) => ipcRenderer.invoke('recent:open', p),
+    remove: (p) => ipcRenderer.invoke('recent:remove', p),
+  },
   log: {
     write: (level, msg) => ipcRenderer.send('log:write', level, msg),
     show: () => ipcRenderer.invoke('log:show'),
