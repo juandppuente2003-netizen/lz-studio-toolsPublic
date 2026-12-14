@@ -67,3 +67,15 @@ select { min-height: 46px; border-radius: 10px; border: 1px solid var(--field); 
 .pair { padding: 40px 22px; } .pair h1 { font-size: 22px; margin: 0 0 10px; } .pair p { color: var(--text); } .pair .muted { color: var(--muted); }
 .safe { margin-top: 4px; }
 @media (prefers-reduced-motion: reduce) { .prog .bar i, .sw span, .sw span:after { transition: none; } }
+
+.jog .b svg { width: 26px; height: 26px; fill: currentColor; }
+.ppad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ppad .b { min-height: 64px; }
+.pp { width: 28px; height: 28px; border: 2px dashed #8a94a3; border-radius: 3px; position: relative; display: block; }
+.pp::after { content: ''; position: absolute; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); transform: translate(-50%, -50%); }
+.pp.tl::after { left: 0; top: 0; } .pp.t::after { left: 50%; top: 0; } .pp.tr::after { left: 100%; top: 0; }
+.pp.l::after { left: 0; top: 50%; } .pp.c::after { left: 50%; top: 50%; } .pp.r::after { left: 100%; top: 50%; }
+.pp.bl::after { left: 0; top: 100%; } .pp.b2::after { left: 50%; top: 100%; } .pp.br::after { left: 100%; top: 100%; }
+.place b { font-size: 16px; }
+.div { border: 0; border-top: 1px solid var(--line); margin: 8px 0 4px; width: 100%; }
+.sub { font-size: 16px; }
