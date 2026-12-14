@@ -22,6 +22,7 @@ const DEFAULTS = {
   spacing: 2, margin: 3, rotation: 90, precision: 0.5, time: 20, threads: 0, earlyStop: true, earlyStopSec: 8,
   useHoles: true, multiSheet: true, split: true, board: 'M3', maxPower: 100,
   rotary: {enabled: false, scale: 1, diameter: 0},
+  settingsVersion: 2,
 };
 const mergeSettings = (v) => ({...DEFAULTS, ...v, bed: {...DEFAULTS.bed, ...v?.bed}, sheet: {...DEFAULTS.sheet, ...v?.sheet}, rotary: {...DEFAULTS.rotary, ...v?.rotary}});
 
@@ -44,7 +45,8 @@ const partById = new Map();
 const geomOf = (id) => partById.get(id)?.geom;
 
 function loadSettings() {
-  try { const v = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); if (v) return mergeSettings(v); } catch {}
+  // v2: el taller usa la M3 (las versiones anteriores guardaban la M2 por defecto).
+  try { const v = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); if (v) { if (!(v.settingsVersion >= 2)) { v.board = 'M3'; v.settingsVersion = 2; } return mergeSettings(v); } } catch {}
   return structuredClone(DEFAULTS);
 }
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(S.settings)); } catch {} }
@@ -148,7 +150,7 @@ const view = createView($('view'), {
 });
 
 /* ------------------------------------------------------------ importación */
-async function importFiles(files) {
+async function importFiles(files, {fromBox = false} = {}) {
   if (S.nesting) return;
   const added = [];
   const keepLayout = sheetInstances(0).length === 0 && S.instances.length === 0;
@@ -169,18 +171,25 @@ async function importFiles(files) {
   if (!added.length) return;
   commit();
   let placed = 0, tray = 0;
+  // Desde Box: cada hoja exportada va a su propia hoja, tal cual la acomodó Box.
+  let nextSheet = Math.max(-1, ...S.instances.map((i) => i.sheet)) + 1, firstBoxSheet = null;
+  if (fromBox) added.sort((x, y) => x.file.localeCompare(y.file, 'es', {numeric: true}));
   for (const a of added) {
+    const boxSheet = fromBox && a.design.bbox.x >= -0.01 && a.design.bbox.y >= -0.01 && a.design.bbox.x + a.design.bbox.width <= sheetBox().width + 0.01 && a.design.bbox.y + a.design.bbox.height <= sheetBox().height + 0.01 ? nextSheet++ : null;
+    if (boxSheet !== null && firstBoxSheet === null) firstBoxSheet = boxSheet;
     // Las piezas conservan la posición del archivo si es lo primero que entra y cabe en la hoja.
     const fits = keepLayout && added.length === 1 && a.design.bbox.x >= -0.01 && a.design.bbox.y >= -0.01 && a.design.bbox.x + a.design.bbox.width <= sheetBox().width + 0.01 && a.design.bbox.y + a.design.bbox.height <= sheetBox().height + 0.01;
     for (const geom of a.pieces) {
       const part = {id: uid('p'), name: geom.name, file: a.file, rotate: true, geom};
       S.parts.push(part); partById.set(part.id, part);
       const inst = {id: uid('i'), part: part.id, sheet: -1, x: 0, y: 0, rot: 0};
-      if (fits) { inst.sheet = 0; inst.x = geom.center[0]; inst.y = geom.center[1]; placed++; } else tray++;
+      if (boxSheet !== null) { inst.sheet = boxSheet; inst.x = geom.center[0]; inst.y = geom.center[1]; placed++; }
+      else if (fits) { inst.sheet = 0; inst.x = geom.center[0]; inst.y = geom.center[1]; placed++; } else tray++;
       S.instances.push(inst);
     }
   }
   syncPlan();
+  if (firstBoxSheet !== null) S.sheet = firstBoxSheet;
   refreshAll();
   const n = added.reduce((s, a) => s + a.pieces.length, 0);
   status(`${n} pieza${n === 1 ? '' : 's'} importada${n === 1 ? '' : 's'}${placed ? ' en su posición del archivo' : ''}.`);
@@ -1026,8 +1035,12 @@ async function boot() {
   $('btnNest').onclick = () => startNesting();
   $('btnStopNest').onclick = () => S.nesting?.stop();
   $('btnFill').onclick = fillSheet;
-  const shell = initShell({lz, toast, importDesigns: importFiles, busy: () => machine.busy, onShowNest: () => view.redraw()});
+  const shell = initShell({lz, toast, importDesigns: importFiles, busy: () => machine.busy, onShowNest: () => view.redraw(), onFromBox: (n) => {
+    document.querySelector('.tab[data-tab=machine]').click();
+    toast(`Box: ${n} hoja${n === 1 ? '' : 's'} lista${n === 1 ? '' : 's'} en el Acomodo, en su misma posición. Revisa y pulsa «Iniciar trabajo» (nada se envía solo).`, 'ok', 10000);
+  }});
   shell.beforeInstall = () => lz.session.save(serialize());
+  // Desde Box: queda en la hoja y se abre la pestaña Máquina (no se envía nada solo).
   lz.app.onBeforeClose(async () => {
     if (machine.busy) {
       const r = await modal('Hay un trabajo en curso', [el('p', '', 'El conector sigue controlando la máquina aunque cierres la app. Si la cierras, no verás el avance ni podrás pausar desde aquí (el paro físico siempre funciona).')], [{label: 'Seguir en la app', value: 'no', kind: 'primary'}, {label: 'Cerrar de todos modos', value: 'yes'}]);

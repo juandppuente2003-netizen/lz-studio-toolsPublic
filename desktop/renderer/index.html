@@ -27,22 +27,22 @@
 
 <nav class="rail" id="rail" aria-label="Apartados">
   <button class="rail-btn active" data-view="nest" title="Acomodo y corte en la K40"><span class="ri">▦</span>Acomodo</button>
-  <button class="rail-btn" data-view="box" data-url="https://www.lzstudiotools.com/box/index.html" title="LZ Box Studio: cajas y modelos"><span class="ri">◫</span>Box</button>
-  <button class="rail-btn" data-view="gorras" data-url="https://www.lzstudiotools.com/gorras-3d.html" title="Mockups de gorras en 3D"><span class="ri">◠</span>Gorras 3D</button>
-  <button class="rail-btn" data-view="termos" data-url="https://www.lzstudiotools.com/termos-3d.html" title="Mockups de termos en 3D"><span class="ri">▯</span>Termos 3D</button>
-  <button class="rail-btn" data-view="mockups" data-url="https://www.lzstudiotools.com/mockups.html" title="Mockups"><span class="ri">◧</span>Mockups</button>
-  <button class="rail-btn" data-view="dtf" data-url="https://www.lzstudiotools.com/dtf.html" title="Todas las herramientas DTF"><span class="ri">✦</span>DTF</button>
+  <button class="rail-btn" data-view="box" data-url="lzweb://site/box/index.html" title="LZ Box Studio: cajas y modelos"><span class="ri">◫</span>Box</button>
+  <button class="rail-btn" data-view="gorras" data-url="lzweb://site/gorras-3d.html" title="Mockups de gorras en 3D"><span class="ri">◠</span>Gorras 3D</button>
+  <button class="rail-btn" data-view="termos" data-url="lzweb://site/termos-3d.html" title="Mockups de termos en 3D"><span class="ri">▯</span>Termos 3D</button>
+  <button class="rail-btn" data-view="mockups" data-url="lzweb://site/mockups.html" title="Mockups"><span class="ri">◧</span>Mockups</button>
+  <button class="rail-btn" data-view="dtf" data-url="lzweb://site/dtf.html" title="Todas las herramientas DTF"><span class="ri">✦</span>DTF</button>
 </nav>
 <section class="siteview" id="siteview" hidden>
   <div class="site-bar">
     <button class="btn icon" id="siteBack" title="Atrás" aria-label="Atrás">←</button>
     <button class="btn icon" id="siteReload" title="Recargar" aria-label="Recargar">⟳</button>
     <span class="site-title" id="siteTitle"></span>
-    <span class="site-note" id="siteNote">Se actualiza solo con internet · sin internet usa la copia guardada · las descargas van a Descargas</span>
-    <button class="btn" id="siteOfflinePrep" title="Abre cada herramienta una vez para guardarla en esta computadora">Guardar para usar sin internet</button>
+    <span class="site-note" id="siteNote">Funciona sin internet · lo que descargues va a Descargas</span>
+    <button class="btn" id="webCheck" title="Busca cambios de la web en GitHub y baja solo lo nuevo">Buscar cambios</button>
   </div>
   <div class="site-frames" id="siteFrames"></div>
-  <div class="site-offline" id="siteOffline" hidden><p><b>Sin conexión y sin copia guardada de esta página.</b> Conéctate una vez y pulsa «Guardar para usar sin internet». El Acomodo y la K40 siempre funcionan sin internet.</p><button class="btn" id="siteRetry">Reintentar</button></div>
+  <div class="site-offline" id="siteOffline" hidden><p id="siteOfflineText"><b>Preparando las herramientas…</b></p><progress id="webProgress" max="1" value="0"></progress><button class="btn" id="siteRetry">Reintentar</button></div>
 </section>
 <main class="layout">
   <aside class="panel left">

@@ -5,14 +5,29 @@
 const $ = (id) => document.getElementById(id);
 const PARTITION = 'persist:lzsite';
 
-const PAGES = ['index.html', 'dtf.html', 'box/index.html', 'gorras-3d.html', 'termos-3d.html', 'mockups.html', 'gorra-frente.html', 'crop.html', 'editor.html', 'editor.html?tool=remove', 'editor.html?tool=recolor', 'upscale.html', 'premium.html', 'text-creator.html', 'textures.html', 'opacity.html', 'gang-sheet.html', 'vectorize.html', 'color-enhance.html', 'extract.html', 'thickness.html', 'analyzer.html'];
-
-export function initShell({lz, toast, importDesigns, busy, onShowNest}) {
+let sendArmed = 0;
+const INJECT_BOX = `(() => {
+  if (document.getElementById('lzNestSend')) return;
+  const b = document.createElement('button');
+  b.id = 'lzNestSend'; b.type = 'button'; b.textContent = '✂ Mandar al corte';
+  b.title = 'Exporta las hojas en SVG y las abre en el Acomodo de LZ Nest para cortarlas con la K40 conectada';
+  b.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:2147483000;padding:12px 18px;border:0;border-radius:10px;background:#c93d1c;color:#fff;font:600 15px Segoe UI,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.3);cursor:pointer';
+  b.onclick = () => {
+    const open = document.getElementById('downloadBtn') || document.getElementById('topExport');
+    if (!open) { alert('Abre un diseño de Box primero.'); return; }
+    console.log('__LZNEST_SEND__');
+    open.click();
+    setTimeout(() => {
+      const svg = document.querySelector('input[name=format][value=svg]'); if (svg) { svg.checked = true; svg.dispatchEvent(new Event('change', {bubbles: true})); }
+      const sheet = document.getElementById('exportSheet'); const all = sheet && [...sheet.options].find((o) => o.value === 'all'); if (all) { sheet.value = 'all'; sheet.dispatchEvent(new Event('change', {bubbles: true})); }
+      const go = document.getElementById('confirmDownload'); if (go && !go.disabled) go.click();
+    }, 350);
+  };
+  document.body.append(b);
+})();`;
+export function initShell({lz, toast, importDesigns, busy, onShowNest, onFromBox}) {
   const frames = new Map();
-  // Pruebas: el proceso principal puede apuntar a un servidor local en lugar de la web oficial.
-  const testBase = new URLSearchParams(location.search).get('site');
-  const BASE = testBase ? testBase.replace(/\/$/, '') + '/' : 'https://www.lzstudiotools.com/';
-  for (const b of document.querySelectorAll('.rail-btn[data-url]')) b.dataset.url = BASE + b.dataset.url.replace(/^https:\/\/www\.lzstudiotools\.com\//, '');
+  let webInfo = {state: 'idle'};
   let current = 'nest';
 
   function show(view, url, label) {
@@ -23,7 +38,6 @@ export function initShell({lz, toast, importDesigns, busy, onShowNest}) {
     $('siteview').hidden = nest;
     if (nest) { onShowNest?.(); return; }
     $('siteTitle').textContent = label;
-    $('siteOffline').hidden = true;
     let wv = frames.get(view);
     if (!wv) {
       wv = document.createElement('webview');
@@ -31,47 +45,61 @@ export function initShell({lz, toast, importDesigns, busy, onShowNest}) {
       wv.setAttribute('src', url);
       wv.setAttribute('allowpopups', '');
       // La página de error también «termina de cargar»: se recuerda el fallo hasta la siguiente carga.
-      wv.addEventListener('did-start-loading', () => { wv.__failed = false; if (current === view) $('siteOffline').hidden = true; });
-      wv.addEventListener('did-fail-load', (e) => { if (e.isMainFrame === false || e.errorCode === -3) return; wv.__failed = true; if (current === view) $('siteOffline').hidden = false; });
+      // En Box se agrega «Mandar al corte»: exporta el SVG de Box y lo trae al Acomodo con la K40 de esta app.
+      wv.addEventListener('dom-ready', () => { if (/\/box\//.test(wv.getURL())) wv.executeJavaScript(INJECT_BOX).catch(() => {}); });
+      wv.addEventListener('console-message', (e) => { if (e.message === '__LZNEST_SEND__') sendArmed = Date.now(); });
       frames.set(view, wv);
       $('siteFrames').append(wv);
     }
     for (const [k, f] of frames) f.style.visibility = k === view ? 'visible' : 'hidden';
-    $('siteOffline').hidden = !wv.__failed;
+    paintWeb({});
   }
   for (const b of document.querySelectorAll('.rail-btn')) b.onclick = () => show(b.dataset.view, b.dataset.url, b.title);
   $('siteBack').onclick = () => { const f = frames.get(current); if (f?.canGoBack()) f.goBack(); };
   $('siteReload').onclick = () => frames.get(current)?.reload();
-  $('siteRetry').onclick = () => { $('siteOffline').hidden = true; frames.get(current)?.reload(); };
+  $('siteRetry').onclick = () => lz.web.check();
 
-  // Guardar todas las herramientas para usarlas sin internet: se abre cada página una vez (sesión del usuario).
-  async function paintCache() { try { const c = await lz.site.cacheStats(); $('siteOfflinePrep').title = `Guardado en esta computadora: ${c.files} archivos · ${(c.bytes / 1048576).toFixed(0)} MB. Abre cada herramienta una vez para guardarla.`; } catch {} }
-  $('siteOfflinePrep').onclick = async () => {
-    const btn = $('siteOfflinePrep'); if (btn.disabled) return;
-    btn.disabled = true;
-    const wv = document.createElement('webview');
-    wv.setAttribute('partition', PARTITION); wv.style.cssText = 'position:absolute;width:1280px;height:800px;left:-20000px;top:0';
-    const next = () => new Promise((res) => { const t = setTimeout(res, 25000); wv.addEventListener('did-stop-loading', () => { clearTimeout(t); res(); }, {once: true}); });
-    for (let i = 0; i < PAGES.length; i++) {
-      btn.textContent = `Guardando ${i + 1}/${PAGES.length}…`;
-      const loaded = next();
-      // La vista se crea ya con su dirección: solo se permiten vistas de la web oficial.
-      if (i === 0) { wv.setAttribute('src', BASE + PAGES[0]); document.body.append(wv); } else { try { wv.loadURL(BASE + PAGES[i]); } catch {} }
-      await loaded; await new Promise((r) => setTimeout(r, 2500));
+  // Herramientas de la web: copia local que se actualiza sola desde GitHub.
+  const installed = () => !!webInfo.commit;
+  function paintWeb(w) {
+    webInfo = {...webInfo, ...w};
+    const mb = (n) => (n / 1048576).toFixed(0);
+    const note = $('siteNote'), btn = $('webCheck');
+    btn.disabled = ['checking', 'downloading'].includes(webInfo.state);
+    btn.textContent = webInfo.state === 'checking' ? 'Buscando…' : webInfo.state === 'downloading' ? `Bajando ${mb(webInfo.bytes)}/${mb(webInfo.total)} MB` : 'Buscar cambios';
+    note.textContent = webInfo.state === 'offline' ? 'Sin internet: usando la copia guardada' : installed() ? `Funciona sin internet · versión ${String(webInfo.commit).slice(0, 7)} · lo que descargues va a Descargas` : 'Primera descarga de las herramientas…';
+    // Sin copia todavía: se muestra el avance en vez de la página.
+    const first = !installed() && current !== 'nest';
+    $('siteOffline').hidden = !first;
+    if (first) {
+      $('siteOfflineText').innerHTML = webInfo.state === 'missing'
+        ? '<b>Hace falta internet una sola vez</b> para bajar las herramientas (Box, gorras, termos, mockups, DTF). Después funcionan sin conexión.'
+        : `<b>Bajando las herramientas por primera vez…</b> ${webInfo.total ? `${mb(webInfo.bytes)} de ${mb(webInfo.total)} MB` : ''}<br>Después funcionan sin internet y se actualizan solas.`;
+      $('webProgress').value = webInfo.total ? webInfo.bytes / webInfo.total : 0;
+      $('siteRetry').hidden = webInfo.state !== 'missing';
     }
-    wv.remove(); btn.disabled = false; btn.textContent = 'Guardar para usar sin internet';
-    const c = await lz.site.cacheStats();
-    toast(`Listo: ${c.files} archivos (${(c.bytes / 1048576).toFixed(0)} MB) guardados en esta computadora. Lo que uses por primera vez (otra gorra, otro modelo) se guarda al abrirlo con internet.`, 'ok', 12000);
-    paintCache();
-  };
-  paintCache();
+    if (webInfo.state === 'updated') {
+      if (webInfo.first) { for (const f of frames.values()) f.reload(); toast('Herramientas listas: ya funcionan sin internet.', 'ok'); }
+      else if (frames.size) toast(`La web cambió (${webInfo.changed} archivo${webInfo.changed === 1 ? '' : 's'}): las herramientas se actualizaron.`, 'ok', 12000, [{label: 'Recargar ahora', run: () => { for (const f of frames.values()) f.reload(); }}]);
+    }
+  }
+  lz.web?.onStatus(paintWeb);
+  lz.web?.get().then(paintWeb);
+  $('webCheck').onclick = () => lz.web.check();
 
   // Lo que se descarga en Box (SVG, PNG…) se puede llevar directo al Acomodo.
   lz.site?.onDownload(async (d) => {
     if (d.state !== 'completed') { toast(`No se completó la descarga de ${d.name}.`, 'warn'); return; }
-    const design = /\.(svg|png|jpe?g)$/i.test(d.name);
+    if (d.fromBox && Date.now() - sendArmed < 60000 && /\.(svg|zip)$/i.test(d.name)) {
+      sendArmed = 0;
+      const files = await lz.site.readDownload(d.path);
+      if (!files?.length) { toast('Box no entregó un SVG que se pueda cortar (si exportaste DXF o PDF, elige SVG).', 'warn', 8000); return; }
+      show('nest'); await importDesigns(files, {fromBox: true}); onFromBox?.(files.length);
+      return;
+    }
+    const design = /\.(svg|png|jpe?g|zip)$/i.test(d.name);
     toast(`${d.name} se guardó en Descargas.`, 'ok', 12000, [
-      ...(design ? [{label: 'Llevar al Acomodo', run: async () => { const f = await lz.site.readDownload(d.path); if (f) { show('nest'); importDesigns([f]); } }}] : []),
+      ...(design ? [{label: 'Llevar al Acomodo', run: async () => { const f = await lz.site.readDownload(d.path); if (f?.length) { show('nest'); importDesigns(f, {fromBox: d.fromBox}); } }}] : []),
       {label: 'Ver en la carpeta', run: () => lz.site.showFile(d.path)},
     ]);
   });

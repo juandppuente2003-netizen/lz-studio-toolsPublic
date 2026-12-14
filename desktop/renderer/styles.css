@@ -84,7 +84,7 @@ h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: v
 .sheet-tabs { display: flex; gap: 2px; padding: 6px 8px 0; overflow-x: auto; }
 .numbar { flex: none; display: flex; align-items: center; gap: 6px; padding: 5px 10px; }
 .numbar label { flex-direction: row; align-items: center; gap: 4px; }
-.numbar label input { width: 70px; padding: 3px 5px; }
+.numbar label input { width: 62px; padding: 3px 5px; }
 .numbar .lock { background: none; border: 1px solid var(--line2); border-radius: 5px; padding: 2px 5px; cursor: pointer; filter: grayscale(1); opacity: .5; }
 .numbar .lock[aria-pressed=true] { opacity: 1; filter: none; }
 .numbar.off input, .numbar.off .lock { opacity: .35; pointer-events: none; }

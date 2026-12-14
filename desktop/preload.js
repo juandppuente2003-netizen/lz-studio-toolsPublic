@@ -23,8 +23,12 @@ contextBridge.exposeInMainWorld('lz', {
     onDownload: (fn) => ipcRenderer.on('site:download', (_e, d) => fn(d)),
     readDownload: (p) => ipcRenderer.invoke('site:readDownload', p),
     showFile: (p) => ipcRenderer.invoke('site:showFile', p),
-    cacheStats: () => ipcRenderer.invoke('site:cacheStats'),
-    clearCache: () => ipcRenderer.invoke('site:clearCache'),
+
+  },
+  web: {
+    get: () => ipcRenderer.invoke('web:get'),
+    check: () => ipcRenderer.invoke('web:check'),
+    onStatus: (fn) => ipcRenderer.on('web:status', (_e, s) => fn(s)),
   },
   update: {
     check: () => ipcRenderer.invoke('update:check'),

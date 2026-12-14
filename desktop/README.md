@@ -22,13 +22,14 @@ npm start           # app Electron
 npm run dist        # dist/win-unpacked + dist/LZ-Nest-<versión>-instalador.exe (makensis, sin Wine)
 ```
 
-## Apartados de la web
+## Apartados de la web (sin internet)
 
-Sin internet: el proceso principal intercepta https de lzstudiotools.com en la sesión `persist:lzsite`; primero va a la red y guarda cada archivo en userData/web-sin-internet; sin red sirve la copia. «Guardar para usar sin internet» abre cada herramienta una vez. Solo guarda lo que la sesión del usuario ya pudo abrir (las herramientas protegidas siguen pidiendo cuenta en línea). Prueba local: `LZ_SITE_TEST=https://127.0.0.1:8443`.
-
-Box, Gorras 3D, Termos 3D, Mockups y DTF se cargan en vivo desde lzstudiotools.com dentro de la app
-(sesión `persist:lzsite`): cada despliegue de la web llega solo. Las descargas van a Descargas y los SVG/PNG
-se pueden llevar al Acomodo con un clic.
+La carpeta `web/` de la rama `main` (lo mismo que publica lzstudiotools.com) se copia a
+`%APPDATA%/LZ Nest/web` y se sirve como `lzweb://site/` dentro de la app. Al abrir y cada 30 min se consulta
+el último commit de main; si cambió, se bajan solo los archivos nuevos o cambiados (comprobados con su SHA de git)
+y se reemplazan de golpe. La primera vez necesita internet (~430 MB). Sin cuenta en la app: `account/account-nav.js`
+se sustituye por un módulo vacío y `/api/*` responde 503. En Box se inyecta «Mandar al corte»: exporta las hojas en SVG
+y las abre en el Acomodo con la K40 de la app.
 
 ## Actualizaciones automáticas
 
