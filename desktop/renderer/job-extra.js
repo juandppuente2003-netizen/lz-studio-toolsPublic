@@ -155,3 +155,54 @@ export function referencePoints(b) {
   const x0 = b.x, y0 = b.y, x1 = b.x + b.width, y1 = b.y + b.height, xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
   return [['Arriba izquierda', [x0, y0]], ['Arriba centro', [xm, y0]], ['Arriba derecha', [x1, y0]], ['Derecha centro', [x1, ym]], ['Abajo derecha', [x1, y1]], ['Abajo centro', [xm, y1]], ['Abajo izquierda', [x0, y1]], ['Izquierda centro', [x0, ym]]];
 }
+
+/* ------------------------------------------------------------ orden de corte inteligente */
+const dist2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+function inRing(p, ring) { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i], b = ring[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
+const boxOf = (pts) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const p of pts) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); } return {x0, y0, x1, y1, a: (x1 - x0) * (y1 - y0)}; };
+/**
+ * Pieza por pieza: todo lo que está dentro de un contorno (de lo más profundo a lo de afuera) se corta antes que
+ * ese contorno, y las piezas se recorren por cercanía. Así una pieza nunca se suelta antes de terminar sus huecos,
+ * y el cabezal no cruza la hoja de ida y vuelta. Cada anillo empieza en su vértice más cercano.
+ */
+export function smartOrder(paths, origin = [0, 0]) {
+  const items = paths.map((p, i) => ({p, i, box: boxOf(p.points), closed: !!p.closed && p.points.length > 2}));
+  for (const it of items) {
+    let parent = null;
+    const probe = it.p.points[0];
+    for (const q of items) {
+      if (q === it || !q.closed || q.box.a <= it.box.a) continue;
+      if (it.box.x0 < q.box.x0 - 1e-6 || it.box.y0 < q.box.y0 - 1e-6 || it.box.x1 > q.box.x1 + 1e-6 || it.box.y1 > q.box.y1 + 1e-6) continue;
+      if (!inRing(probe, q.p.points)) continue;
+      if (!parent || q.box.a < parent.box.a) parent = q;
+    }
+    it.parent = parent;
+  }
+  const root = (it) => { let r = it; while (r.parent) r = r.parent; return r; };
+  const depth = (it) => { let d = 0, r = it; while (r.parent) { d++; r = r.parent; } return d; };
+  const groups = new Map();
+  for (const it of items) { const r = root(it); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(it); }
+  const out = [];
+  let at = origin;
+  const take = (it) => {
+    let pts = it.p.points;
+    if (it.closed) { let k = 0, best = Infinity; pts.forEach((v, j) => { const d = dist2(at, v); if (d < best) { best = d; k = j; } }); if (k) pts = [...pts.slice(k), ...pts.slice(0, k)]; }
+    else if (dist2(at, pts.at(-1)) < dist2(at, pts[0])) pts = pts.slice().reverse();
+    out.push({...it.p, points: pts}); at = it.closed ? pts[0] : pts.at(-1);
+  };
+  const rest = [...groups.entries()];
+  while (rest.length) {
+    // Siguiente pieza: la que tenga algo más cerca del cabezal.
+    let bi = 0, bd = Infinity;
+    rest.forEach(([, list], i) => { for (const it of list) for (const v of [it.p.points[0], it.p.points.at(-1)]) { const d = dist2(at, v); if (d < bd) { bd = d; bi = i; } } });
+    const [, list] = rest.splice(bi, 1)[0];
+    // Dentro de la pieza: de lo más profundo a lo de afuera; en cada nivel, por cercanía.
+    const levels = new Map(); for (const it of list) { const d = depth(it); if (!levels.has(d)) levels.set(d, []); levels.get(d).push(it); }
+    for (const d of [...levels.keys()].sort((a, b) => b - a)) {
+      const lv = levels.get(d).slice();
+      while (lv.length) { let k = 0, kd = Infinity; lv.forEach((it, j) => { const dd = Math.min(...it.p.points.map((v) => dist2(at, v))); if (dd < kd) { kd = dd; k = j; } }); take(lv.splice(k, 1)[0]); }
+    }
+  }
+  return out;
+}
+export function travelOf(paths, origin = [0, 0]) { let at = origin, L = 0; for (const p of paths) { if (!p.points.length) continue; L += dist2(at, p.points[0]); at = p.closed ? p.points[0] : p.points.at(-1); } return L; }

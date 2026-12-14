@@ -25,7 +25,7 @@ const INJECT_BOX = `(() => {
   };
   document.body.append(b);
 })();`;
-export function initShell({lz, toast, importDesigns, busy, onShowNest, onFromBox}) {
+export function initShell({lz, toast, importDesigns, busy, onShowNest, onFromBox, onShowOrders}) {
   const frames = new Map();
   let webInfo = {state: 'idle'};
   let current = 'nest';
@@ -33,10 +33,12 @@ export function initShell({lz, toast, importDesigns, busy, onShowNest, onFromBox
   function show(view, url, label) {
     current = view;
     for (const b of document.querySelectorAll('.rail-btn')) b.classList.toggle('active', b.dataset.view === view);
-    const nest = view === 'nest';
+    const nest = view === 'nest', orders = view === 'orders';
     document.querySelector('main.layout').hidden = !nest;
-    $('siteview').hidden = nest;
+    $('ordersview').hidden = !orders;
+    $('siteview').hidden = nest || orders;
     if (nest) { onShowNest?.(); return; }
+    if (orders) { onShowOrders?.(); return; }
     $('siteTitle').textContent = label;
     let wv = frames.get(view);
     if (!wv) {

@@ -249,10 +249,20 @@ function createWindow() {
   // Solo se permiten vistas de la web oficial, sin acceso a Node y en su propia sesión.
   win.webContents.on('will-attach-webview', (e, prefs, params) => {
     delete prefs.preload; prefs.nodeIntegration = false; prefs.contextIsolation = true; prefs.sandbox = true;
+    // Grabar videos de gorras/termos aunque la ventana no tenga el foco.
+    prefs.backgroundThrottling = false;
     if (!SITE.test(params.src || '') || params.partition !== SITE_PARTITION) e.preventDefault();
   });
   // Si la interfaz deja de responder, la ventana se puede cerrar igual.
   win.webContents.on('render-process-gone', () => { win.__closing = true; });
+  // Paro de emergencia: Esc dos veces seguidas en cualquier parte de la app cancela el trabajo.
+  let lastEsc = 0;
+  const watchEsc = (contents) => contents.on('before-input-event', (_e, input) => {
+    if (input.type !== 'keyDown' || input.key !== 'Escape') return;
+    const now = Date.now(); if (now - lastEsc < 700) { win?.webContents.send('app:emergency'); lastEsc = 0; } else lastEsc = now;
+  });
+  watchEsc(win.webContents);
+  app.on('web-contents-created', (_e, c) => { if (c.getType() === 'webview') watchEsc(c); });
   win.on('close', (e) => {
     if (win.__closing) return;
     e.preventDefault();
@@ -329,6 +339,29 @@ app.whenReady().then(() => {
   ipcMain.handle('session:load', () => { try { return fs.readFileSync(autosave, 'utf8'); } catch { return null; } });
   ipcMain.handle('app:close', () => { if (win) { win.__closing = true; win.close(); } });
   ipcMain.handle('app:version', () => app.getVersion());
+  // Pedidos: lista y proyecto de cada pedido, guardados en esta computadora.
+  const ordersDir = () => { const d = path.join(app.getPath('userData'), 'pedidos'); fs.mkdirSync(d, {recursive: true}); return d; };
+  const safeId = (id) => /^[a-z0-9]{4,40}$/i.test(String(id)) ? String(id) : null;
+  ipcMain.handle('orders:load', () => { try { return JSON.parse(fs.readFileSync(path.join(ordersDir(), 'pedidos.json'), 'utf8')); } catch { return []; } });
+  ipcMain.handle('orders:save', (_e, list) => { const f = path.join(ordersDir(), 'pedidos.json'); fs.writeFileSync(f + '.tmp', JSON.stringify(list)); fs.renameSync(f + '.tmp', f); return true; });
+  ipcMain.handle('orders:saveProject', (_e, id, text) => { id = safeId(id); if (!id) return false; fs.writeFileSync(path.join(ordersDir(), id + '.lznest'), text); return true; });
+  ipcMain.handle('orders:readProject', (_e, id) => { id = safeId(id); if (!id) return null; try { return fs.readFileSync(path.join(ordersDir(), id + '.lznest'), 'utf8'); } catch { return null; } });
+  // Fuentes instaladas (para la herramienta de texto). Solo se leen archivos de estas carpetas.
+  const fontDirs = () => process.platform === 'win32'
+    ? [path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts'), path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'Windows', 'Fonts')]
+    : ['/usr/share/fonts', '/usr/local/share/fonts', path.join(app.getPath('home'), '.fonts'), path.join(app.getPath('home'), '.local', 'share', 'fonts')];
+  let fontList = null;
+  ipcMain.handle('fonts:list', () => {
+    if (fontList) return fontList;
+    const out = [], walk = (d, depth = 0) => { let items = []; try { items = fs.readdirSync(d, {withFileTypes: true}); } catch { return; } for (const it of items) { const p = path.join(d, it.name); if (it.isDirectory() && depth < 4) walk(p, depth + 1); else if (/\.(ttf|otf)$/i.test(it.name)) out.push(p); } };
+    for (const d of fontDirs()) walk(d);
+    fontList = out.map((file) => ({file, name: path.basename(file).replace(/\.(ttf|otf)$/i, '').replace(/[-_]+/g, ' ')})).sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    return fontList;
+  });
+  ipcMain.handle('fonts:read', (_e, file) => {
+    if (!fontList?.some((f) => f.file === file)) return null;
+    const b = fs.readFileSync(file); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+  });
   ipcMain.handle('update:check', () => checkUpdates());
   ipcMain.handle('update:get', () => update);
   ipcMain.handle('update:install', () => installUpdate());

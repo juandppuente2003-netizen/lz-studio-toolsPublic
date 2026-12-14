@@ -12,6 +12,15 @@ App de escritorio para acomodar piezas (nesting) y mandarlas a la K40 con el con
 - **Pasadas intercaladas** (`renderer/job-extra.js`): en grabado de imagen con 2+ pasadas, cada pasada se corre una fracción del paso en Y para rellenar entre líneas en vez de remarcar las mismas. Opción de barrido en un solo sentido.
 - Importación y trabajos: los mismos módulos de la web (`web/box/svg-import.js`, `job-ops.js`, `cut-optimizer.js`), copiados por `npm run sync`.
 
+## Herramientas (1.6)
+
+- Manijas en la selección para agrandar/reducir desde las orillas (esquinas proporcional, Shift libre; lados un eje) y vista previa animada del trabajo (`preview.js`).
+- Producción (`production.js`): materiales con velocidades por color, costo (material usado + máquina por hora), probeta de potencia/velocidad (≤ 11 celdas, etiquetas de 7 segmentos), cola de hojas, historial con tiempo real, contador del tubo y mantenimiento.
+- Orden inteligente de corte (`job-extra.js` smartOrder): pieza por pieza, de adentro hacia afuera, por cercanía.
+- Diseño (`design.js`): texto con fuentes instaladas (opentype.js), formas, trazar imagen (marching squares + Douglas–Peucker), offset (clipper-lib), matriz, agrupar/desagrupar, paleta de colores para pasar piezas a grabado/marcado/corte.
+- Cámara (`camera.js`): webcam con homografía de 4 puntos dibujada bajo la cama.
+- Pedidos y cotizador (userData/pedidos), paro con Esc dos veces, escala de SVG sin unidades (72/90/96/personalizado), los diseños no salen de la cama.
+
 ## Comandos
 
 ```

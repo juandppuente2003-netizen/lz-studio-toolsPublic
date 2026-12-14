@@ -19,6 +19,16 @@ contextBridge.exposeInMainWorld('lz', {
     save: (text) => ipcRenderer.invoke('session:save', text),
     load: () => ipcRenderer.invoke('session:load'),
   },
+  orders: {
+    load: () => ipcRenderer.invoke('orders:load'),
+    save: (list) => ipcRenderer.invoke('orders:save', list),
+    saveProject: (id, text) => ipcRenderer.invoke('orders:saveProject', id, text),
+    readProject: (id) => ipcRenderer.invoke('orders:readProject', id),
+  },
+  fonts: {
+    list: () => ipcRenderer.invoke('fonts:list'),
+    read: (file) => ipcRenderer.invoke('fonts:read', file),
+  },
   site: {
     onDownload: (fn) => ipcRenderer.on('site:download', (_e, d) => fn(d)),
     readDownload: (p) => ipcRenderer.invoke('site:readDownload', p),
@@ -38,6 +48,7 @@ contextBridge.exposeInMainWorld('lz', {
   },
   app: {
     onBeforeClose: (fn) => ipcRenderer.on('app:before-close', () => fn()),
+    onEmergency: (fn) => ipcRenderer.on('app:emergency', () => fn()),
     close: () => ipcRenderer.invoke('app:close'),
     version: () => ipcRenderer.invoke('app:version'),
   },

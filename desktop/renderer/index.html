@@ -15,6 +15,8 @@
     <button class="btn" id="btnSave" title="Guardar proyecto (Ctrl+S)">Guardar</button>
     <span class="sep"></span>
     <button class="btn primary" id="btnImport" title="Importar SVG, PNG o JPG (Ctrl+I)">Importar diseños</button>
+    <button class="btn" id="btnText" title="Agregar texto con tus fuentes (T)">Texto</button>
+    <button class="btn" id="btnShape" title="Rectángulo, círculo, polígono o estrella a medida">Formas</button>
     <span class="sep"></span>
     <button class="btn icon" id="btnUndo" title="Deshacer (Ctrl+Z)" aria-label="Deshacer">↶</button>
     <button class="btn icon" id="btnRedo" title="Rehacer (Ctrl+Y)" aria-label="Rehacer">↷</button>
@@ -27,6 +29,7 @@
 
 <nav class="rail" id="rail" aria-label="Apartados">
   <button class="rail-btn active" data-view="nest" title="Acomodo y corte en la K40"><span class="ri">▦</span>Acomodo</button>
+  <button class="rail-btn" data-view="orders" title="Pedidos y cotizaciones"><span class="ri">☰</span>Pedidos</button>
   <button class="rail-btn" data-view="box" data-url="lzweb://site/box/index.html" title="LZ Box Studio: cajas y modelos"><span class="ri">◫</span>Box</button>
   <button class="rail-btn" data-view="gorras" data-url="lzweb://site/gorras-3d.html" title="Mockups de gorras en 3D"><span class="ri">◠</span>Gorras 3D</button>
   <button class="rail-btn" data-view="termos" data-url="lzweb://site/termos-3d.html" title="Mockups de termos en 3D"><span class="ri">▯</span>Termos 3D</button>
@@ -43,6 +46,15 @@
   </div>
   <div class="site-frames" id="siteFrames"></div>
   <div class="site-offline" id="siteOffline" hidden><p id="siteOfflineText"><b>Preparando las herramientas…</b></p><progress id="webProgress" max="1" value="0"></progress><button class="btn" id="siteRetry">Reintentar</button></div>
+</section>
+<section class="ordersview" id="ordersview" hidden>
+  <div class="orders-bar"><h2>Pedidos</h2>
+    <select id="ordFilter"><option value="">Todos</option><option>Cotización</option><option>Diseño</option><option>Por cortar</option><option>Terminado</option><option>Entregado</option></select>
+    <input type="text" id="ordSearch" placeholder="Buscar cliente o pedido…">
+    <span class="grow"></span>
+    <button class="btn" id="btnQuote">Cotizar el acomodo actual…</button>
+    <button class="btn primary" id="ordNew">Nuevo pedido</button></div>
+  <div class="orders-wrap"><table class="hist orders" id="ordTable"></table><p class="note" id="ordEmpty">Sin pedidos todavía. Crea uno o cotiza el acomodo actual.</p></div>
 </section>
 <main class="layout">
   <aside class="panel left">
@@ -75,8 +87,10 @@
         <div class="live-meta" id="liveMeta"></div>
         <progress id="liveProgress" max="1" value="0"></progress>
       </div>
+      <div class="palette" id="palette" title="Colores de trabajo"></div>
       <div class="hud">
         <button class="btn icon" id="btnFit" title="Ver toda la cama (F)">⤢</button>
+        <button class="btn icon" id="btnCam" title="Ver la cámara sobre la cama">📷</button>
         <span id="zoomLabel">100%</span>
         <span class="cursor" id="cursorPos"></span>
         <b class="badge" id="rotaryBadge" hidden></b>
@@ -139,6 +153,9 @@
     </section>
 
     <section class="tabpane" data-pane="cut">
+      <h3>Material</h3>
+      <div class="row gap mat-row"><select id="matSelect" title="Carga las velocidades y potencias guardadas para este material"></select><button class="btn" id="matSave" title="Guarda las velocidades actuales en este material">Guardar</button><button class="btn" id="matNew">Nuevo…</button><button class="btn icon" id="matDel" title="Borrar este material">✕</button></div>
+      <p class="note" id="matNote"></p>
       <h3>Velocidades</h3>
       <div class="ops3" id="opList">
         <div class="op3" data-op="op-grabado">
@@ -167,8 +184,11 @@
         <button class="btn wide" id="btnEngraveSettings">Configuración de grabado…</button>
         <button class="btn wide" id="btnRotarySettings">Ajustes rotatorios…</button>
       </div>
+      <div class="row gap"><button class="btn wide" id="btnProbeta" title="Cuadrícula de prueba para encontrar la velocidad y potencia de un material">Probeta de potencia y velocidad…</button></div>
       <p class="note" id="colorNote">Solo se usan tres colores: negro = grabado, azul = marcado, rojo = corte. Cualquier otro color se ignora.</p>
       <div class="ignored" id="ignoredColors"></div>
+      <label class="check"><input type="checkbox" id="smartOrder"> Orden inteligente: cada pieza completa, primero lo de adentro</label>
+      <div class="row gap"><button class="btn primary wide" id="btnPreview" title="Simula el trabajo en pantalla (P)">▶ Previsualizar corte y grabado</button></div>
       <div class="estimate" id="estimate"></div>
     </section>
 
@@ -189,6 +209,13 @@
       </div>
       <p class="note" id="boardNote"></p>
       <button class="btn wide" id="btnRotarySettings2">Ajustes rotatorios…</button>
+      <h3>Cámara</h3>
+      <div class="stack">
+        <label>Cámara<select id="camDevice"><option value="">Predeterminada</option></select></label>
+        <div class="row gap wrap"><button class="btn" id="camToggle">Encender</button><button class="btn" id="camCalibrate">Calibrar…</button></div>
+        <label>Brillo de la cámara<input type="range" id="camAlpha" min="0.3" max="1" step="0.05"></label>
+        <p class="note" id="camNote">Pon una webcam arriba de la cama. Calibra una vez: marca 4 esquinas de un rectángulo conocido y la imagen se endereza para que el diseño caiga justo sobre el material.</p>
+      </div>
       <h3>Mover cabezal</h3>
       <div class="jog">
         <div class="pad">
@@ -223,8 +250,10 @@
       </div>
       <div class="job-summary" id="jobSummary"></div>
       <div class="row gap wrap">
+        <button class="btn" id="btnPreview2" title="Simula el trabajo en pantalla (P)">▶ Previsualizar</button>
         <button class="btn" id="btnFrame" title="Recorre el contorno del trabajo con el láser apagado">Recorrer marco</button>
         <button class="btn primary" id="btnRun">Iniciar trabajo…</button>
+        <button class="btn" id="btnQueue" title="Corta todas las hojas una tras otra; entre hojas te pide cambiar el material">Todas las hojas en fila…</button>
       </div>
       <div class="row gap wrap run-controls">
         <button class="btn" id="btnPause">Pausar</button>
@@ -235,6 +264,9 @@
       </div>
       <progress id="jobProgress" max="100" value="0" hidden></progress>
       <p class="machine-msg" id="machineMsg"></p>
+      <h3>Historial y mantenimiento</h3>
+      <div class="maint" id="maintBox"></div>
+      <div class="row gap"><button class="btn wide" id="btnHistory">Ver historial de trabajos</button></div>
       <p class="note">Nada se mueve ni dispara al abrir, importar, acomodar o cambiar de pestaña. Solo los botones de esta sección envían órdenes, y el corte pide confirmación.</p>
     </section>
   </aside>
@@ -275,10 +307,11 @@
     <div><canvas id="engCurve" width="520" height="520"></canvas><p class="note">Salida contra entrada: arriba de la diagonal aclara, abajo oscurece. Solo aplica con medio tono.</p></div>
   </div>
   <menu><button class="btn primary" value="ok">Cerrar</button></menu></form></dialog>
-<dialog id="modal"><form method="dialog" class="modal"><h2 id="modalTitle"></h2><div id="modalBody"></div><menu id="modalActions"></menu></form></dialog>
+<dialog id="modal"><form method="dialog" class="modal" novalidate><h2 id="modalTitle"></h2><div id="modalBody"></div><menu id="modalActions"></menu></form></dialog>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <div class="ctxmenu" id="ctxmenu" hidden role="menu"></div>
 <input type="file" id="devFile" accept=".svg,.png,.jpg,.jpeg" multiple hidden>
+<script src="vendor/clipper.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

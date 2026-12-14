@@ -3,6 +3,7 @@
  * Todo en milímetros de la cama; la hoja de material se dibuja en su posición real.
  */
 import {instanceMatrix} from './parts.js';
+import {drawWarped} from './camera.js';
 
 const COLORS = {bed: '#141920', grid: '#1d242d', grid10: '#242c37', sheet: '#2a2219', sheetLine: '#6b5434', text: '#7d8896'};
 
@@ -10,7 +11,9 @@ export function createView(canvas, host) {
   const ctx = canvas.getContext('2d');
   const view = {zoom: 1, panX: 40, panY: 40, fitted: false};
   const pathCache = new WeakMap(), imageCache = new Map();
-  let drag = null, hover = null, spaceDown = false, ghost = null, needs = true;
+  let drag = null, hover = null, spaceDown = false, ghost = null, needs = true, preview = null;
+  const HANDLES = [['nw', 0, 0], ['n', .5, 0], ['ne', 1, 0], ['e', 1, .5], ['se', 1, 1], ['s', .5, 1], ['sw', 0, 1], ['w', 0, .5]];
+  const CURSORS = {nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize'};
 
   const dpr = () => window.devicePixelRatio || 1;
   function resize() {
@@ -69,6 +72,9 @@ export function createView(canvas, host) {
     const px = 1 / z;
     // Cama y rejilla.
     ctx.fillStyle = COLORS.bed; ctx.fillRect(0, 0, bed.width, bed.height);
+    // Cámara: la imagen real de la cama debajo del diseño.
+    const cam = host.camera?.();
+    if (cam) { try { drawWarped(ctx, cam.source, cam.w, cam.h, cam.H, bed, 10, cam.alpha); } catch {} }
     const step = z > 3 ? 5 : 10;
     ctx.lineWidth = px;
     for (let x = 0; x <= bed.width + 1e-6; x += step) { ctx.strokeStyle = x % 50 === 0 ? COLORS.grid10 : COLORS.grid; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, bed.height); ctx.stroke(); }
@@ -80,7 +86,7 @@ export function createView(canvas, host) {
     for (let y = 50; y <= bed.height + 1e-6; y += 50) ctx.fillText(String(y), -6 * px, y);
     ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('Home', 3 * px, 3 * px);
     // Hoja de material.
-    ctx.fillStyle = COLORS.sheet; ctx.globalAlpha = 0.85; ctx.fillRect(sheet.x, sheet.y, sheet.width, sheet.height); ctx.globalAlpha = 1;
+    ctx.fillStyle = COLORS.sheet; ctx.globalAlpha = cam ? 0.15 : 0.85; ctx.fillRect(sheet.x, sheet.y, sheet.width, sheet.height); ctx.globalAlpha = 1;
     ctx.strokeStyle = COLORS.sheetLine; ctx.lineWidth = 1.5 * px; ctx.strokeRect(sheet.x, sheet.y, sheet.width, sheet.height);
     if (host.margin() > 0) { ctx.setLineDash([4 * px, 4 * px]); ctx.strokeStyle = '#4b3b25'; ctx.lineWidth = px; const m = host.margin(); ctx.strokeRect(sheet.x + m, sheet.y + m, sheet.width - 2 * m, sheet.height - 2 * m); ctx.setLineDash([]); }
 
@@ -91,6 +97,8 @@ export function createView(canvas, host) {
       if (!part) continue;
       const m = instanceMatrix(inst, [sheet.x, sheet.y]);
       ctx.save();
+      // Vista en vivo al estirar desde una orilla.
+      if (preview && sel.has(inst.id)) { ctx.translate(preview.ax, preview.ay); ctx.scale(preview.sx, preview.sy); ctx.translate(-preview.ax, -preview.ay); }
       ctx.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
       const P = partPaths(part);
       ctx.fillStyle = bad.has(inst.id) ? 'rgba(255,77,94,.28)' : sel.has(inst.id) ? 'rgba(255,122,89,.20)' : hover === inst.id ? 'rgba(255,255,255,.10)' : 'rgba(255,255,255,.05)';
@@ -112,6 +120,15 @@ export function createView(canvas, host) {
       ctx.strokeStyle = '#4ea3ff'; ctx.lineWidth = 1.5 * px;
       ctx.beginPath(); ctx.arc(head[0], head[1], 4 * px, 0, Math.PI * 2); ctx.moveTo(head[0] - 9 * px, head[1]); ctx.lineTo(head[0] + 9 * px, head[1]); ctx.moveTo(head[0], head[1] - 9 * px); ctx.lineTo(head[0], head[1] + 9 * px); ctx.stroke();
     }
+    // Marco y manijas de la selección: las esquinas mantienen proporción (Shift = libre); los lados estiran un eje.
+    const sb = selBox();
+    if (sb) {
+      const b = preview ? {x: preview.ax + (sb.x - preview.ax) * preview.sx, y: preview.ay + (sb.y - preview.ay) * preview.sy, width: sb.width * preview.sx, height: sb.height * preview.sy} : sb;
+      ctx.strokeStyle = '#ff7a59'; ctx.lineWidth = px; ctx.setLineDash([3 * px, 3 * px]); ctx.strokeRect(b.x, b.y, b.width, b.height); ctx.setLineDash([]);
+      const h = 4.5 * px;
+      for (const [, fx, fy] of HANDLES) { const x = b.x + b.width * fx, y = b.y + b.height * fy; ctx.fillStyle = '#fff'; ctx.fillRect(x - h, y - h, 2 * h, 2 * h); ctx.strokeStyle = '#c93d1c'; ctx.lineWidth = 1.5 * px; ctx.strokeRect(x - h, y - h, 2 * h, 2 * h); }
+      if (preview) { ctx.fillStyle = '#ffd78a'; ctx.font = `${12 * px}px Segoe UI, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText(`${b.width.toFixed(1)} × ${b.height.toFixed(1)} mm`, b.x, b.y - 4 * px); }
+    }
     if (drag?.kind === 'box') {
       const [a, b] = [drag.start, drag.now];
       ctx.strokeStyle = '#ff7a59'; ctx.fillStyle = 'rgba(255,122,89,.08)'; ctx.lineWidth = px;
@@ -120,6 +137,18 @@ export function createView(canvas, host) {
     }
   }
 
+  /** Caja de la selección en coordenadas de la cama (o null). */
+  function selBox() {
+    if (ghost || host.locked()) return null;
+    const b = host.selectionBox?.(); if (!b) return null;
+    const sh = host.sheet(); return {x: b.x + sh.x, y: b.y + sh.y, width: b.width, height: b.height};
+  }
+  function handleAt(mm) {
+    const b = selBox(); if (!b) return null;
+    const r = 7 / view.zoom;
+    for (const [id, fx, fy] of HANDLES) { const hx = b.x + b.width * fx, hy = b.y + b.height * fy; if (Math.abs(mm[0] - hx) <= r && Math.abs(mm[1] - hy) <= r) return {id, fx, fy, box: b}; }
+    return null;
+  }
   /** Pieza bajo el puntero (la de arriba primero), probando su material real. */
   function hit(mm) {
     const sheet = host.sheet(), items = host.visibleInstances();
@@ -158,6 +187,11 @@ export function createView(canvas, host) {
     }
     if (ev.button === 1 || spaceDown) { drag = {kind: 'pan', x: ev.clientX, y: ev.clientY, panX: view.panX, panY: view.panY}; canvas.style.cursor = 'grabbing'; return; }
     if (ghost || host.locked()) return;
+    const hd = ev.button === 0 ? handleAt(mm) : null;
+    if (hd) {
+      const b = hd.box, ax = b.x + b.width * (1 - hd.fx), ay = b.y + b.height * (1 - hd.fy);
+      drag = {kind: 'resize', hd, ax, ay, box: b}; preview = {ax, ay, sx: 1, sy: 1}; redraw(); return;
+    }
     const inst = hit(mm);
     if (inst) {
       const sel = host.selection();
@@ -173,7 +207,19 @@ export function createView(canvas, host) {
   canvas.addEventListener('pointermove', (ev) => {
     const mm = toMm(ev);
     host.onCursor?.(mm);
-    if (!drag) { const h = ghost ? null : hit(mm); const id = h ? h.id : null; if (id !== hover) { hover = id; redraw(); } canvas.style.cursor = spaceDown ? 'grab' : h ? 'move' : 'default'; return; }
+    if (!drag) {
+      const hd = handleAt(mm);
+      if (hd) { canvas.style.cursor = CURSORS[hd.id]; return; }
+      const h = ghost ? null : hit(mm); const id = h ? h.id : null; if (id !== hover) { hover = id; redraw(); } canvas.style.cursor = spaceDown ? 'grab' : h ? 'move' : 'default'; return;
+    }
+    if (drag.kind === 'resize') {
+      const {hd, ax, ay, box} = drag, corner = hd.fx !== .5 && hd.fy !== .5;
+      const w = hd.fx === .5 ? box.width : Math.max(0.5, Math.abs(mm[0] - ax)), h = hd.fy === .5 ? box.height : Math.max(0.5, Math.abs(mm[1] - ay));
+      let sx = w / box.width, sy = h / box.height;
+      if (corner && !ev.shiftKey) { const k = Math.max(sx, sy); sx = sy = k; }
+      if (!host.canStretch?.()) { const k = hd.fx === .5 ? sy : hd.fy === .5 ? sx : Math.max(sx, sy); sx = sy = k; }
+      preview = {ax, ay, sx, sy}; redraw(); return;
+    }
     if (drag.kind === 'pan') { view.panX = drag.panX + ev.clientX - drag.x; view.panY = drag.panY + ev.clientY - drag.y; redraw(); return; }
     if (drag.kind === 'move') {
       const dx = mm[0] - drag.start[0], dy = mm[1] - drag.start[1];
@@ -190,6 +236,10 @@ export function createView(canvas, host) {
       if (x1 - x0 > 1 || y1 - y0 > 1) host.selectInRect({x0, y0, x1, y1}, drag.add);
     }
     if (drag.kind === 'move' && drag.moved) host.endChange();
+    if (drag.kind === 'resize' && preview && (Math.abs(preview.sx - 1) > 1e-4 || Math.abs(preview.sy - 1) > 1e-4)) {
+      const sh = host.sheet(); host.resizeSelection(preview.sx, preview.sy, [preview.ax - sh.x, preview.ay - sh.y]);
+    }
+    preview = null;
     drag = null; canvas.style.cursor = spaceDown ? 'grab' : 'default'; redraw();
   };
   canvas.addEventListener('pointerup', finish);

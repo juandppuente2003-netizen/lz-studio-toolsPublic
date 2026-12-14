@@ -6,9 +6,9 @@
 const PENDING = ['pulsing', 'sending', 'sent', 'pausing', 'paused', 'resuming', 'cancelling', 'recovering', 'error', 'awaiting', 'continuing'];
 const REQUIRED = ['persistent-pairing', 'disconnect', 'priority-stop', 'jog', 'current-origin', 'automatic-completion', 'pause-resume', 'automatic-cancel-recovery', 'cancel-keeps-usb', 'operations-v2', 'raster-1bit', 'operation-pauses', 'unlock-rail', 'engrave-500'];
 
-export function createMachine({api, $, buildJob, describeJob, confirm, onChange, toast, rotary = () => false, registro = null}) {
+export function createMachine({api, $, buildJob, describeJob, confirm, onChange, toast, rotary = () => false, registro = null, onJobDone = null}) {
   let machine = null, health = null, info = null, active = false, requesting = false, controlBusy = false, lastState = null, timer = null, epoch = 0, polling = false;
-  let clock = {start: 0, spent: 0, total: 0};
+  let clock = {start: 0, spent: 0, total: 0}, jobMeta = null;
 
   const setMsg = (text, err = false) => { const m = $('machineMsg'); m.textContent = text || ''; m.classList.toggle('err', !!err); };
   async function call(route, body) {
@@ -83,6 +83,11 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
       active = false; stopPolling(); prog.hidden = true;
       if (!s.connected) machine = null;
       setMsg(s.message || 'Listo.');
+      if (s.outcome?.operation === 'cut') {
+        if (clock.start) { clock.spent += (Date.now() - clock.start) / 1000; clock.start = 0; }
+        try { onJobDone?.({result: s.outcome.result, seconds: clock.spent, estimated: clock.total, simulation: !!machine?.simulation, meta: jobMeta}); } catch {}
+        jobMeta = null;
+      }
       if (s.outcome?.operation === 'cut') toast(s.outcome.result === 'cancelled' ? 'Trabajo cancelado.' : s.outcome.result === 'simulated' ? 'Simulación terminada.' : 'Trabajo terminado.', s.outcome.result === 'cancelled' ? 'warn' : 'ok');
     } else if (s.state === 'sending') {
       prog.hidden = false; prog.value = s.percent || 0;
@@ -113,16 +118,16 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
   function origin() { return $('origin').value; }
   function profile() { return {board: $('board').value, maxPower: Number($('maxPower').value) || 100}; }
 
-  async function run(mode) {
-    if (!machine?.connected || requesting || active) return;
+  async function run(mode, {job: given = null, skipConfirm = false, meta = null} = {}) {
+    if (!machine?.connected || requesting || active) return false;
     const vp = versionProblem(); if (vp) { setMsg(vp, true); return; }
     if (origin() === 'registro' && !registro?.ready()) { setMsg('Captura al menos dos puntos de registro antes de enviar.', true); return; }
     if (origin() === 'current' && !hasPosition() && !manualOrigin()) { setMsg('Para usar la posición actual haz Home, o desbloquea el riel y deja el cabezal en el punto de inicio.', true); return; }
     let job;
     requesting = true; paint(); setMsg(mode === 'frame' ? 'Preparando el marco…' : 'Preparando operaciones…');
-    try { job = await buildJob({bed: machine.bed, features: features(), mode, origin: origin(), profile: profile()}); }
+    try { job = given || await buildJob({bed: machine.bed, features: features(), mode, origin: origin(), profile: profile()}); }
     catch (e) { requesting = false; paint(); setMsg(e.message, true); return; }
-    if (mode === 'cut') {
+    if (mode === 'cut' && !skipConfirm) {
       requesting = false; paint();
       const ok = await confirm(describeJob(job, {origin: origin(), simulation: machine.simulation, profile: profile()}));
       if (!ok) { setMsg('Trabajo no enviado.'); return; }
@@ -130,7 +135,7 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
     }
     let g;
     try {
-      if (mode === 'cut') { clock = {start: Date.now(), spent: 0, total: job.summarySeconds || 0}; }
+      if (mode === 'cut') { clock = {start: Date.now(), spent: 0, total: job.summarySeconds || 0}; jobMeta = meta || job.meta || null; }
       const wire = {...job}; delete wire.summarySeconds; delete wire.summary;
       // Corte a registro: el trabajo ya viene girado y movido a coordenadas reales; se envía desde Home.
       delete wire.wireOrigin;
@@ -230,6 +235,7 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
     get idle() { return !!machine?.connected && !active && !requesting; },
     get sessionId() { return machine?.sessionId || null; },
     goto: (x, y) => motion('goto', x, y),
+    run, cancel: () => control('cancel'),
     pulse,
     get machine() { return machine; },
     head: () => hasPosition() ? machine.position : null,
