@@ -26,6 +26,12 @@ contextBridge.exposeInMainWorld('lz', {
     saveProject: (id, text) => ipcRenderer.invoke('orders:saveProject', id, text),
     readProject: (id) => ipcRenderer.invoke('orders:readProject', id),
   },
+  remote: {
+    config: (cfg) => ipcRenderer.invoke('remote:config', cfg),
+    push: (st) => ipcRenderer.send('remote:state', st),
+    reply: (id, r) => ipcRenderer.send('remote:reply', id, r),
+    onCmd: (fn) => ipcRenderer.on('remote:cmd', (_e, id, cmd) => fn(id, cmd)),
+  },
   recent: {
     list: () => ipcRenderer.invoke('recent:list'),
     add: (entry) => ipcRenderer.invoke('recent:add', entry),

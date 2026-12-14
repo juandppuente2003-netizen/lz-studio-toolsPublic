@@ -1,7 +1,7 @@
 {
   "name": "lz-nest",
   "productName": "LZ Nest",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "description": "Acomodo de piezas y control de la K40 para LZ Studio Tools",
   "author": "LZ Studio Tools",
   "license": "UNLICENSED",
@@ -20,7 +20,8 @@
     "electron": "45.7.0",
     "electron-builder": "^26.18.0",
     "lucide-static": "^0.577.0",
-    "opentype.js": "^1.3.4"
+    "opentype.js": "^1.3.4",
+    "qrcode-generator": "^2.0.4"
   },
   "build": {
     "appId": "com.lzstudiotools.nest",
