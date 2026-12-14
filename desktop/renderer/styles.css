@@ -7,14 +7,14 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: "Segoe UI", system-ui, sans-serif; overflow: hidden; }
 button, input, select { font: inherit; color: inherit; }
-h2 { font-size: 13px; margin: 0; letter-spacing: .02em; }
+h2 { font-size: 16px; margin: 0; letter-spacing: .02em; }
 h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 18px 0 8px; font-weight: 600; }
 .muted { color: var(--muted); }
 [hidden] { display: none !important; }
 
 .top { height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
-.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; min-width: 250px; }
-.brand small { font-weight: 400; color: var(--muted); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 17px; min-width: 250px; }
+.brand small { font-size: 12px; font-weight: 400; color: var(--muted); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .logo { width: 24px; height: 24px; }
 .actions { display: flex; align-items: center; gap: 6px; flex: 1; }
 .sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
@@ -22,17 +22,17 @@ h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: v
 .btn { background: var(--panel2); border: 1px solid var(--line2); border-radius: 6px; padding: 6px 12px; cursor: pointer; white-space: nowrap; transition: background .12s, border-color .12s; }
 .btn:hover:not(:disabled) { background: #232a34; border-color: #45505e; }
 .btn:disabled { opacity: .42; cursor: default; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-.btn.primary:hover:not(:disabled) { background: var(--accent2); border-color: var(--accent2); }
+.btn.primary { background: #c93d1c; border-color: #c93d1c; color: #fff; font-weight: 600; }
+.btn.primary:hover:not(:disabled) { background: #b23415; border-color: #b23415; }
 .btn.danger { border-color: #6a2a31; color: #ffb3ba; }
 .btn.danger:hover:not(:disabled) { background: #3a1a1f; }
 .btn.icon { padding: 4px 9px; font-size: 15px; line-height: 1; }
 .btn.wide { flex: 1; }
 .machine-pill { display: flex; align-items: center; gap: 7px; padding: 5px 10px; border: 1px solid var(--line2); border-radius: 99px; color: var(--muted); font-size: 12px; }
 .machine-pill i, .conn-state i { width: 8px; height: 8px; border-radius: 50%; background: #59616c; display: inline-block; flex: none; }
-.machine-pill.ok i, .conn-state.ok i { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.machine-pill.ok i, .conn-state.ok i { background: var(--ok); }
 .machine-pill.sim i, .conn-state.sim i { background: var(--blue); }
-.machine-pill.busy i, .conn-state.busy i { background: var(--accent); box-shadow: 0 0 10px var(--accent); animation: pulse 1s infinite; }
+.machine-pill.busy i, .conn-state.busy i { background: var(--accent); animation: pulse 1s infinite; }
 .machine-pill.err i, .conn-state.err i { background: var(--bad); }
 @keyframes pulse { 50% { opacity: .35; } }
 
@@ -146,10 +146,10 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); }
 .modal menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; margin: 18px 0 0; }
 .modal .warnbox { background: #2b2312; border: 1px solid #5c4818; color: #ffd78a; padding: 8px 10px; border-radius: 6px; font-size: 12px; }
 .toasts { position: fixed; bottom: 36px; right: 344px; display: flex; flex-direction: column; gap: 6px; z-index: 10; max-width: 420px; }
-.toast { background: var(--panel2); border: 1px solid var(--line2); border-left: 3px solid var(--blue); border-radius: 6px; padding: 8px 12px; font-size: 12px; line-height: 1.4; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
-.toast.warn { border-left-color: var(--warn); }
-.toast.err { border-left-color: var(--bad); }
-.toast.ok { border-left-color: var(--ok); }
+.toast { background: var(--panel2); border: 1px solid #2f4a66; border-radius: 6px; padding: 8px 12px; font-size: 12px; line-height: 1.4; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+.toast.warn { border-color: #6b5320; background: #231d10; }
+.toast.err { border-color: #6a2a31; background: #241417; }
+.toast.ok { border-color: #1f5a3c; background: #12211a; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: #2a313b; border-radius: 6px; border: 2px solid var(--panel); }
 
