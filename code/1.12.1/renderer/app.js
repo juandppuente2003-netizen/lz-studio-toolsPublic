@@ -2078,7 +2078,8 @@ function remoteState() {
     pill: $('machinePill').textContent.trim(), conn: $('connTitle').textContent, connDetail: $('connDetail').textContent, msg: $('machineMsg').textContent,
     head: machine.head(), board: S.settings.board, origin: $('origin').value,
     live: L ? {frac: L.frac, text: L.text, paused: L.paused} : null,
-    can: Object.fromEntries(['btnConnect', 'btnHome', 'btnFrame', 'btnRun', 'btnPause', 'btnResume', 'btnContinue', 'btnCancel', 'jogUp'].map((id) => [id, canPress(id)])),
+    can: {...Object.fromEntries(['btnConnect', 'btnStartConnector', 'btnHome', 'btnFrame', 'btnRun', 'btnPause', 'btnResume', 'btnContinue', 'btnCancel', 'jogUp', 'placeHere'].map((id) => [id, canPress(id)])), placePad: !$('placePad').querySelector('button').disabled},
+    place: {origin: $('origin').value, ref: S.settings.refPoint || '0,0', start: place?.origin || null, note: $('placeNote').textContent},
     sheet: {n: S.sheet + 1, of: Math.max(1, new Set(S.instances.filter((i) => i.sheet >= 0).map((i) => i.sheet)).size), pieces: sheetInstances().length},
     estimate: $('estimate').innerText.split('\n').map((x) => x.trim()).filter(Boolean).join(' · '),
     ops: S.plan.operations.map((o) => ({id: o.id, name: o.name, on: !!o.enabled, speed: o.speed, passes: o.passes, power: o.power, count: roleCounts[OP_ROLE[o.id]] || 0})),
@@ -2087,7 +2088,7 @@ function remoteState() {
     camera: cam.ready(),
   };
 }
-const REMOTE_PRESS = new Set(['btnConnect', 'btnHome', 'btnFrame', 'btnPause', 'btnResume', 'btnContinue', 'btnCancel']);
+const REMOTE_PRESS = new Set(['btnConnect', 'btnStartConnector', 'btnHome', 'btnFrame', 'btnPause', 'btnResume', 'btnContinue', 'btnCancel', 'placeHere']);
 async function runRemote(cmd) {
   const ok = (extra = {}) => ({ok: true, ...extra}), no = (error) => ({ok: false, error});
   switch (cmd.action) {
@@ -2115,6 +2116,13 @@ async function runRemote(cmd) {
       inp.value = String(Math.min(Number(inp.max) || 1e9, Math.max(Number(inp.min) || 0, v))); inp.dispatchEvent(new Event('change', {bubbles: true})); inp.dispatchEvent(new Event('input', {bubbles: true}));
       return ok();
     }
+    case 'place': {
+      const b = [...$('placePad').querySelectorAll('button')].find((x) => x.dataset.f === String(cmd.f)); if (!b) return no('Punto inválido.');
+      if (b.disabled) return no('Conecta la máquina y haz Home para ubicar el diseño.');
+      b.click(); return ok();
+    }
+    case 'refPoint': if (!Object.hasOwn(REF_NAMES, String(cmd.value))) return no('Punto inválido.'); $('refPoint').value = String(cmd.value); $('refPoint').dispatchEvent(new Event('change')); return ok();
+    case 'origin': if (!['home', 'current'].includes(cmd.value)) return no('Origen inválido.'); if (machine.busy) return no('Espera a que termine el trabajo.'); $('origin').value = cmd.value; $('origin').dispatchEvent(new Event('change', {bubbles: true})); return ok();
     case 'material': if (machine.busy) return no('Espera a que termine el trabajo.'); if (!(S.settings.materials || []).some((m) => m.id === cmd.id)) return no('Material desconocido.'); applyMaterial(cmd.id); return ok();
     case 'modal': {
       if (!$('modal').open) return no('Ya no hay aviso en la PC.');

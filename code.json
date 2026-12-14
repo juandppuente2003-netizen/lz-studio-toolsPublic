@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.12.0",
+ "version": "1.12.1",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 3136
   },
   "package.json": {
-   "sha256": "116cfec3efb4d736a1c73e2b6c5bee6a82c01c97cf960e85c5d5608f66d16773",
+   "sha256": "4832d8121785b0b1f69a595a108c8998601505c55eef308ef5fad248506a4c6c",
    "size": 1826
   },
   "build/icon.png": {
@@ -20,12 +20,12 @@
    "size": 30423
   },
   "renderer/.impeccable/hook.cache.json": {
-   "sha256": "4b7240e29ff7542411a3a9f12d09bfc487651db58d9c80257db1ffb4b03e89a1",
+   "sha256": "fe92941939f9a4c3299da4aa3ba352441395bf6de967fdf720abfd431c740c64",
    "size": 565
   },
   "renderer/app.js": {
-   "sha256": "18415f6968530958c1f4ee0c4d17128bd9e4fae7198acbf7b041f712f6eef984",
-   "size": 208372
+   "sha256": "7d4b2cfe46e2edc16b0421b19870cc61a75dfdb4ccf303df88addecfb5f4c3d5",
+   "size": 209412
   },
   "renderer/camera.js": {
    "sha256": "e6e6d70bac987891a4dee30f761f410c8875695aaba8feebe50a94079ab94715",
@@ -48,8 +48,8 @@
    "size": 1714
   },
   "renderer/index.html": {
-   "sha256": "8730a9c863857f0f2aef68a5a26531c0317714d29cb9a74e3d9a53e035f83cc8",
-   "size": 30679
+   "sha256": "ddfa78c6537b59409cb13cd9ade0ce285d487bab614354d28fc9056752cc64af",
+   "size": 30648
   },
   "renderer/job-extra.js": {
    "sha256": "96ac79518452e61fa1e6d612b768e1e5c86f31dbdaeb42bd52759ece93dbdb28",
@@ -104,28 +104,28 @@
    "size": 10178
   },
   "renderer/remote/app.js": {
-   "sha256": "b76f6dd892a7fdcfea4d839dfdfab0bf91fe2a40cb108f661d5b12b95703e198",
-   "size": 11487
+   "sha256": "c674b33d00350308afb880a93cea6effc74ea0a6a09dd9188110399abd134b3f",
+   "size": 12635
   },
   "renderer/remote/index.html": {
-   "sha256": "e92826eefdda76de3a65c4de8a6de732687bd6e2f6211a6d6c4b8f11305bf6c0",
-   "size": 4536
+   "sha256": "19f3fa61d162aabf32e137e0c662809556e580115d0897b99caf9c05266b1f89",
+   "size": 6925
   },
   "renderer/remote/manifest.webmanifest": {
    "sha256": "fb6dfe04162d8ff12b161c025c24c03f24b90d66fa573c66bdb6a79bb9ffb50f",
    "size": 230
   },
   "renderer/remote/style.css": {
-   "sha256": "ba45c5bd58f6169b7a3989b06e5bd971c32a3b4ebd3d7f377df7811f67a1e79e",
-   "size": 7600
+   "sha256": "85548edebe5659c2517abe95b83a18b86b71d067b312f51752f9aed5d5c1f1ff",
+   "size": 8528
   },
   "renderer/shell.js": {
    "sha256": "6a2da021aaed4e388cb6d544962a9c3568f00c25af840f020d23debdf404c2e3",
    "size": 13429
   },
   "renderer/studio.css": {
-   "sha256": "cc9c71657f252621cebfa9dbd8e2b01de0a1e7e2457d587dcc001edc482af9b3",
-   "size": 15379
+   "sha256": "ad1627b91376dad463d5988a49f8b691d5580b9efd5c893b86924b2bbe44d6df",
+   "size": 15554
   },
   "renderer/styles.css": {
    "sha256": "17359692c25195259234a3370f36272809a4e4e2f27abe0a6202909059734aed",
@@ -152,6 +152,6 @@
    "size": 51907
   }
  },
- "notes": "Control desde el celular en tu Wi-Fi: ver avance, pausar o cancelar, marco, mover el cabezal, cambiar capas, mandar fotos o diseños y ver la mesa o la cámara.",
- "published": "2026-12-14T23:37:22.913Z"
+ "notes": "Mover y ubicar el diseño juntos (también en el celular): esquinas y centro para termos.",
+ "published": "2026-12-14T23:42:07.578Z"
 }

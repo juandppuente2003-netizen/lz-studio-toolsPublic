@@ -256,7 +256,20 @@
       </div>
       <label>Iniciar desde<select id="origin"><option value="home">Home · la hoja en su lugar de la cama</option><option value="current">Posición actual del cabezal</option><option value="registro">Corte a registro (puntos medidos)</option></select></label>
       <p class="note" id="originNote"></p>
-      <details class="sec" id="secPlace"><summary>Ubicar el diseño</summary>
+      <details class="sec" id="secPlace"><summary>Mover y ubicar</summary>
+        <div class="jog">
+          <div class="pad">
+            <span></span><button class="btn" id="jogUp" data-icon="arrow-up" aria-label="Arriba"></button><span></span>
+            <button class="btn" id="jogLeft" data-icon="arrow-left" aria-label="Izquierda"></button><button class="btn" id="btnHome" data-icon="home" title="Home: lleva el cabezal a la esquina superior izquierda" aria-label="Home"></button><button class="btn" id="jogRight" data-icon="arrow-right" aria-label="Derecha"></button>
+            <span></span><button class="btn" id="jogDown" data-icon="arrow-down" aria-label="Abajo"></button><span></span>
+          </div>
+          <div class="jog-side">
+            <label>Paso (mm)<select id="jogStep"><option>0.5</option><option>1</option><option selected>5</option><option>10</option><option>50</option></select></label>
+            <button class="btn" id="btnUnlock" data-icon="unlock" title="Libera los motores para mover el cabezal a mano">Desbloquear riel</button>
+            <small id="headPos">Posición: desconocida</small>
+          </div>
+        </div>
+        <h4 class="sub-h">Ubicar el diseño en la pieza</h4>
         <div class="place" id="placeBox">
           <div class="place-row">
             <div class="place-pad" id="placePad" aria-label="Llevar el cabezal a un punto del diseño">
@@ -270,20 +283,6 @@
             </div>
           </div>
           <p class="note" id="placeNote"></p>
-        </div>
-      </details>
-      <details class="sec" id="secJog"><summary>Mover cabezal</summary>
-        <div class="jog">
-          <div class="pad">
-            <span></span><button class="btn" id="jogUp" data-icon="arrow-up" aria-label="Arriba"></button><span></span>
-            <button class="btn" id="jogLeft" data-icon="arrow-left" aria-label="Izquierda"></button><button class="btn" id="btnHome" data-icon="home" title="Home: lleva el cabezal a la esquina superior izquierda" aria-label="Home"></button><button class="btn" id="jogRight" data-icon="arrow-right" aria-label="Derecha"></button>
-            <span></span><button class="btn" id="jogDown" data-icon="arrow-down" aria-label="Abajo"></button><span></span>
-          </div>
-          <div class="jog-side">
-            <label>Paso (mm)<select id="jogStep"><option>0.5</option><option>1</option><option selected>5</option><option>10</option><option>50</option></select></label>
-            <button class="btn" id="btnUnlock" data-icon="unlock" title="Libera los motores para mover el cabezal a mano">Desbloquear riel</button>
-            <small id="headPos">Posición: desconocida</small>
-          </div>
         </div>
       </details>
       <div class="registro" id="regBox" hidden>

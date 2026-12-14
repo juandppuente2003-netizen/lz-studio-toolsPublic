@@ -55,7 +55,7 @@ function render(s) {
   if (lastLive && !s.live) { banner(/cancel/i.test(s.msg || '') ? 'Trabajo cancelado.' : 'Trabajo terminado ✓', /cancel/i.test(s.msg || '') ? 'warn' : 'ok', 15000); try { navigator.vibrate?.([200, 100, 200]); } catch {} }
   lastLive = s.live;
   const c = s.can || {};
-  for (const [id, k] of [['bPause', 'btnPause'], ['bResume', 'btnResume'], ['bContinue', 'btnContinue'], ['bFrame', 'btnFrame'], ['bConnect', 'btnConnect'], ['bCancel', 'btnCancel']]) $(id).hidden = !c[k];
+  for (const [id, k] of [['bStartConn', 'btnStartConnector'], ['bPause', 'btnPause'], ['bResume', 'btnResume'], ['bContinue', 'btnContinue'], ['bFrame', 'btnFrame'], ['bConnect', 'btnConnect'], ['bCancel', 'btnCancel']]) $(id).hidden = !c[k];
   $('bFrame').hidden = !c.btnFrame; $('bRun').hidden = !(c.btnRun && s.allowRun);
   $('runNote').textContent = c.btnRun && !s.allowRun ? 'Para iniciar cortes desde aquí, actívalo en la PC (Láser › botón del celular). Pausar y cancelar siempre funcionan.' : '';
   // Aviso abierto en la PC (p. ej. «Pon el material de la siguiente hoja»).
@@ -71,6 +71,14 @@ function render(s) {
   // Mover
   for (const b of document.querySelectorAll('[data-jog]')) b.disabled = !c.jogUp;
   $('bHome').disabled = !c.btnHome;
+  // Ubicar el diseño (esquinas y centro, como K40 Whisperer)
+  const pl = s.place || {};
+  if (document.activeElement !== $('origin')) $('origin').value = pl.origin === 'current' ? 'current' : 'home';
+  if (document.activeElement !== $('ref')) $('ref').value = pl.ref || '0,0';
+  $('refWrap').hidden = pl.origin !== 'current';
+  for (const b of document.querySelectorAll('#ppad .b')) b.disabled = !c.placePad;
+  $('bPlaceHere').hidden = pl.origin !== 'current'; $('bPlaceHere').disabled = !c.placeHere;
+  $('placeNote').textContent = pl.note || '';
   $('headPos').textContent = s.head ? `Cabezal en X ${s.head[0].toFixed(1)} · Y ${s.head[1].toFixed(1)} mm` : 'Haz Home para que la app sepa dónde está el cabezal.';
   // Capas
   renderOps(s);
@@ -123,6 +131,11 @@ $('bRun').onclick = () => { if (confirm('¿Hay alguien junto a la máquina?\n\nS
 $('bHome').onclick = () => act({action: 'press', id: 'btnHome'});
 for (const b of document.querySelectorAll('[data-jog]')) b.onclick = () => act({action: 'jog', dir: b.dataset.jog, step});
 $('steps').replaceChildren(...[0.5, 1, 5, 10, 50].map((v) => { const b = document.createElement('button'); b.textContent = `${v} mm`; b.className = v === step ? 'on' : ''; b.onclick = () => { step = v; for (const x of $('steps').children) x.classList.toggle('on', x === b); }; return b; }));
+for (const b of document.querySelectorAll('#ppad .b')) b.onclick = () => act({action: 'place', f: b.dataset.f}, 'El cabezal va a ese punto del diseño (láser apagado).');
+$('bPlaceHere').onclick = () => act({action: 'press', id: 'placeHere'}, 'Inicio fijado donde está el cabezal.');
+$('origin').onchange = () => act({action: 'origin', value: $('origin').value});
+$('ref').onchange = () => act({action: 'refPoint', value: $('ref').value});
+$('bStartConn').onclick = () => act({action: 'press', id: 'btnStartConnector'}, 'Iniciando el conector en la PC…');
 $('mat').onchange = () => act({action: 'material', id: $('mat').value}, 'Material cargado en la PC.');
 
 // Enviar diseño
