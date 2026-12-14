@@ -11,4 +11,10 @@ for (const f of ['svg-import.js', 'job-ops.js', 'cut-optimizer.js']) {
 // Bibliotecas de terceros (fuentes y desplazamiento de contornos), copiadas de node_modules.
 const vend = join(root, 'renderer', 'vendor'); mkdirSync(vend, {recursive: true});
 for (const [from, to] of [['opentype.js/dist/opentype.module.js', 'opentype.module.js'], ['clipper-lib/clipper.js', 'clipper.js']]) copyFileSync(join(root, 'node_modules', from), join(vend, to));
+// Fuente Inter (variable) e íconos Lucide (ISC) usados por la interfaz.
+copyFileSync(join(root, 'node_modules', '@fontsource-variable', 'inter', 'files', 'inter-latin-wght-normal.woff2'), join(vend, 'inter.woff2'));
+const ICONS = ['layout-grid', 'clipboard-list', 'box', 'hard-hat', 'cup-soda', 'shirt', 'sparkles', 'folder-open', 'save', 'file-up', 'type', 'shapes', 'undo-2', 'redo-2', 'download', 'settings', 'maximize', 'camera', 'play', 'flame', 'layers', 'cpu', 'home', 'crosshair', 'unlock', 'arrow-up', 'arrow-down', 'arrow-left', 'arrow-right', 'pause', 'square', 'x', 'circle-alert', 'circle-check', 'info', 'triangle-alert', 'refresh-cw', 'plug', 'unplug', 'zap', 'scan-line', 'wand-sparkles', 'list-ordered', 'history', 'grid-3x3', 'ruler', 'search', 'plus', 'trash-2', 'rotate-cw', 'square-dashed-mouse-pointer'];
+const icons = {};
+for (const n of ICONS) { const svg = readFileSync(join(root, 'node_modules', 'lucide-static', 'icons', n + '.svg'), 'utf8'); icons[n] = svg.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>[\s\S]*$/, '').replace(/\s+/g, ' ').trim(); }
+writeFileSync(join(root, 'renderer', 'vendor', 'icons.js'), '// Íconos Lucide (licencia ISC, https://lucide.dev).\nexport const ICONS = ' + JSON.stringify(icons) + ';\n');
 console.log('lib sincronizada');

@@ -11,6 +11,7 @@ import {runNesting, autoThreads} from './nesting.js';
 import {createView} from './canvas.js';
 import {createMachine} from './machine.js';
 import {initShell} from './shell.js';
+import {ICONS} from './vendor/icons.js';
 import {adjustImage} from './imaging.js';
 import {openPreview} from './preview.js';
 import {ROLES, loadFont, fontName, textGeometry, shapeGeometry, maskFromImage, traceMask, ringsToImage, offsetRings} from './design.js';
@@ -343,6 +344,7 @@ function paintSheets() {
     b.onclick = () => { S.sheet = k; S.selection.clear(); refreshAll(); };
     tabs.append(b);
   }
+  $('dropHint').hidden = S.parts.length > 0;
   const tray = S.instances.filter((i) => i.sheet < 0).length;
   $('trayBanner').hidden = !tray || !!S.nesting;
   $('trayBanner').textContent = `${tray} pieza${tray === 1 ? '' : 's'} sin colocar · pulsa Acomodar o arrastra una pieza de la lista a la hoja`;
@@ -1693,7 +1695,16 @@ function placeFromTray(partId, mm) {
   S.selection = new Set([inst.id]); refreshAll();
 }
 
+/** Pone los íconos (Lucide) en todo lo que tenga data-icon. */
+function paintIcons(root = document) {
+  for (const n of root.querySelectorAll('[data-icon]')) {
+    if (n.querySelector(':scope > svg.ic')) continue;
+    const d = ICONS[n.dataset.icon]; if (!d) continue;
+    n.insertAdjacentHTML('afterbegin', `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`);
+  }
+}
 async function boot() {
+  paintIcons();
   initFields(); initTabs(); initDrop(); initNumbar();
   $('btnImport').onclick = pickFiles;
   $('devFile').onchange = async () => { importFiles(await readFilesInBrowser($('devFile').files)); $('devFile').value = ''; };
