@@ -1,25 +1,25 @@
 {
   "app": "lz-nest",
-  "version": "1.5.0",
-  "size": 108488434,
-  "sha256": "93d3297713560d4dbd5a8bcff182cbdc222803a1444b45cf02ba9c2045d33b6d",
+  "version": "1.6.0",
+  "size": 108636954,
+  "sha256": "c403ec27609c9e857847f39339a47ff4cf2ddf75f7daab2c204103b7b246bd04",
   "parts": [
     {
-      "name": "LZ-Nest-1.5.0-instalador.exe.part1",
+      "name": "LZ-Nest-1.6.0-instalador.exe.part1",
       "size": 47185920,
-      "sha256": "0b77740b6896219e720fbf66be8a0c7b716a0ef0a74a2695da0a43bad521ff45"
+      "sha256": "95815200abf3412ce6e37426900949382f032acb7e78bc2e63a44343b0c365f3"
     },
     {
-      "name": "LZ-Nest-1.5.0-instalador.exe.part2",
+      "name": "LZ-Nest-1.6.0-instalador.exe.part2",
       "size": 47185920,
-      "sha256": "d3cac506d289dbe3f126e9e28c9fa7c34d3101ed6db2ec895549a79fc073eeaf"
+      "sha256": "06ab93aff16b965d8a26cb509dd7cb7dee210b5fa168961788e2d120fdd81470"
     },
     {
-      "name": "LZ-Nest-1.5.0-instalador.exe.part3",
-      "size": 14116594,
-      "sha256": "bd08b476123840cbc123a4ead6ff4cfa07176f7b52454898e3330b7adf5b5cf9"
+      "name": "LZ-Nest-1.6.0-instalador.exe.part3",
+      "size": 14265114,
+      "sha256": "2c6df7cf4e0812b975efb9fa35c7afcb0d200cea928a15c5b0553a8aaa45af9e"
     }
   ],
-  "notes": "Todas las herramientas (Box, gorras, termos, mockups, DTF) funcionan sin internet y se actualizan solas cuando cambia la web. «Mandar al corte» desde Box con la K40 de la app.",
-  "published": "2026-12-14T05:01:12.525Z"
+  "notes": "Manijas para cambiar tamaño, vista previa del corte, materiales, costo, probeta, cola de hojas, historial, texto, formas, trazar imagen, offset, matriz, agrupar/desagrupar, paleta de colores, cámara, pedidos y cotizador, paro con Esc Esc, escala de SVG y límites de la cama.",
+  "published": "2026-12-14T08:08:26.629Z"
 }
