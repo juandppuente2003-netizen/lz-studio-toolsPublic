@@ -1,25 +1,25 @@
 {
   "app": "lz-nest",
-  "version": "1.6.0",
-  "size": 108636954,
-  "sha256": "c403ec27609c9e857847f39339a47ff4cf2ddf75f7daab2c204103b7b246bd04",
+  "version": "1.7.0",
+  "size": 108678214,
+  "sha256": "2da6b0bc587338a3c1b3ffba73d7f108244548a82b591e96cabcfa97103cc771",
   "parts": [
     {
-      "name": "LZ-Nest-1.6.0-instalador.exe.part1",
+      "name": "LZ-Nest-1.7.0-instalador.exe.part1",
       "size": 47185920,
-      "sha256": "95815200abf3412ce6e37426900949382f032acb7e78bc2e63a44343b0c365f3"
+      "sha256": "15336663b958466223d9daa19ff7af84e26901dd2928cb88d84ee371b26604b8"
     },
     {
-      "name": "LZ-Nest-1.6.0-instalador.exe.part2",
+      "name": "LZ-Nest-1.7.0-instalador.exe.part2",
       "size": 47185920,
-      "sha256": "06ab93aff16b965d8a26cb509dd7cb7dee210b5fa168961788e2d120fdd81470"
+      "sha256": "8dbd9e2d0ebdd68244897ac89b2f00d5710355c5e8686068b289e7077c19c501"
     },
     {
-      "name": "LZ-Nest-1.6.0-instalador.exe.part3",
-      "size": 14265114,
-      "sha256": "2c6df7cf4e0812b975efb9fa35c7afcb0d200cea928a15c5b0553a8aaa45af9e"
+      "name": "LZ-Nest-1.7.0-instalador.exe.part3",
+      "size": 14306374,
+      "sha256": "22f2bca14d8eb85d26b6359c6165582bc38dad6c659448f9356623de729e43ab"
     }
   ],
-  "notes": "Manijas para cambiar tamaño, vista previa del corte, materiales, costo, probeta, cola de hojas, historial, texto, formas, trazar imagen, offset, matriz, agrupar/desagrupar, paleta de colores, cámara, pedidos y cotizador, paro con Esc Esc, escala de SVG y límites de la cama.",
-  "published": "2026-12-14T08:08:26.629Z"
+  "notes": "Interfaz renovada: tipografía Inter, íconos, botones y paneles nuevos, animaciones suaves.",
+  "published": "2026-12-14T08:14:32.200Z"
 }
