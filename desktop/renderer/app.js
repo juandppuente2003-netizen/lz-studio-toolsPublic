@@ -13,7 +13,7 @@ import {createMachine} from './machine.js';
 import {initShell} from './shell.js';
 import {ICONS} from './vendor/icons.js';
 import {adjustImage} from './imaging.js';
-import {openPreview} from './preview.js';
+import {openPreview, buildTimeline} from './preview.js';
 import {offsetRing, ROLES, loadFont, fontName, textGeometry, shapeGeometry, maskFromImage, traceMask, ringsToImage, offsetRings} from './design.js';
 import {loadImage} from './imaging.js';
 import {createCamera, homography} from './camera.js';
@@ -154,6 +154,8 @@ const view = createView($('view'), {
   margin: () => S.settings.margin,
   visibleInstances: () => sheetInstances(),
   part: geomOf,
+  hiddenRoles: () => hiddenRoles,
+  live: () => liveView(),
   selection: () => S.selection,
   problems,
   head: () => machine?.head(),
@@ -444,7 +446,8 @@ function paintSheets() {
     b.onclick = () => { S.sheet = k; S.selection.clear(); refreshAll(); };
     tabs.append(b);
   }
-  $('dropHint').hidden = S.parts.length > 0;
+  $('dropHint').hidden = true;
+  const empty = S.parts.length === 0; if ($('startScreen').hidden !== !empty) { $('startScreen').hidden = !empty; if (empty) paintStart(); }
   const tray = S.instances.filter((i) => i.sheet < 0).length;
   $('trayBanner').hidden = !tray || !!S.nesting;
   $('trayBanner').textContent = `${tray} pieza${tray === 1 ? '' : 's'} sin colocar · pulsa Acomodar o arrastra una pieza de la lista a la hoja`;
@@ -545,7 +548,12 @@ window.addEventListener('keydown', (e) => {
     case 'f': case 'F': view.fit(); break;
     case 'p': case 'P': previewJob(); break;
     case 't': case 'T': textDialog(); break;
-    case 'Escape': S.selection.clear(); paintSelection(); break;
+    case 'Escape': view.clearMeasure(); if (view.tool !== 'select') setTool('select'); S.selection.clear(); paintSelection(); break;
+    case 'v': case 'V': setTool('select'); break;
+    case 'h': case 'H': setTool('hand'); break;
+    case 'm': case 'M': setTool('measure'); break;
+    case 'Tab': togglePanels(); break;
+    case '?': shortcutsSheet(); break;
     default: return;
   }
   e.preventDefault();
@@ -1083,14 +1091,30 @@ const PALETTE = [['raster', FIXED.raster, '#000000', 'Grabado'], ['engrave', FIX
 function paintPalette() {
   const bar = $('palette'); if (!bar) return;
   bar.replaceChildren(...PALETTE.map(([role, id, color, label]) => {
-    const o = opById(id), b = el('button', 'pal' + (o?.enabled ? '' : ' off'));
-    b.title = `${label}: clic con piezas seleccionadas = pasarlas a ${label.toLowerCase()}. Clic sin selección o clic derecho = ajustes del color.`;
+    const o = opById(id), wrap = el('div', 'pal-wrap' + (hiddenRoles.has(role) ? ' hidden-layer' : '')), b = el('button', 'pal' + (o?.enabled ? '' : ' off'));
+    b.title = `${label}: clic con piezas seleccionadas = pasarlas a ${label.toLowerCase()}. Clic sin selección o clic derecho = ajustes del color. Alt+clic = enviar solo esta capa (otra vez = todas).`;
     const sw = el('span', 'sw'); sw.style.background = color;
-    b.append(sw, el('b', '', label), el('small', '', o ? `${o.speed} mm/s · ${o.passes}×${S.settings.board === 'M3' ? ` · ${o.power}%` : ''}` : ''));
-    b.onclick = () => (S.selection.size ? recolorSelection(role) : layerPopover(id, b));
+    b.append(sw, el('b', '', label), el('small', '', o ? (o.enabled ? `${o.speed} mm/s · ${o.passes}×${S.settings.board === 'M3' ? ` · ${o.power}%` : ''}` : 'no se envía') : ''));
+    b.onclick = (e) => { if (e.altKey) { soloLayer(id); return; } S.selection.size ? recolorSelection(role) : layerPopover(id, b); };
     b.oncontextmenu = (e) => { e.preventDefault(); layerPopover(id, b); };
-    return b;
+    // Ojo: oculta la capa en la mesa (solo la vista; no cambia lo que se envía).
+    const eye = el('button', 'pal-eye'); eye.type = 'button'; eye.dataset.icon = hiddenRoles.has(role) ? 'eye-off' : 'eye';
+    eye.title = hiddenRoles.has(role) ? `Mostrar ${label.toLowerCase()} en la mesa` : `Ocultar ${label.toLowerCase()} en la mesa (no cambia lo que se envía)`;
+    eye.onclick = () => { hiddenRoles.has(role) ? hiddenRoles.delete(role) : hiddenRoles.add(role); paintPalette(); view.redraw(); };
+    wrap.append(eye, b);
+    return wrap;
   }));
+  paintIcons(bar);
+}
+/** Capas ocultas en la mesa (solo vista). */
+const hiddenRoles = new Set();
+let soloSaved = null;
+/** Alt+clic en una capa: se envía solo esa; repetir restaura las que estaban. */
+function soloLayer(id) {
+  commit();
+  if (soloSaved && soloSaved.id === id) { for (const op of S.plan.operations) op.enabled = soloSaved.state[op.id] ?? op.enabled; soloSaved = null; toast('Se envían otra vez las capas que tenías.', 'info'); }
+  else { const state = soloSaved?.state || Object.fromEntries(S.plan.operations.map((op) => [op.id, op.enabled])); for (const op of S.plan.operations) op.enabled = op.id === id; soloSaved = {id, state}; toast(`Solo se enviará ${opById(id).name.toLowerCase()}. Alt+clic otra vez para volver.`, 'info', 6000); }
+  paintPlan(); paintPalette(); scheduleAnalysis();
 }
 /** Cambia la operación de las piezas seleccionadas (todas sus copias) cambiando el color de sus trazos. */
 function recolorSelection(role) {
@@ -1943,6 +1967,49 @@ const machine = createMachine({
   onChange: () => { view.redraw(); paintPlace(); },
 });
 
+/* ------------------------------------------------------------ avance en vivo sobre la mesa */
+let liveCache = {job: null, tl: null}, liveOverride = null; // liveOverride: solo para pruebas
+function liveView() {
+  const L = liveOverride || machine?.live; if (!L) return null;
+  if (liveCache.job !== L.job) liveCache = {job: L.job, tl: buildTimeline(L.job, L.job.analysis)};
+  const {segs, total} = liveCache.tl;
+  return {segs, t: L.frac * total, scaleY: rotaryOn() ? S.settings.rotary.scale || 1 : 1, offY: S.settings.sheet.y};
+}
+setInterval(() => {
+  const L = liveOverride || machine?.live, box = $('liveJob');
+  if (!L) { if (!box.hidden) { box.hidden = true; view.redraw(); } return; }
+  box.hidden = false; box.querySelector('span').textContent = `${Math.round(L.frac * 100)}% · ${L.paused ? 'en pausa' : L.text}`;
+  box.classList.toggle('paused', L.paused);
+  view.redraw();
+}, 700);
+function applyShop() { document.body.classList.toggle('shop', !!S.settings.shopMode); $('btnShop').classList.toggle('on', !!S.settings.shopMode); setTimeout(() => view.fit(), 60); }
+
+/* ------------------------------------------------------------ herramientas, paneles, tema y atajos */
+function setTool(t) {
+  view.setTool(t);
+  for (const b of $('toolbar').querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === t);
+  status(t === 'measure' ? 'Medir: arrastra entre dos puntos (Shift = recto). Esc para salir.' : t === 'hand' ? 'Mano: arrastra para mover la vista. V para volver a seleccionar.' : 'Listo.');
+}
+function togglePanels() {
+  const on = document.body.classList.toggle('focus-mode');
+  $('tbPanels').title = on ? 'Mostrar los paneles (Tab)' : 'Ocultar los paneles (Tab)';
+  setTimeout(() => view.fit(), 60);
+}
+function applyTheme() { document.documentElement.dataset.theme = S.settings.theme === 'light' ? 'light' : 'dark'; $('btnTheme').dataset.icon = S.settings.theme === 'light' ? 'moon' : 'sun'; $('btnTheme').replaceChildren(); paintIcons($('btnTheme').parentElement); view.redraw(); }
+function shortcutsSheet() {
+  const groups = [
+    ['Archivo', [['Ctrl+O', 'Abrir proyecto'], ['Ctrl+S', 'Guardar (Ctrl+Shift+S: guardar como)'], ['Ctrl+I', 'Importar diseños'], ['Ctrl+R · F5', 'Recargar diseños desde sus archivos']]],
+    ['Editar', [['Ctrl+Z / Ctrl+Y', 'Deshacer / rehacer'], ['Ctrl+C · X · V', 'Copiar, cortar, pegar (también en otra hoja)'], ['Ctrl+D', 'Duplicar'], ['Ctrl+G · Ctrl+Shift+G', 'Agrupar · desagrupar'], ['Ctrl+A', 'Seleccionar todo en la hoja'], ['Supr', 'Quitar de la hoja'], ['Doble clic', 'Editar texto']]],
+    ['Mover y girar', [['Flechas', 'Mover 1 mm (Shift: 10 mm)'], ['R · Shift+R', 'Girar 90°'], ['[ · ]', 'Girar 15°'], ['Alt al arrastrar', 'Mover sin imanes'], ['Shift en una esquina', 'Estirar libre']]],
+    ['Vista y herramientas', [['V · H · M', 'Seleccionar · mano · medir'], ['Espacio', 'Mover la vista mientras lo mantienes'], ['F', 'Ver toda la cama'], ['Tab', 'Ocultar o mostrar los paneles'], ['P', 'Vista previa del trabajo'], ['T', 'Texto'], ['Alt+clic en una capa', 'Enviar solo esa capa'], ['?', 'Esta hoja de atajos']]],
+    ['Máquina', [['Esc dos veces', 'Paro de emergencia (cancela el trabajo)']]],
+  ];
+  const wrap = el('div', 'keys');
+  for (const [title, rows] of groups) { const g = el('div', 'keys-group'); g.append(el('h4', '', title)); for (const [k, d] of rows) { const r = el('div', 'keys-row'); r.append(el('kbd', '', k), el('span', '', d)); g.append(r); } wrap.append(g); }
+  $('modal').classList.add('wide');
+  modal('Atajos de teclado', [wrap], [{label: 'Cerrar', value: 'no', kind: 'primary'}]).then(() => $('modal').classList.remove('wide'));
+}
+
 /* ------------------------------------------------------------ ubicar el diseño (como K40 Whisperer) */
 // Con «Posición actual»: el inicio guardado es el punto de la cama donde queda el punto de referencia del
 // diseño (esquina o centro). Mover el cabezal a las esquinas para revisar no cambia ese inicio.
@@ -2017,15 +2084,46 @@ async function saveProject(saveAs = false) {
   try {
     const target = await lz.files.saveProject(serialize(), S.projectPath, saveAs);
     if (!target) return;
-    S.projectPath = target; S.dirty = false; paintTitle(); toast('Proyecto guardado en esta computadora.', 'ok');
+    S.projectPath = target; S.dirty = false; paintTitle(); rememberRecent(target); toast('Proyecto guardado en esta computadora.', 'ok');
   } catch (e) { toast('No se pudo guardar: ' + e.message, 'err'); }
 }
 async function openProject() {
   if (S.nesting) return;
   const r = await lz.files.openProject();
   if (!r) return;
-  try { load(r.text); S.projectPath = r.path; S.dirty = false; paintTitle(); status('Proyecto abierto. Nada se envía a la máquina hasta que lo pidas.'); }
+  try { load(r.text); S.projectPath = r.path; S.dirty = false; paintTitle(); rememberRecent(r.path); status('Proyecto abierto. Nada se envía a la máquina hasta que lo pidas.'); }
   catch (e) { toast(e.message, 'err'); }
+}
+/* ------------------------------------------------------------ pantalla de inicio */
+/** Miniatura de la hoja actual (para proyectos recientes). */
+function sheetThumb() {
+  try {
+    const sb = sheetBox(), W = 240, H = Math.max(60, Math.round(240 * sb.height / sb.width)), k = W / sb.width;
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+    x.fillStyle = '#ece6da'; x.fillRect(0, 0, W, H); x.scale(k, k);
+    for (const i of sheetInstances(0)) {
+      const g = geomOf(i.part); if (!g) continue; const m = instanceMatrix(i);
+      x.save(); x.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
+      for (const e of g.elements) { const p = new Path2D(); for (const sp of e.subpaths) { sp.points.forEach((q, j) => (j ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1]))); if (sp.closed) p.closePath(); } if (e.fill) { x.fillStyle = e.fill.color; x.fill(p, 'evenodd'); } if (e.stroke) { x.strokeStyle = e.stroke.color; x.lineWidth = 1.2 / k; x.stroke(p); } }
+      for (const im of g.images) { x.fillStyle = 'rgba(60,60,60,.5)'; x.beginPath(); im.corners.forEach((q, j) => (j ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]))); x.fill(); }
+      x.restore();
+    }
+    return c.toDataURL('image/jpeg', 0.7);
+  } catch { return null; }
+}
+const rememberRecent = (path) => lz.recent?.add({path, pieces: S.instances.filter((i) => i.sheet >= 0).length, thumb: sheetThumb()}).catch(() => {});
+async function paintStart() {
+  const rec = $('stRecent'), ord = $('stOrders');
+  const list = (await lz.recent?.list().catch(() => [])) || [];
+  rec.replaceChildren(...(list.length ? list.slice(0, 6).map((r) => {
+    const b = el('button', 'start-proj' + (r.exists ? '' : ' missing')); b.type = 'button'; b.title = r.path;
+    const im = el('div', 'start-thumb'); if (r.thumb) { const i = document.createElement('img'); i.src = r.thumb; i.alt = ''; im.append(i); }
+    b.append(im, el('b', '', r.name), el('small', '', r.exists ? `${new Date(r.date).toLocaleDateString('es-MX', {day: 'numeric', month: 'short'})} · ${r.pieces} piezas` : 'Ya no está en esa carpeta'));
+    b.onclick = async () => { if (!r.exists) { await lz.recent.remove(r.path); paintStart(); return; } const f = await lz.recent.open(r.path); if (!f) { toast('No se pudo abrir.', 'err'); return; } try { load(f.text); S.projectPath = f.path; S.dirty = false; paintTitle(); rememberRecent(f.path); status('Proyecto abierto. Nada se envía a la máquina hasta que lo pidas.'); } catch (e) { toast(e.message, 'err'); } };
+    return b;
+  }) : [el('p', 'muted', 'Aquí aparecerán los proyectos que guardes.')]));
+  const pend = orders.filter((o) => !/terminad|entregad/i.test(o.state || '')).sort((a, b) => String(a.due || '9').localeCompare(String(b.due || '9'))).slice(0, 5);
+  ord.replaceChildren(...(pend.length ? pend.map((o) => { const b = el('button', 'start-order'); b.type = 'button'; b.append(el('b', '', `#${o.number} · ${o.client || 'sin nombre'}`), el('small', '', [o.what, o.state, o.due ? `entrega ${new Date(o.due + 'T12:00').toLocaleDateString('es-MX', {day: 'numeric', month: 'short'})}` : ''].filter(Boolean).join(' · '))); b.onclick = () => document.querySelector('.rail-btn[data-view="orders"]')?.click(); return b; }) : [el('p', 'muted', 'Sin pedidos pendientes.')]));
 }
 function paintTitle() { $('projectName').textContent = (S.projectPath ? S.projectPath.split(/[\\/]/).pop() : 'Proyecto sin guardar') + (S.dirty ? ' •' : ''); }
 async function pickFiles() { if (window.lz) importFiles(await lz.files.openDesigns()); else $('devFile').click(); }
@@ -2196,6 +2294,16 @@ async function boot() {
   loadOrders();
   lz.app.onEmergency?.(() => { if (machine.busy) { machine.cancel(); toast('Paro con teclado: se pidió cancelar el trabajo. Usa el paro físico si la máquina no se detiene.', 'err', 10000); } });
   $('btnText').onclick = textDialog; $('btnShape').onclick = shapeDialog;
+  for (const b of $('toolbar').querySelectorAll('[data-tool]')) b.onclick = () => setTool(b.dataset.tool);
+  $('tbText').onclick = () => textDialog(); $('tbShapes').onclick = shapeDialog; $('tbFit').onclick = () => view.fit(); $('tbPanels').onclick = togglePanels;
+  setTool('select');
+  $('btnKeys').onclick = shortcutsSheet;
+  $('stImport').onclick = pickFiles; $('stOpen').onclick = openProject; $('stText').onclick = () => textDialog();
+  $('stBox').onclick = () => document.querySelector('.rail-btn[data-view="box"]')?.click();
+  $('btnTheme').onclick = () => { S.settings.theme = S.settings.theme === 'light' ? 'dark' : 'light'; saveSettings(); applyTheme(); };
+  applyTheme();
+  $('btnShop').onclick = () => { S.settings.shopMode = !S.settings.shopMode; saveSettings(); applyShop(); };
+  applyShop();
   $('btnProbeta').onclick = probetaDialog; $('btnQueue').onclick = startQueue; $('btnHistory').onclick = showHistory;
   paintMaterials(); paintMaint();
   $('btnPreview').onclick = $('btnPreview2').onclick = previewJob;
@@ -2255,5 +2363,5 @@ function devBridge() {
     session: {save: async (t) => { session = t; }, load: async () => null}, app: {onBeforeClose() {}, close() {}, version: async () => 'dev'}};
 }
 
-window.__lznest = {dlg: {textDialog, openSettings, traceDialog, offsetDialog, arrayDialog, probetaDialog, quoteDialog, orderDialog, cameraCalibrate, cameraToggle}, S, paintSelection: () => paintSelection(), selBounds: () => selectionBounds(), importFiles, startNesting, buildJob, machine, problems, view, serialize, load, copySelection, pasteClip, compensate: compensateCut};
+window.__lznest = {dlg: {textDialog, openSettings, traceDialog, offsetDialog, arrayDialog, probetaDialog, quoteDialog, orderDialog, cameraCalibrate, cameraToggle}, S, paintSelection: () => paintSelection(), selBounds: () => selectionBounds(), importFiles, startNesting, buildJob, machine, problems, view, serialize, load, copySelection, pasteClip, compensate: compensateCut, setLive: (v) => { liveOverride = v; }};
 boot();
