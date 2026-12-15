@@ -124,6 +124,15 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
   }
 
   function origin() { return $('origin').value; }
+  /** Esquina superior izquierda del trabajo (mm de la cama), igual que la calcula el conector. */
+  function jobBounds(job) {
+    let x0 = Infinity, y0 = Infinity;
+    for (const op of job.operations || []) {
+      if (op.type === 'vector') for (const p of op.paths || []) for (const [x, y] of p.points || []) { if (x < x0) x0 = x; if (y < y0) y0 = y; }
+      else if (op.raster) { x0 = Math.min(x0, op.raster.x); y0 = Math.min(y0, op.raster.y); }
+    }
+    return Number.isFinite(x0) && Number.isFinite(y0) ? [x0, y0] : null;
+  }
   function profile() { return {board: $('board').value, maxPower: Number($('maxPower').value) || 100}; }
 
   async function run(mode, {job: given = null, skipConfirm = false, meta = null} = {}) {
@@ -162,7 +171,28 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
       const wire = {...job}; delete wire.summarySeconds; delete wire.summary;
       // Corte a registro: el trabajo ya viene girado y movido a coordenadas reales; se envía desde Home.
       delete wire.wireOrigin;
-      const prepared = await call('/prepare', {job: wire, mode, origin: job.wireOrigin || origin()});
+      let wireOrigin = job.wireOrigin || origin();
+      // Desde Home con la posición ya conocida: no repetir Home ni regresar a él. El trabajo se manda
+      // con sus mismas coordenadas de la cama, anclado donde está el cabezal (el conector no hace Home y
+      // al terminar vuelve a ese punto). Si el cabezal no está arriba a la izquierda del diseño, primero
+      // va a la esquina del diseño. Solo ocurre al pulsar Marco o Iniciar.
+      if (wireOrigin === 'home' && hasPosition() && machine.features?.includes('current-origin')) {
+        const b = jobBounds(wire);
+        if (b) {
+          let h = machine.position;
+          if (h[0] > b[0] + 1e-6 || h[1] > b[1] + 1e-6) {
+            requesting = false;
+            await motion('goto', b[0], b[1]);
+            for (let i = 0; i < 900 && (active || requesting); i++) await new Promise((r) => setTimeout(r, 100));
+            requesting = true; paint();
+            if (active || !hasPosition() || Math.hypot(machine.position[0] - b[0], machine.position[1] - b[1]) > 0.05) throw Error('No se pudo llevar el cabezal a la esquina del diseño. No se envió el trabajo.');
+            h = machine.position;
+          }
+          wire.anchor = [Math.min(h[0], b[0]), Math.min(h[1], b[1])].map((v) => Math.max(0, Math.round(v * 1e6) / 1e6));
+          wireOrigin = 'current';
+        }
+      }
+      const prepared = await call('/prepare', {job: wire, mode, origin: wireOrigin});
       if (!prepared.id) throw Error('El conector no preparó un trabajo válido.');
       active = true; lastState = null; g = ++epoch; paint();
       let r = await call('/run', {id: prepared.id, confirmed: true});
@@ -228,7 +258,7 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
     $('headPos').textContent = hasPosition() ? `Posición: X ${machine.position[0].toFixed(1)} · Y ${machine.position[1].toFixed(1)} mm (estimada)` : manualOrigin() ? 'Posición: punto manual (sin Home)' : 'Posición: desconocida · haz Home';
     $('regBox').hidden = origin() !== 'registro';
     registro?.paint();
-    $('originNote').textContent = origin() === 'registro' ? 'Envía desde Home con el trabajo girado y movido para que coincida con los puntos que capturaste.' : origin() === 'current' ? 'La esquina superior izquierda del trabajo empieza en el cabezal. No hace Home al iniciar.' : 'Hace Home y corta cada pieza en su lugar dentro de la hoja (usa la posición de la hoja en la cama).';
+    $('originNote').textContent = origin() === 'registro' ? 'Envía desde Home con el trabajo girado y movido para que coincida con los puntos que capturaste.' : origin() === 'current' ? 'La esquina superior izquierda del trabajo empieza en el cabezal. No hace Home al iniciar.' : (hasPosition() ? 'Corta cada pieza en su lugar dentro de la hoja. Como ya hiciste Home, no lo repite: va directo al diseño y al terminar regresa a donde arrancó, no a Home.' : 'Hace Home y corta cada pieza en su lugar dentro de la hoja (usa la posición de la hoja en la cama).');
     const m3 = $('board').value === 'M3';
     $('maxPowerRow').hidden = !m3;
     $('boardNote').textContent = m3 ? 'M3: la potencia de cada operación viaja por USB como % del máximo del tubo. Requiere el PWM de la M3 cableado; comprueba con el amperímetro.' : 'M2: la potencia se ajusta en la perilla. Si grabas y cortas, el trabajo se pausa antes del corte para que subas la perilla y pulses Continuar.';

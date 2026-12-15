@@ -1634,7 +1634,7 @@ function describeJob(job, {origin, simulation, profile}) {
   const body = [
     el('p', '', `Hoja ${S.sheet + 1}: ${s.pieces} pieza${s.pieces === 1 ? '' : 's'} · ${fmt(s.bounds.width)} × ${fmt(s.bounds.height)} mm · tiempo mínimo ${fmtTime(job.summarySeconds)}.`),
     list,
-    el('p', '', origin === 'registro' ? `Corte a registro: girado ${fmt(registro.fit().angle, 2)}° y alineado a ${registro.count()} puntos (error máximo ${fmt(registro.fit().max, 2)} mm). Hará Home antes.` : origin === 'home' ? `Hará Home y cortará desde X ${fmt(s.bounds.x)} · Y ${fmt(s.bounds.y)} mm.` : 'Empezará en la posición actual del cabezal (sin Home).'),
+    el('p', '', origin === 'registro' ? `Corte a registro: girado ${fmt(registro.fit().angle, 2)}° y alineado a ${registro.count()} puntos (error máximo ${fmt(registro.fit().max, 2)} mm).${machine.head() ? ' Ya hiciste Home: va directo, sin repetirlo.' : ' Hará Home antes.'}` : origin === 'home' ? (machine.head() ? `Cortará desde X ${fmt(s.bounds.x)} · Y ${fmt(s.bounds.y)} mm. Ya hiciste Home: va directo al diseño, sin repetirlo, y al terminar regresa a donde arrancó, no a Home.` : `Hará Home y cortará desde X ${fmt(s.bounds.x)} · Y ${fmt(s.bounds.y)} mm.`) : 'Empezará en la posición actual del cabezal (sin Home).'),
   ];
   { const c = sheetCost(job.summarySeconds); if (c.total > 0) body.push(el('p', '', `Costo aproximado: material ${money(c.material)} + máquina ${money(c.machine)} = ${money(c.total)}.`)); }
   if (S.settings.rotary.enabled) body.push(el('p', '', `Rotativo: eje Y × ${S.settings.rotary.scale}. Empieza donde dejaste el cabezal y el objeto.`));
