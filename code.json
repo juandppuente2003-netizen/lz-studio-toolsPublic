@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.12.2",
+ "version": "1.12.3",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 3136
   },
   "package.json": {
-   "sha256": "93966012e5c70c3a6a1d7f9c1a74e87b3bd6f0bf19df78ea4204321eae2c8508",
+   "sha256": "16fd8233ebd2405875f1142808926d874bd5aab0a2e9db00ee2d6c08816f8916",
    "size": 1826
   },
   "build/icon.png": {
@@ -20,12 +20,12 @@
    "size": 30423
   },
   "renderer/.impeccable/hook.cache.json": {
-   "sha256": "97aae6b1361cbe342dd0051f397f63ce60563e7223059c3b82a7e0bed50e47d5",
+   "sha256": "3d70e4c633cb8c585f9539cfa6038aed527689e760badef5f33b702058e09042",
    "size": 565
   },
   "renderer/app.js": {
-   "sha256": "b70b865406b6fd4b0b869331f579e5273e5beeb9d37edeff75ffa0732255e12d",
-   "size": 213118
+   "sha256": "fbe6bb8d54fcd4b89030280922e1c5697ff8ffc3c6ed9a7f8b8a5fb83ca37184",
+   "size": 218189
   },
   "renderer/camera.js": {
    "sha256": "e6e6d70bac987891a4dee30f761f410c8875695aaba8feebe50a94079ab94715",
@@ -104,20 +104,20 @@
    "size": 10178
   },
   "renderer/remote/app.js": {
-   "sha256": "1ba4d2b340ec761ba4f66446df1344c194519a9fcf9fec119ad82a1adcfc1336",
-   "size": 13331
+   "sha256": "a969f6ebc236f0e9b64ec06e4b2f3d2a441c81f08c529d23f0e2ca0c40d6d142",
+   "size": 21480
   },
   "renderer/remote/index.html": {
-   "sha256": "07102fbc0c1d68dd0c00a31d3adaa9b91d4e5f9e21811f3c3f649cbea5975bd9",
-   "size": 7352
+   "sha256": "e2853b849b5f385b7f2193f1ff493a6940e9b0a50bedd0c32468527fa9181fb7",
+   "size": 10732
   },
   "renderer/remote/manifest.webmanifest": {
    "sha256": "fb6dfe04162d8ff12b161c025c24c03f24b90d66fa573c66bdb6a79bb9ffb50f",
    "size": 230
   },
   "renderer/remote/style.css": {
-   "sha256": "edeaa84243b1b7e0a44b09523a05f644e599b5a8e4f5eee5693fce47cb7aee5e",
-   "size": 8823
+   "sha256": "6a3451c00613b89cc96333361c9805c53c70d2a5a1e8de857b4f73747b067e93",
+   "size": 11812
   },
   "renderer/shell.js": {
    "sha256": "6a2da021aaed4e388cb6d544962a9c3568f00c25af840f020d23debdf404c2e3",
@@ -152,6 +152,6 @@
    "size": 51907
   }
  },
- "notes": "Mover el láser junto con el diseño, y desbloquear riel desde el celular.",
- "published": "2026-12-15T01:58:32.986Z"
+ "notes": "Celular: iniciar corte, hojas, biblioteca de materiales, kerf/puentes/grabar por partes/orden, rotativo, diseños con copias y Acomodar, pedidos y cámara.",
+ "published": "2026-12-15T02:07:09.194Z"
 }

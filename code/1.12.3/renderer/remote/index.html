@@ -28,28 +28,40 @@
 </main>
 
 <main id="app" hidden>
+  <!-- ESTADO ------------------------------------------------------------>
   <section class="pane" data-pane="estado">
     <div class="card status">
       <div class="st-row"><b id="conn">Máquina</b><small id="connDetail"></small></div>
       <div class="prog" id="progWrap" hidden><div class="bar"><i id="bar"></i></div><div class="prog-txt"><b id="pct">0%</b><span id="liveTxt"></span></div></div>
       <p class="msg" id="msg"></p>
-      <p class="muted small" id="sheetInfo"></p>
     </div>
     <div class="card pcmodal" id="pcModal" hidden><small>Aviso en la PC</small><b id="pmTitle"></b><p id="pmText"></p><div class="pm-btns" id="pmBtns"></div></div>
     <div class="acts">
-      <button class="b" id="bPause">Pausar</button>
-      <button class="b" id="bResume">Reanudar</button>
-      <button class="b" id="bContinue">Continuar</button>
-      <button class="b" id="bFrame">Marco</button>
-      <button class="b" id="bConnect">Conectar</button>
-      <button class="b" id="bStartConn">Iniciar conector</button>
-      <button class="b primary" id="bRun">Iniciar corte</button>
-      <button class="b danger wide" id="bCancel">Cancelar trabajo</button>
+      <button class="b" id="bStartConn" hidden>Iniciar conector</button>
+      <button class="b" id="bConnect" hidden>Conectar</button>
+      <button class="b" id="bPause" hidden>Pausar</button>
+      <button class="b" id="bResume" hidden>Reanudar</button>
+      <button class="b" id="bContinue" hidden>Continuar</button>
+      <button class="b" id="bFrame" hidden>Marco</button>
+      <button class="b primary wide" id="bRun">Iniciar corte</button>
+      <button class="b wide" id="bQueue" hidden>Cortar todas las hojas en fila</button>
+      <button class="b danger wide" id="bCancel" hidden>Cancelar trabajo</button>
     </div>
-    <p class="muted small" id="runNote"></p>
+    <div class="card why" id="runWhy" hidden></div>
+    <div class="card">
+      <div class="row-h"><b>Hoja</b><small class="muted" id="sheetInfo"></small></div>
+      <div class="chips" id="sheets"></div>
+      <p class="muted small" id="estimate"></p>
+    </div>
+    <div class="card img">
+      <div class="seg"><button class="on" data-img="view">Mesa</button><button data-img="camera" id="camBtn">Cámara</button></div>
+      <img id="snap" alt="Vista de la mesa" hidden>
+      <div class="row-h"><small class="muted" id="snapNote"></small><button class="mini" id="camToggle">Encender cámara</button></div>
+    </div>
     <p class="muted small safe">El paro físico de la máquina es el freno de verdad. Por Wi-Fi, «Cancelar» puede tardar un par de segundos.</p>
   </section>
 
+  <!-- MOVER ------------------------------------------------------------->
   <section class="pane" data-pane="mover" hidden>
     <div class="card place">
       <b class="sub">Mover cabezal</b>
@@ -59,7 +71,7 @@
         <button class="b" data-jog="left" aria-label="Izquierda"><svg viewBox="0 0 24 24"><path d="M5 12l9-7v14z"/></svg></button><button class="b" id="bHome">Home</button><button class="b" data-jog="right" aria-label="Derecha"><svg viewBox="0 0 24 24"><path d="M19 12l-9 7V5z"/></svg></button>
         <span></span><button class="b" data-jog="down" aria-label="Abajo"><svg viewBox="0 0 24 24"><path d="M12 19l-7-9h14z"/></svg></button><span></span>
       </div>
-      <div class="row2"><button class="b" id="bUnlock">Desbloquear riel</button></div>
+      <button class="b" id="bUnlock">Desbloquear riel</button>
       <p class="muted small" id="headPos"></p>
       <label class="linkrow"><span><b>Mover el láser junto con el diseño</b><small class="muted" id="linkNote">Con Home: las flechas mueven los dos; el láser queda en el punto que elijas abajo.</small></span><span class="sw"><input type="checkbox" id="link" aria-label="Mover el láser junto con el diseño"><span></span></span></label>
       <hr class="div">
@@ -77,33 +89,65 @@
     </div>
   </section>
 
+  <!-- CAPAS ------------------------------------------------------------->
   <section class="pane" data-pane="capas" hidden>
-    <div class="card"><label class="lbl">Material<select id="mat"></select></label></div>
+    <div class="card">
+      <label class="lbl">Material<select id="mat"></select></label>
+      <p class="muted small" id="matNote"></p>
+      <div class="row2"><button class="b" id="bLibrary">Biblioteca de materiales</button><button class="b" id="bSaveMat">Guardar en el material</button></div>
+    </div>
     <div id="ops"></div>
+    <div class="card">
+      <b class="sub">Corte</b>
+      <div class="fields2">
+        <div class="fld"><small>Kerf (mm)</small><div class="stp"><button type="button" data-o="kerf" data-d="-0.01">−</button><input type="number" inputmode="decimal" id="oKerf"><button type="button" data-o="kerf" data-d="0.01">+</button></div></div>
+        <div class="fld"><small>Puentes por pieza</small><div class="stp"><button type="button" data-o="tabsCount" data-d="-1">−</button><input type="number" inputmode="numeric" id="oTabsCount"><button type="button" data-o="tabsCount" data-d="1">+</button></div></div>
+      </div>
+      <label class="linkrow"><span><b>Dejar puentes</b><small class="muted">Para que las piezas no se caigan.</small></span><span class="sw"><input type="checkbox" id="oTabs"><span></span></span></label>
+      <label class="linkrow"><span><b>Grabar por partes</b><small class="muted">Logo completo, luego el nombre.</small></span><span class="sw"><input type="checkbox" id="oParts"><span></span></span></label>
+      <label class="linkrow"><span><b>Orden inteligente</b><small class="muted">Cada pieza completa, primero lo de adentro.</small></span><span class="sw"><input type="checkbox" id="oSmart"><span></span></span></label>
+    </div>
+    <div class="card">
+      <label class="linkrow"><span><b>Rotativo</b><small class="muted" id="rotNote">Para termos y vasos.</small></span><span class="sw"><input type="checkbox" id="oRot"><span></span></span></label>
+      <div class="fld" id="rotDia"><small>Diámetro del objeto (mm)</small><div class="stp"><button type="button" data-o="diameter" data-d="-0.5">−</button><input type="number" inputmode="decimal" id="oDia"><button type="button" data-o="diameter" data-d="0.5">+</button></div></div>
+    </div>
     <p class="muted small">Los cambios se aplican en la PC al momento. No se pueden cambiar mientras la máquina trabaja.</p>
   </section>
 
-  <section class="pane" data-pane="enviar" hidden>
+  <!-- DISEÑOS ----------------------------------------------------------->
+  <section class="pane" data-pane="disenos" hidden>
     <div class="card send">
-      <b>Manda un diseño a la PC</b>
-      <p class="muted">SVG, PNG o JPG. Puedes tomar una foto, elegirla de tu galería o de Archivos. Aparece en el Acomodo de LZ Nest.</p>
+      <b class="sub">Mandar un diseño a la PC</b>
+      <p class="muted small">SVG, PNG o JPG: toma una foto, elígela de tu galería o de Archivos. Aparece en el Acomodo.</p>
       <label class="b primary file">Elegir foto o archivo<input type="file" id="file" accept="image/png,image/jpeg,.svg,image/svg+xml"></label>
       <p class="small" id="sendMsg"></p>
     </div>
+    <div class="card">
+      <div class="row-h"><b class="sub">Diseños</b><small class="muted" id="trayInfo"></small></div>
+      <div id="parts" class="parts"></div>
+      <button class="b" id="bNest">Acomodar</button>
+    </div>
   </section>
 
-  <section class="pane" data-pane="vista" hidden>
-    <div class="seg"><button class="on" data-img="view">Mesa</button><button data-img="camera" id="camBtn">Cámara</button></div>
-    <div class="card img"><img id="snap" alt="Vista de la mesa"><p class="muted small" id="snapNote"></p></div>
+  <!-- PEDIDOS ----------------------------------------------------------->
+  <section class="pane" data-pane="pedidos" hidden>
+    <div id="orders"></div>
   </section>
 </main>
+
+<dialog id="lib" class="sheet">
+  <div class="sheet-h"><b>Biblioteca de materiales</b><button class="mini" id="libClose">Cerrar</button></div>
+  <input type="search" id="libQ" placeholder="Buscar material…">
+  <div class="chips" id="libCats"></div>
+  <div id="libList"></div>
+</dialog>
 
 <nav class="tabs" id="tabs" hidden>
   <button class="on" data-tab="estado">Estado</button>
   <button data-tab="mover">Mover</button>
   <button data-tab="capas">Capas</button>
-  <button data-tab="vista">Vista</button>
-  <button data-tab="enviar">Enviar</button>
+  <button data-tab="disenos">Diseños</button>
+  <button data-tab="pedidos">Pedidos<i class="dotn" id="ordDot" hidden></i></button>
 </nav>
 <script src="/remote/app.js" type="module"></script>
 </body>

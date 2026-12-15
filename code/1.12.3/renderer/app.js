@@ -2079,7 +2079,7 @@ function remoteState() {
     pill: $('machinePill').textContent.trim(), conn: $('connTitle').textContent, connDetail: $('connDetail').textContent, msg: $('machineMsg').textContent,
     head: machine.head(), board: S.settings.board, origin: $('origin').value,
     live: L ? {frac: L.frac, text: L.text, paused: L.paused} : null,
-    can: {...Object.fromEntries(['btnConnect', 'btnStartConnector', 'btnHome', 'btnFrame', 'btnRun', 'btnPause', 'btnResume', 'btnContinue', 'btnCancel', 'jogUp', 'placeHere', 'btnUnlock'].map((id) => [id, canPress(id)])), placePad: !$('placePad').querySelector('button').disabled},
+    can: {...Object.fromEntries(['btnConnect', 'btnStartConnector', 'btnHome', 'btnFrame', 'btnRun', 'btnPause', 'btnResume', 'btnContinue', 'btnCancel', 'jogUp', 'placeHere', 'btnUnlock', 'btnQueue'].map((id) => [id, canPress(id)])), placePad: !$('placePad').querySelector('button').disabled},
     link: {on: linkOn, note: $('linkNote').hidden ? '' : $('linkNote').textContent},
     place: {origin: $('origin').value, ref: S.settings.refPoint || '0,0', start: place?.origin || null, note: $('placeNote').textContent},
     sheet: {n: S.sheet + 1, of: Math.max(1, new Set(S.instances.filter((i) => i.sheet >= 0).map((i) => i.sheet)).size), pieces: sheetInstances().length},
@@ -2087,8 +2087,23 @@ function remoteState() {
     ops: S.plan.operations.map((o) => ({id: o.id, name: o.name, on: !!o.enabled, speed: o.speed, passes: o.passes, power: o.power, count: roleCounts[OP_ROLE[o.id]] || 0})),
     materials: (S.settings.materials || []).map((m) => ({id: m.id, name: m.name, cat: m.category || ''})), material: S.settings.material || '',
     modal: d.open ? {title: $('modalTitle').textContent, text: $('modalBody').innerText.slice(0, 600), buttons: [...$('modalActions').children].map((b) => ({label: b.textContent, value: b.value, kind: b.classList.contains('primary') ? 'primary' : b.classList.contains('danger') ? 'danger' : ''}))} : null,
-    camera: cam.ready(),
+    camera: cam.ready(), camOn: !!cam.on,
+    runWhy: remoteRunWhy(),
+    sheets: [...new Set(S.instances.filter((i) => i.sheet >= 0).map((i) => i.sheet))].sort((a, b) => a - b).map((k) => ({k, n: S.instances.filter((i) => i.sheet === k).length})), cur: S.sheet,
+    tray: S.instances.filter((i) => i.sheet < 0).length, nesting: !!S.nesting,
+    parts: S.parts.map((p) => ({id: p.id, name: p.name, copies: S.instances.filter((i) => i.part === p.id).length, w: Math.round(p.geom.width * 10) / 10, h: Math.round(p.geom.height * 10) / 10})),
+    opts: {kerf: Number(S.settings.kerf) || 0, tabs: !!S.settings.tabs?.enabled, tabsCount: S.settings.tabs?.count ?? 2, tabsWidth: S.settings.tabs?.width ?? 0.6, engraveParts: S.settings.engraveParts !== false, smartOrder: S.settings.smartOrder !== false},
+    rotary: {on: !!S.settings.rotary?.enabled, diameter: S.settings.rotary?.diameter || 0, scale: S.settings.rotary?.scale || 1, type: S.settings.rotary?.type || 'rollers'},
+    pendingOrders: orders.filter((o) => !/terminad|entregad/i.test(o.state || '')).length,
   };
+}
+/** Por qué no se puede iniciar ahora (para explicarlo en el celular). */
+function remoteRunWhy() {
+  if (!S.settings.remote?.allowRun) return 'off';
+  if (machine.busy) return 'La máquina está trabajando.';
+  if (!canPress('btnRun')) return !machine.idle ? 'Conecta la máquina primero.' : !sheetInstances().length ? 'La hoja actual está vacía.' : 'La máquina no está lista (revisa el bloque Láser en la PC).';
+  if ($('modal').open) return 'Hay un aviso abierto en la PC (respóndelo arriba).';
+  return '';
 }
 const REMOTE_PRESS = new Set(['btnConnect', 'btnStartConnector', 'btnHome', 'btnFrame', 'btnPause', 'btnResume', 'btnContinue', 'btnCancel', 'placeHere', 'btnUnlock']);
 async function runRemote(cmd) {
@@ -2123,6 +2138,25 @@ async function runRemote(cmd) {
       if (b.disabled) return no('Conecta la máquina y haz Home para ubicar el diseño.');
       b.click(); return ok();
     }
+    case 'queue': if (!cmd.allowRun) return no('Iniciar desde el celular está apagado en la PC.'); if (!canPress('btnQueue')) return no('Hace falta más de una hoja y la máquina lista.'); $('btnQueue').click(); return ok({note: 'Confirma en el aviso de arriba.'});
+    case 'sheet': { if (machine.busy) return no('Espera a que termine el trabajo.'); const k = Number(cmd.k); if (!S.instances.some((i) => i.sheet === k)) return no('Esa hoja no existe.'); S.sheet = k; refreshAll(); view.fit(); return ok(); }
+    case 'nest': if (S.nesting) return no('Ya se está acomodando.'); if (!S.parts.length) return no('No hay diseños.'); if (machine.busy) return no('Espera a que termine el trabajo.'); startNesting(); return ok();
+    case 'copies': { const p = partById.get(String(cmd.id)); if (!p) return no('Diseño no encontrado.'); if (S.nesting || machine.busy) return no('Espera a que termine.'); setCopies(p.id, Math.max(0, Math.min(500, Math.round(Number(cmd.n) || 0)))); return ok(); }
+    case 'parts': return ok({parts: S.parts.map((p) => { let svg = ''; try { const t = thumb(p.geom); t.setAttribute("xmlns", "http://www.w3.org/2000/svg"); svg = new XMLSerializer().serializeToString(t); } catch {} return {id: p.id, svg}; })});
+    case 'option': {
+      if (machine.busy) return no('No se cambia mientras la máquina trabaja.');
+      const v = cmd.value, set = (id, val, ev = 'change') => { const e = $(id); if (e.type === 'checkbox') e.checked = !!val; else e.value = String(val); e.dispatchEvent(new Event(ev, {bubbles: true})); };
+      const map = {kerf: 'kerf', tabs: 'tabsOn', tabsCount: 'tabsCount', tabsWidth: 'tabsWidth', engraveParts: 'engraveParts', smartOrder: 'smartOrder', rotary: 'rotaryOn', diameter: 'rotaryDiameter'};
+      if (!map[cmd.key]) return no('Opción desconocida.');
+      if (['kerf', 'tabsCount', 'tabsWidth', 'diameter'].includes(cmd.key) && !Number.isFinite(Number(v))) return no('Número inválido.');
+      set(map[cmd.key], v); if (cmd.key === 'rotary') scheduleAnalysis(); return ok();
+    }
+    case 'camera': await cameraToggle(!!cmd.value).catch((e) => { throw e; }); return ok();
+    case 'library': return ok({materials: (S.settings.materials || []).map((m) => ({id: m.id, name: m.name, cat: m.category || 'Otros', thickness: m.thickness || 0, kerf: m.kerf || 0, notes: m.notes || '', factory: !!m.factory, ops: m.ops}))});
+    case 'saveMaterial': { const m = (S.settings.materials || []).find((x) => x.id === S.settings.material); if (!m) return no('Elige primero un material.'); $('matSave').click(); return ok(); }
+    case 'orders': return ok({orders: orders.slice().sort((a, b) => b.number - a.number).slice(0, 60).map((o) => ({number: o.number, client: o.client, what: o.what, qty: o.qty, price: o.price, paid: o.paid, due: o.due, state: o.state})), states: STATES});
+    case 'orderState': { const o = orders.find((x) => x.number === Number(cmd.number)); if (!o) return no('Pedido no encontrado.'); if (!STATES.includes(cmd.state)) return no('Estado inválido.'); o.state = cmd.state; await saveOrders(); paintOrders(); return ok(); }
+    case 'orderPaid': { const o = orders.find((x) => x.number === Number(cmd.number)); if (!o) return no('Pedido no encontrado.'); const v = Number(cmd.paid); if (!Number.isFinite(v) || v < 0) return no('Cantidad inválida.'); o.paid = Math.round(v * 100) / 100; await saveOrders(); paintOrders(); return ok(); }
     case 'link': $('linkHead').checked = !!cmd.value; $('linkHead').dispatchEvent(new Event('change')); return ok();
     case 'refPoint': if (!Object.hasOwn(REF_NAMES, String(cmd.value))) return no('Punto inválido.'); $('refPoint').value = String(cmd.value); $('refPoint').dispatchEvent(new Event('change')); return ok();
     case 'origin': if (!['home', 'current'].includes(cmd.value)) return no('Origen inválido.'); if (machine.busy) return no('Espera a que termine el trabajo.'); $('origin').value = cmd.value; $('origin').dispatchEvent(new Event('change', {bubbles: true})); return ok();
@@ -2161,7 +2195,9 @@ async function remoteDialog() {
     const sw = el('label', 'check big'); const on = el('input'); on.type = 'checkbox'; on.checked = !!r.on; sw.append(on, document.createTextNode(' Permitir el control desde el celular en esta red'));
     on.onchange = () => { r.on = on.checked; saveSettings(); paint(); };
     const parts = [sw];
-    if (info.on && info.urls?.length) {
+    if (info.on && !info.urls?.length) parts.push(el('p', 'note', 'No se encontró la dirección de esta PC en la red. Revisa que esté conectada al Wi-Fi o por cable.'));
+    if (info.on) {
+      if (info.urls?.length) {
       const url = `${info.urls[0]}#k=${r.key}`;
       const {default: qrcode} = await import('./vendor/qrcode.mjs');
       const q = qrcode(0, 'M'); q.addData(url); q.make();
@@ -2171,6 +2207,7 @@ async function remoteDialog() {
         el('code', 'remote-url', info.urls[0]), el('p', 'note', info.urls.length > 1 ? `Otras direcciones de esta PC: ${info.urls.slice(1).join(' · ')}` : ''));
       if (info.last) side.append(el('p', 'note', `Último acceso: ${new Date(info.last).toLocaleTimeString('es-MX', {hour: '2-digit', minute: '2-digit'})} desde ${info.lastIp}`));
       const row = el('div', 'remote-row'); row.append(qr, side); parts.push(row);
+      }
       const ar = el('label', 'check'); const ai = el('input'); ai.type = 'checkbox'; ai.checked = !!r.allowRun; ar.append(ai, document.createTextNode(' Permitir iniciar cortes y confirmar avisos desde el celular'));
       ai.onchange = () => { r.allowRun = ai.checked; saveSettings(); applyRemote(); };
       parts.push(ar, el('p', 'note', 'Pausar, reanudar y cancelar siempre se pueden. Iniciar solo si alguien está junto a la máquina: una K40 cortando puede prender el material.'));
@@ -2178,7 +2215,6 @@ async function remoteDialog() {
       nk.onclick = () => { r.key = newKey(); saveSettings(); paint(); toast('Código nuevo: vuelve a escanear el QR en tus celulares.', 'info'); };
       parts.push(nk, el('p', 'note', 'La primera vez Windows pregunta si LZ Nest puede usar la red: elige «Redes privadas».'));
     } else if (info.error) parts.push(el('p', 'note err', info.error));
-    else if (r.on) parts.push(el('p', 'note', 'Esta PC no tiene red Wi-Fi o cable conectado.'));
     else parts.push(el('p', 'note', 'Cuando lo actives aparece un código QR. Desde el celular podrás ver el avance, pausar o cancelar, hacer el marco, mover el cabezal, cambiar capas y mandar fotos o diseños a esta PC.'));
     body.replaceChildren(...parts);
   };
