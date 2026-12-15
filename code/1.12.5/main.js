@@ -532,6 +532,11 @@ app.whenReady().then(() => {
   const autosave = path.join(app.getPath('userData'), 'sesion.lznest');
   ipcMain.handle('session:save', (_e, text) => { const tmp = autosave + '.tmp'; fs.writeFileSync(tmp, text, 'utf8'); fs.renameSync(tmp, autosave); return true; });
   ipcMain.handle('session:load', () => { try { return fs.readFileSync(autosave, 'utf8'); } catch { return null; } });
+  // Ajustes (materiales, máquina, preferencias): copia en archivo además del almacenamiento interno,
+  // para que nunca se pierdan aunque se borre la caché de la app.
+  const prefsFile = path.join(app.getPath('userData'), 'ajustes.json');
+  ipcMain.handle('prefs:save', (_e, text) => { if (typeof text !== 'string' || text.length > 20e6) return false; const tmp = prefsFile + '.tmp'; fs.writeFileSync(tmp, text, 'utf8'); fs.renameSync(tmp, prefsFile); return true; });
+  ipcMain.handle('prefs:load', () => { try { return fs.readFileSync(prefsFile, 'utf8'); } catch { return null; } });
   ipcMain.handle('app:close', () => { if (win) { win.__closing = true; win.close(); } });
   ipcMain.handle('app:version', () => VERSION);
   ipcMain.on('log:write', (_e, level, msg) => logLine(String(level).slice(0, 12), msg));

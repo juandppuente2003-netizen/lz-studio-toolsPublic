@@ -16,6 +16,10 @@ contextBridge.exposeInMainWorld('lz', {
     exportSvg: (text, name) => ipcRenderer.invoke('file:exportSvg', text, name),
     reread: (p) => ipcRenderer.invoke('file:readPaths', [p]),
   },
+  prefs: {
+    save: (text) => ipcRenderer.invoke('prefs:save', text),
+    load: () => ipcRenderer.invoke('prefs:load'),
+  },
   session: {
     save: (text) => ipcRenderer.invoke('session:save', text),
     load: () => ipcRenderer.invoke('session:load'),

@@ -1,18 +1,18 @@
 {
  "app": "lz-nest",
- "version": "1.12.4",
+ "version": "1.12.5",
  "electron": "45.7.0",
  "files": {
   "main.js": {
-   "sha256": "1b6ac8bf81bf56a29f14117a8313cc93d8d1052bdb50dd25656c8027d4a2a6bb",
-   "size": 49412
+   "sha256": "19c26dabdf62d3b27b77b63ea611c96c8b7cf5dbdcd8e31337f63d44d3958e9f",
+   "size": 50003
   },
   "preload.js": {
-   "sha256": "5ff216adf7b2e4c5b209c019369270a85e6eaafd535009e19e999ad6a03fa40f",
-   "size": 3136
+   "sha256": "2dee1a46364ecd9c914dd76cda24c0c2bcd7a380ce354fde10941f89ad12e37b",
+   "size": 3262
   },
   "package.json": {
-   "sha256": "676bda9742851d5f5c652b82c5b9a3b5905afc4867f93c4c53dc2ed5d729d001",
+   "sha256": "aebc47861fd24f8d1cd778d8c0ea92768aa748e64f9978a4eb399b8f0e849aeb",
    "size": 1826
   },
   "build/icon.png": {
@@ -24,8 +24,8 @@
    "size": 565
   },
   "renderer/app.js": {
-   "sha256": "e73c78f40a50a008956c72bb2e54f2cecd0b41e10f6a9ff17f36a8d399ce1e93",
-   "size": 218453
+   "sha256": "cc6aa7d8602b6441b916e38e084b983c7a9bf5290a45a0105febe8e1b994336a",
+   "size": 224016
   },
   "renderer/camera.js": {
    "sha256": "e6e6d70bac987891a4dee30f761f410c8875695aaba8feebe50a94079ab94715",
@@ -36,8 +36,8 @@
    "size": 22909
   },
   "renderer/design.js": {
-   "sha256": "cb94479d5b1eb6f7862215387341987586d4d9b750f0d25a8830ee3be0e3ec29",
-   "size": 10721
+   "sha256": "160839bf8d267c843835fd5683cea892297a0a954e22f615f80e0103a63dd57b",
+   "size": 14959
   },
   "renderer/icon.png": {
    "sha256": "aaaa150416156ffc46c5e6db1ca6050bc44cdf445eccf954980368364cae5186",
@@ -152,6 +152,6 @@
    "size": 51907
   }
  },
- "notes": "Marco e Iniciar ya no regresan a Home cada vez: si ya hiciste Home, van directo al diseño y al terminar regresan a donde arrancaron.",
- "published": "2026-12-15T02:18:18.520Z"
+ "notes": "Invertir grabado vectorial (clic derecho). Abre tu último trabajo automáticamente. Materiales y ajustes siempre guardados (abrir un proyecto ya no cambia tu biblioteca). Nuevo proyecto en blanco (Ctrl+N).",
+ "published": "2026-12-15T05:58:29.379Z"
 }

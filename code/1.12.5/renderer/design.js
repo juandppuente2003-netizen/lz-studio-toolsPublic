@@ -153,3 +153,59 @@ export function offsetRing(ring, d) {
   for (const p of out) { const a = Math.abs(C.Clipper.Area(p)); if (a > bestA) { bestA = a; best = p; } }
   return best ? best.map((q) => [q.X / SCALE, q.Y / SCALE]) : null;
 }
+
+/* ------------------------------------------------------------ invertir grabado vectorial (negativo) */
+const hexRgb = (c) => /^#[0-9a-f]{6}$/i.test(c || '') ? [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) : null;
+const isRed = (c) => { const v = hexRgb(c); return !!v && v[0] >= 150 && v[1] <= 110 && v[2] <= 110 && v[0] - Math.max(v[1], v[2]) >= 80; };
+const isGray = (c) => { const v = hexRgb(c); return !!v && Math.max(...v) - Math.min(...v) <= 40; };
+const isLight = (c) => { const v = hexRgb(c); return !!v && (v[0] + v[1] + v[2]) / 3 >= 200; };
+/**
+ * Invierte el grabado (relleno negro/gris) de una pieza: lo grabado queda sin grabar y viceversa.
+ * Solo dentro de los contornos rojos (corte); si no hay, dentro de la caja del grabado. Lo rojo y lo azul
+ * no cambian. Las líneas negras (trazo) cuentan como grabado. El blanco borra lo que tapa, igual que al grabar.
+ * Devuelve la lista nueva de elementos, o lanza un error si no hay grabado vectorial.
+ */
+export function invertEngraving(elements) {
+  const C = Clipper(); if (!C) throw Error('Falta el motor de contornos.');
+  const toC = (r) => r.map(([x, y]) => ({X: Math.round(x * SCALE), Y: Math.round(y * SCALE)}));
+  const run = (type, subj, clip, fs, fc) => { const c = new C.Clipper(); if (subj.length) c.AddPaths(subj, C.PolyType.ptSubject, true); if (clip.length) c.AddPaths(clip, C.PolyType.ptClip, true); const out = new C.Paths(); c.Execute(type, out, fs, fc); return out; };
+  const NZ = C.PolyFillType.pftNonZero, EO = C.PolyFillType.pftEvenOdd;
+  let region = [], material = [], color = null, touched = 0;
+  const kept = [];
+  for (const e of [...elements].sort((a, b) => (a.z || 0) - (b.z || 0))) {
+    const closed = e.subpaths.filter((s) => s.points.length >= 3 && (s.closed || (e.fill && !e.stroke)));
+    if (e.stroke && isRed(e.stroke.color)) material.push(...closed.map((s) => toC(s.points)));
+    else if (e.fill && isRed(e.fill.color)) material.push(...closed.map((s) => toC(s.points)));
+    let fillShape = null, strokeShape = null, next = {...e};
+    if (e.fill && isGray(e.fill.color)) {
+      const subs = e.subpaths.filter((s) => s.points.length >= 3).map((s) => toC(s.points));
+      fillShape = run(C.ClipType.ctUnion, subs, [], e.fill.rule === 'evenodd' ? EO : NZ, NZ);
+      next.fill = null;
+    }
+    if (e.stroke && isGray(e.stroke.color) && e.stroke.widthMm > 0) {
+      const co = new C.ClipperOffset(2, 0.02 * SCALE);
+      for (const s of e.subpaths) if (s.points.length >= 2) co.AddPath(toC(s.points), C.JoinType.jtRound, s.closed ? C.EndType.etClosedLine : C.EndType.etOpenRound);
+      strokeShape = new C.Paths(); co.Execute(strokeShape, (e.stroke.widthMm / 2) * SCALE);
+      next.stroke = null;
+    }
+    for (const [shape, col] of [[fillShape, e.fill?.color], [strokeShape, e.stroke?.color]]) {
+      if (!shape) continue;
+      touched++;
+      if (isLight(col)) region = run(C.ClipType.ctDifference, region, shape, NZ, NZ);
+      else { region = run(C.ClipType.ctUnion, region, shape, NZ, NZ); color ||= col; }
+    }
+    if (next.fill || next.stroke) kept.push(next);
+  }
+  if (!touched) throw Error('Esta pieza no tiene grabado vectorial (relleno negro o gris) para invertir.');
+  if (!material.length) {
+    // Sin contorno rojo: el negativo se hace dentro de la caja de lo grabado.
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of region) for (const q of p) { x0 = Math.min(x0, q.X); y0 = Math.min(y0, q.Y); x1 = Math.max(x1, q.X); y1 = Math.max(y1, q.Y); }
+    if (!(x1 > x0 && y1 > y0)) throw Error('No quedó nada grabado para invertir.');
+    material = [[{X: x0, Y: y0}, {X: x1, Y: y0}, {X: x1, Y: y1}, {X: x0, Y: y1}]];
+  }
+  const inside = run(C.ClipType.ctUnion, material, [], EO, EO);
+  const out = run(C.ClipType.ctDifference, inside, region, NZ, NZ).map((p) => p.map((q) => [q.X / SCALE, q.Y / SCALE])).filter((r) => r.length >= 3);
+  if (out.length) kept.push({id: 'inv' + Date.now().toString(36) + (serial++), z: Math.max(0, ...elements.map((e) => e.z || 0)) + 1, tag: 'path', fill: {color: color || '#000000', rule: 'evenodd'}, stroke: null, subpaths: out.map((points) => ({points, closed: true}))});
+  return kept.sort((a, b) => (a.z || 0) - (b.z || 0));
+}
