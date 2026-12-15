@@ -79,3 +79,6 @@ select { min-height: 46px; border-radius: 10px; border: 1px solid var(--field); 
 .place b { font-size: 16px; }
 .div { border: 0; border-top: 1px solid var(--line); margin: 8px 0 4px; width: 100%; }
 .sub { font-size: 16px; }
+.row2 { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.linkrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0 2px; }
+.linkrow > span:first-child { display: flex; flex-direction: column; gap: 2px; } .linkrow small { font-size: 12.5px; }
