@@ -1336,7 +1336,7 @@ function paintRotary() {
   $('rotaryType').value = r.type || 'rollers';
   const eng = opById(FIXED.raster), st = eng?.step || 0, mst = st ? rotaryStep(st) : 0;
   const chuck = r.type === 'chuck' ? (r.chuckK ? `Mandril calibrado: el factor se recalcula solo con el diámetro (${fmt(r.chuckK / Math.max(r.diameter || 1, 1e-6), 4)} para ${fmt(r.diameter)} mm). ` : 'Mandril sin calibrar: pon el diámetro del objeto, graba la línea de prueba y calcula el factor una vez; después, al cambiar de diámetro, el factor se ajusta solo. ') : '';
-  $('rotaryNote').textContent = chuck + (circ ? `Circunferencia: ${fmt(circ)} mm. ` : '') + `El eje Y se multiplica por ${r.scale}: 10 mm en el objeto = ${fmt(10 * r.scale, 2)} mm de motor.` + (st && mst !== st ? ` El paso del grabado se compensa (${mst} en vez de ${st} milésimas de motor) para que las líneas queden juntas sobre el objeto, sin rayas.` : '') + ' Sin Home: desbloquea el riel, coloca cabezal y objeto a mano y usa la posición actual como origen. Baja la velocidad de grabado si el objeto patina.';
+  $('rotaryNote').textContent = chuck + (circ ? `Circunferencia: ${fmt(circ)} mm. ` : '') + `El eje Y se multiplica por ${r.scale}: 10 mm en el objeto = ${fmt(10 * r.scale, 2)} mm de motor.` + (st && mst !== st ? ` El paso del grabado se compensa (${mst} en vez de ${st} milésimas de motor) para que las líneas queden juntas sobre el objeto, sin rayas.` : '') + ' Home: deja el puente (eje Y) arriba en su tope antes de conectar el rotativo y así Home solo mueve el cabezal; luego usa las flechas para colocarlo. Otra forma: Desbloquear riel y colocar cabezal y objeto a mano. Baja la velocidad de grabado si el objeto patina.';
   $('rotaryBadge').hidden = !r.enabled;
   $('rotaryBadge').textContent = `ROTATIVO · Y × ${r.scale}`;
   if (r.enabled) $('origin').value = 'current';
@@ -2074,7 +2074,7 @@ const machine = createMachine({
   // Factor real/estimado: mediana de los últimos trabajos reales terminados.
   startPoint: () => placeStart(),
   timeFactor: () => { const r = loadHistory().filter((h) => !h.simulation && h.result !== 'cancelled' && h.seconds > 20 && h.estimated > 0).slice(0, 12).map((h) => h.seconds / h.estimated).sort((a, b) => a - b); return r.length >= 2 ? r[Math.floor(r.length / 2)] : 1.15; },
-  confirm: async ({title, body}) => (await modal(title, body, [{label: 'No enviar', value: 'no'}, {label: 'Iniciar', value: 'yes', kind: 'primary'}])) === 'yes',
+  confirm: async ({title, body, yes = 'Iniciar', no = 'No enviar'}) => (await modal(title, body, [{label: no, value: 'no'}, {label: yes, value: 'yes', kind: 'primary'}])) === 'yes',
   onChange: () => { view.redraw(); paintPlace(); paintLink?.(); },
 });
 

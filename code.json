@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.12.5",
+ "version": "1.12.6",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 3262
   },
   "package.json": {
-   "sha256": "aebc47861fd24f8d1cd778d8c0ea92768aa748e64f9978a4eb399b8f0e849aeb",
+   "sha256": "8989722721eac64a48a0666b8f536042b761304d5a4e57ba1bd0689c0c2d87e5",
    "size": 1826
   },
   "build/icon.png": {
@@ -20,12 +20,12 @@
    "size": 30423
   },
   "renderer/.impeccable/hook.cache.json": {
-   "sha256": "2ee82dc99c7f4a3abf71160545ce05d25fe77a0a1ab652963d3c4886ccb915f1",
-   "size": 565
+   "sha256": "281c076ca260dcf9d616b02712be42e64cf092352b4268d4a545a77102173e5f",
+   "size": 518
   },
   "renderer/app.js": {
-   "sha256": "cc6aa7d8602b6441b916e38e084b983c7a9bf5290a45a0105febe8e1b994336a",
-   "size": 224016
+   "sha256": "e76c302b3276cd8948ec2b2e2dd19c8dbec302887aa366737a8934820cde5381",
+   "size": 224150
   },
   "renderer/camera.js": {
    "sha256": "e6e6d70bac987891a4dee30f761f410c8875695aaba8feebe50a94079ab94715",
@@ -68,8 +68,8 @@
    "size": 35108
   },
   "renderer/machine.js": {
-   "sha256": "131573294987c0a0a6b7f843b53b320a0697fcbc1b49e4c40159e086d23c7ac1",
-   "size": 21975
+   "sha256": "528fca0f38173f5d1b320eda96db13d4d521399510b87bc8cd19e12829b7063c",
+   "size": 23047
   },
   "renderer/nest-core.js": {
    "sha256": "c1a407e744d0dd7dd1d9fc6df31d7e5ad9ca0545a0f87cc28f4c4c5791b07ef8",
@@ -152,6 +152,6 @@
    "size": 51907
   }
  },
- "notes": "Invertir grabado vectorial (clic derecho). Abre tu último trabajo automáticamente. Materiales y ajustes siempre guardados (abrir un proyecto ya no cambia tu biblioteca). Nuevo proyecto en blanco (Ctrl+N).",
- "published": "2026-12-15T05:58:29.379Z"
+ "notes": "Con rotativo ya puedes hacer Home (con el puente arriba en su tope) y usar las flechas.",
+ "published": "2026-12-15T06:16:44.513Z"
 }
