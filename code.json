@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.12.3",
+ "version": "1.12.4",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 3136
   },
   "package.json": {
-   "sha256": "16fd8233ebd2405875f1142808926d874bd5aab0a2e9db00ee2d6c08816f8916",
+   "sha256": "676bda9742851d5f5c652b82c5b9a3b5905afc4867f93c4c53dc2ed5d729d001",
    "size": 1826
   },
   "build/icon.png": {
@@ -20,12 +20,12 @@
    "size": 30423
   },
   "renderer/.impeccable/hook.cache.json": {
-   "sha256": "3d70e4c633cb8c585f9539cfa6038aed527689e760badef5f33b702058e09042",
+   "sha256": "2ee82dc99c7f4a3abf71160545ce05d25fe77a0a1ab652963d3c4886ccb915f1",
    "size": 565
   },
   "renderer/app.js": {
-   "sha256": "fbe6bb8d54fcd4b89030280922e1c5697ff8ffc3c6ed9a7f8b8a5fb83ca37184",
-   "size": 218189
+   "sha256": "e73c78f40a50a008956c72bb2e54f2cecd0b41e10f6a9ff17f36a8d399ce1e93",
+   "size": 218453
   },
   "renderer/camera.js": {
    "sha256": "e6e6d70bac987891a4dee30f761f410c8875695aaba8feebe50a94079ab94715",
@@ -68,8 +68,8 @@
    "size": 35108
   },
   "renderer/machine.js": {
-   "sha256": "f2f0bdd44a892d74d98421f159764c627b170e445dbf46818f4b4fb385f676cc",
-   "size": 19920
+   "sha256": "131573294987c0a0a6b7f843b53b320a0697fcbc1b49e4c40159e086d23c7ac1",
+   "size": 21975
   },
   "renderer/nest-core.js": {
    "sha256": "c1a407e744d0dd7dd1d9fc6df31d7e5ad9ca0545a0f87cc28f4c4c5791b07ef8",
@@ -152,6 +152,6 @@
    "size": 51907
   }
  },
- "notes": "Celular: iniciar corte, hojas, biblioteca de materiales, kerf/puentes/grabar por partes/orden, rotativo, diseños con copias y Acomodar, pedidos y cámara.",
- "published": "2026-12-15T02:07:09.194Z"
+ "notes": "Marco e Iniciar ya no regresan a Home cada vez: si ya hiciste Home, van directo al diseño y al terminar regresan a donde arrancaron.",
+ "published": "2026-12-15T02:18:18.520Z"
 }
