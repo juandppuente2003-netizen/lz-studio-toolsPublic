@@ -2452,7 +2452,7 @@ const REF_NAMES = {'0,0': 'la esquina superior izquierda', '0.5,0.5': 'el centro
 function placeBox() { const d = currentBedDesign(); return d ? d.bbox : null; }
 function placeTopLeft(b, o) {
   const [fx, fy] = refF(), x = o[0] - fx * b.width, y = o[1] - fy * b.height, bed = machine.machine?.bed || S.settings.bed;
-  if (x < -1e-6 || y < -1e-6 || x + b.width > bed.width + 1e-6 || y + b.height > bed.height + 1e-6) throw Error(`Desde ese inicio el diseño (${fmt(b.width)} × ${fmt(b.height)} mm) sale de la cama. Mueve el cabezal o cambia el punto de referencia.`);
+  if (x < -1e-6 || y < -1e-6 || x + b.width > bed.width + 1e-6 || y + b.height > bed.height + 1e-6) throw Error(rotaryOn() && (y < -1e-6 || y + b.height > bed.height + 1e-6) ? `Al rodillo no le alcanza el giro desde ahí (el diseño mide ${fmt(b.height)} mm de motor). Pulsa Home otra vez para dejarlo a la mitad, o gira el objeto a mano y fija el inicio de nuevo.` : `Desde ese inicio el diseño (${fmt(b.width)} × ${fmt(b.height)} mm) sale de la cama. Mueve el cabezal o cambia el punto de referencia.`);
   return [x, y];
 }
 /** Para Marco e Iniciar: esquina donde debe estar el cabezal (o null si empieza justo donde está). */
@@ -2494,7 +2494,7 @@ function paintPlace() {
     : manualHint();
   view.redraw();
 }
-const manualHint = () => machine.manual ? 'Riel desbloqueado: el cabezal marca la esquina superior izquierda. Para usar el centro u otro punto haz Home una vez.' : 'Conecta y haz Home para ubicar el diseño con estos botones.';
+const manualHint = () => rotaryOn() ? (machine.manual ? 'Riel desbloqueado: el cabezal marca la esquina superior izquierda del diseño. Para centrarlo o usar otra esquina haz Home (con el puente arriba).' : 'Con rotativo: deja el puente arriba en su tope y haz Home. El rodillo queda a la mitad para centrar el diseño o ponerlo en una esquina.') : machine.manual ? 'Riel desbloqueado: el cabezal marca la esquina superior izquierda. Para usar el centro u otro punto haz Home una vez.' : 'Conecta y haz Home para ubicar el diseño con estos botones.';
 for (const b of $('placePad').querySelectorAll('button')) b.onclick = () => { const [fx, fy] = b.dataset.f.split(',').map(Number); placeGo(fx, fy); };
 $('placeHere').onclick = () => { const h = machine.head(); if (!h) return; place.origin = h.slice(); paintPlace(); toast(`Inicio fijado: ahí queda ${REF_NAMES[S.settings.refPoint || '0,0']} del diseño.`, 'ok'); };
 $('refPoint').onchange = () => { S.settings.refPoint = $('refPoint').value; saveSettings(); paintPlace(); };

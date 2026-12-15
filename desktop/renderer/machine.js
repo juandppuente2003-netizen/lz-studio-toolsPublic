@@ -274,13 +274,22 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
   let rotaryHomeOk = false;
   $('btnHome').onclick = async () => {
     if (rotary() && !rotaryHomeOk) {
-      const body = [Object.assign(document.createElement('p'), {textContent: 'Con el rotativo conectado, el motor Y gira el rodillo. Home funciona solo si antes de conectar el rotativo dejaste el puente (eje Y) arriba, tocando su tope: así el eje Y ya está en Home y solo se mueve el cabezal en X.'}),
+      const body = [Object.assign(document.createElement('p'), {textContent: 'Con el rotativo conectado, el motor Y gira el rodillo. Home funciona solo si antes de conectar el rotativo dejaste el puente (eje Y) arriba, tocando su tope: así el eje Y ya está en Home y solo se mueve el cabezal en X. Después el rodillo gira hasta la mitad de su recorrido, para poder centrar el diseño y girarlo hacia ambos lados (pon el objeto después).'}),
         Object.assign(document.createElement('p'), {textContent: 'Si el rodillo empieza a girar sin parar, pulsa Cancelar o el paro de la máquina.'}),
         Object.assign(document.createElement('p'), {className: 'note', textContent: 'Sin Home también puedes usar Desbloquear riel, poner el cabezal a mano donde empieza el diseño y usar Marco / Iniciar.'})];
       if (!(await confirm({title: 'Home con rotativo', body, yes: 'El puente está arriba: hacer Home', no: 'Cancelar'}))) return;
       rotaryHomeOk = true; // una vez por sesión de la app
     }
-    motion('home');
+    await motion('home');
+    if (!rotary()) return;
+    // Rotativo: tras Home el eje Y queda en 0 y el rodillo solo podría girar hacia un lado. Se deja a la mitad
+    // de su recorrido (solo gira el rodillo; el puente no se mueve) para poder centrar el diseño o girarlo
+    // hacia ambos lados, como en K40 Whisperer. Es parte de la misma orden Home; no dispara el láser.
+    for (let i = 0; i < 900 && (active || requesting); i++) await new Promise((r) => setTimeout(r, 100));
+    if (!hasPosition() || active || !machine?.bed) return;
+    await motion('goto', machine.position[0], Math.round(machine.bed.height / 2));
+    for (let i = 0; i < 900 && (active || requesting); i++) await new Promise((r) => setTimeout(r, 100));
+    if (hasPosition()) setMsg('Rotativo listo: el rodillo quedó a la mitad de su recorrido para girar hacia ambos lados. Coloca el objeto, mueve el cabezal con las flechas y fija el inicio.');
   };
   $('btnUnlock').onclick = () => motion('unlock');
   for (const [id, x, y] of [['jogUp', 0, -1], ['jogDown', 0, 1], ['jogLeft', -1, 0], ['jogRight', 1, 0]]) $(id).onclick = () => { const s = Number($('jogStep').value); motion('jog', x * s, y * s); };
