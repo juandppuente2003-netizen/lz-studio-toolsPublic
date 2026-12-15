@@ -79,6 +79,9 @@ function render(s) {
   for (const b of document.querySelectorAll('#ppad .b')) b.disabled = !c.placePad;
   $('bPlaceHere').hidden = pl.origin !== 'current'; $('bPlaceHere').disabled = !c.placeHere;
   $('placeNote').textContent = pl.note || '';
+  $('bUnlock').disabled = !c.btnUnlock;
+  if (document.activeElement !== $('link')) $('link').checked = !!s.link?.on;
+  $('linkNote').textContent = s.link?.on && s.link.note ? s.link.note : 'Con Home: las flechas mueven los dos; el láser queda en el punto que elijas abajo.';
   $('headPos').textContent = s.head ? `Cabezal en X ${s.head[0].toFixed(1)} · Y ${s.head[1].toFixed(1)} mm` : 'Haz Home para que la app sepa dónde está el cabezal.';
   // Capas
   renderOps(s);
@@ -135,6 +138,8 @@ for (const b of document.querySelectorAll('#ppad .b')) b.onclick = () => act({ac
 $('bPlaceHere').onclick = () => act({action: 'press', id: 'placeHere'}, 'Inicio fijado donde está el cabezal.');
 $('origin').onchange = () => act({action: 'origin', value: $('origin').value});
 $('ref').onchange = () => act({action: 'refPoint', value: $('ref').value});
+$('bUnlock').onclick = () => { if (confirm('¿Desbloquear el riel? Los motores quedan libres para mover el cabezal a mano y la app olvida la posición (luego haz Home).')) act({action: 'press', id: 'btnUnlock'}, 'Riel desbloqueado: mueve el cabezal a mano.'); };
+$('link').onchange = () => act({action: 'link', value: $('link').checked}, $('link').checked ? 'Láser y diseño vinculados.' : 'Ya no se mueven juntos.');
 $('bStartConn').onclick = () => act({action: 'press', id: 'btnStartConnector'}, 'Iniciando el conector en la PC…');
 $('mat').onchange = () => act({action: 'material', id: $('mat').value}, 'Material cargado en la PC.');
 

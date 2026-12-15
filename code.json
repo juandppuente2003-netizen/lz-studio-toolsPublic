@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.12.1",
+ "version": "1.12.2",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 3136
   },
   "package.json": {
-   "sha256": "4832d8121785b0b1f69a595a108c8998601505c55eef308ef5fad248506a4c6c",
+   "sha256": "93966012e5c70c3a6a1d7f9c1a74e87b3bd6f0bf19df78ea4204321eae2c8508",
    "size": 1826
   },
   "build/icon.png": {
@@ -20,12 +20,12 @@
    "size": 30423
   },
   "renderer/.impeccable/hook.cache.json": {
-   "sha256": "fe92941939f9a4c3299da4aa3ba352441395bf6de967fdf720abfd431c740c64",
+   "sha256": "97aae6b1361cbe342dd0051f397f63ce60563e7223059c3b82a7e0bed50e47d5",
    "size": 565
   },
   "renderer/app.js": {
-   "sha256": "7d4b2cfe46e2edc16b0421b19870cc61a75dfdb4ccf303df88addecfb5f4c3d5",
-   "size": 209412
+   "sha256": "b70b865406b6fd4b0b869331f579e5273e5beeb9d37edeff75ffa0732255e12d",
+   "size": 213118
   },
   "renderer/camera.js": {
    "sha256": "e6e6d70bac987891a4dee30f761f410c8875695aaba8feebe50a94079ab94715",
@@ -48,8 +48,8 @@
    "size": 1714
   },
   "renderer/index.html": {
-   "sha256": "ddfa78c6537b59409cb13cd9ade0ce285d487bab614354d28fc9056752cc64af",
-   "size": 30648
+   "sha256": "f20666c8343394f44675c27f2574acce5cac8d1905ff5e51a27f5fb09cb82be0",
+   "size": 31006
   },
   "renderer/job-extra.js": {
    "sha256": "96ac79518452e61fa1e6d612b768e1e5c86f31dbdaeb42bd52759ece93dbdb28",
@@ -104,20 +104,20 @@
    "size": 10178
   },
   "renderer/remote/app.js": {
-   "sha256": "c674b33d00350308afb880a93cea6effc74ea0a6a09dd9188110399abd134b3f",
-   "size": 12635
+   "sha256": "1ba4d2b340ec761ba4f66446df1344c194519a9fcf9fec119ad82a1adcfc1336",
+   "size": 13331
   },
   "renderer/remote/index.html": {
-   "sha256": "19f3fa61d162aabf32e137e0c662809556e580115d0897b99caf9c05266b1f89",
-   "size": 6925
+   "sha256": "07102fbc0c1d68dd0c00a31d3adaa9b91d4e5f9e21811f3c3f649cbea5975bd9",
+   "size": 7352
   },
   "renderer/remote/manifest.webmanifest": {
    "sha256": "fb6dfe04162d8ff12b161c025c24c03f24b90d66fa573c66bdb6a79bb9ffb50f",
    "size": 230
   },
   "renderer/remote/style.css": {
-   "sha256": "85548edebe5659c2517abe95b83a18b86b71d067b312f51752f9aed5d5c1f1ff",
-   "size": 8528
+   "sha256": "edeaa84243b1b7e0a44b09523a05f644e599b5a8e4f5eee5693fce47cb7aee5e",
+   "size": 8823
   },
   "renderer/shell.js": {
    "sha256": "6a2da021aaed4e388cb6d544962a9c3568f00c25af840f020d23debdf404c2e3",
@@ -152,6 +152,6 @@
    "size": 51907
   }
  },
- "notes": "Mover y ubicar el diseño juntos (también en el celular): esquinas y centro para termos.",
- "published": "2026-12-14T23:42:07.578Z"
+ "notes": "Mover el láser junto con el diseño, y desbloquear riel desde el celular.",
+ "published": "2026-12-15T01:58:32.986Z"
 }

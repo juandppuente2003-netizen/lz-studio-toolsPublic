@@ -169,21 +169,14 @@ const view = createView($('view'), {
     S.selection = ids; paintSelection();
   },
   beginChange() { commit(); },
-  moveSelection(dx, dy) {
-    // Tope en las orillas de la cama: el diseño no puede salir del área de trabajo.
-    const b = selectionBounds(), sh = S.settings.sheet, bed = S.settings.bed;
-    if (b) { const x0 = b.x + sh.x, y0 = b.y + sh.y; dx = Math.max(-x0, Math.min(dx, bed.width - (x0 + b.width))); dy = Math.max(-y0, Math.min(dy, bed.height - (y0 + b.height))); if (b.width > bed.width) dx = -x0; if (b.height > bed.height) dy = -y0; }
-    for (const i of S.instances) if (S.selection.has(i.id)) { i.x += dx; i.y += dy; }
-    paintSelection();
-    return [dx, dy];
-  },
+  moveSelection: (dx, dy) => moveSel(dx, dy),
   // Guías inteligentes: la selección se pega a orillas y centros de la hoja y de las otras piezas.
   snapTargets() {
     const sb = sheetBox(), xs = [0, sb.width / 2, sb.width], ys = [0, sb.height / 2, sb.height];
     for (const i of sheetInstances()) { if (S.selection.has(i.id)) continue; const b = instanceBounds(geomOf(i.part), i); xs.push(b.x, b.x + b.width / 2, b.x + b.width); ys.push(b.y, b.y + b.height / 2, b.y + b.height); }
     return {xs, ys};
   },
-  endChange() { afterLayoutChange(); },
+  endChange() { afterLayoutChange(); linkFollow(); },
   onZoom: (z) => { $('zoomLabel').textContent = Math.round(z * 100 / 2) + '%'; },
   onContext: (ev, inst, mm) => openContextMenu(ev, inst, mm),
   onDoubleClick: (inst) => { const p = inst && partById.get(inst.part); if (p?.text) textDialog(p); },
@@ -488,7 +481,15 @@ function rotateSelection(deg) {
   for (const i of sel) { const dx = i.x - cx, dy = i.y - cy; i.x = cx + c * dx - s * dy; i.y = cy + s * dx + c * dy; i.rot = ((i.rot + deg) % 360 + 360) % 360; }
   afterLayoutChange();
 }
-function nudge(dx, dy) { if (!S.selection.size || S.nesting) return; commit(); for (const i of S.instances) if (S.selection.has(i.id)) { i.x += dx; i.y += dy; } afterLayoutChange(); }
+/** Mueve la selección con tope en las orillas de la cama; devuelve lo que de verdad se movió. */
+function moveSel(dx, dy) {
+  const b = selectionBounds(), sh = S.settings.sheet, bed = S.settings.bed;
+  if (b) { const x0 = b.x + sh.x, y0 = b.y + sh.y; dx = Math.max(-x0, Math.min(dx, bed.width - (x0 + b.width))); dy = Math.max(-y0, Math.min(dy, bed.height - (y0 + b.height))); if (b.width > bed.width) dx = -x0; if (b.height > bed.height) dy = -y0; }
+  for (const i of S.instances) if (S.selection.has(i.id)) { i.x += dx; i.y += dy; }
+  paintSelection();
+  return [dx, dy];
+}
+function nudge(dx, dy) { if (!S.selection.size || S.nesting) return; commit(); for (const i of S.instances) if (S.selection.has(i.id)) { i.x += dx; i.y += dy; } afterLayoutChange(); linkFollow(); }
 function deleteSelection() {
   if (!S.selection.size || S.nesting) return;
   commit(); S.instances = S.instances.filter((i) => !S.selection.has(i.id)); S.selection.clear(); refreshAll();
@@ -626,7 +627,7 @@ function paintCtxbar(sel = selected()) {
 function initNumbar() {
   $('nbLock').onclick = () => { numLock = !numLock; paintNumbar(); };
   const num = (id) => Number($(id).value);
-  $('nbX').onchange = $('nbY').onchange = () => { const b = selectionBounds(); if (!b) return; const dx = num('nbX') - b.x, dy = num('nbY') - b.y; if (!Number.isFinite(dx + dy)) return; commit(); for (const i of selected()) { i.x += dx; i.y += dy; } document.activeElement?.blur(); afterLayoutChange(); };
+  $('nbX').onchange = $('nbY').onchange = () => { const b = selectionBounds(); if (!b) return; const dx = num('nbX') - b.x, dy = num('nbY') - b.y; if (!Number.isFinite(dx + dy)) return; commit(); for (const i of selected()) { i.x += dx; i.y += dy; } document.activeElement?.blur(); afterLayoutChange(); linkFollow(); };
   const resize = (axis) => {
     const sel = selected(), b = selectionBounds(sel); if (!b || new Set(sel.map((i) => i.part)).size !== 1) return;
     const w = num('nbW'), h = num('nbH');
@@ -2036,7 +2037,7 @@ const machine = createMachine({
   startPoint: () => placeStart(),
   timeFactor: () => { const r = loadHistory().filter((h) => !h.simulation && h.result !== 'cancelled' && h.seconds > 20 && h.estimated > 0).slice(0, 12).map((h) => h.seconds / h.estimated).sort((a, b) => a - b); return r.length >= 2 ? r[Math.floor(r.length / 2)] : 1.15; },
   confirm: async ({title, body}) => (await modal(title, body, [{label: 'No enviar', value: 'no'}, {label: 'Iniciar', value: 'yes', kind: 'primary'}])) === 'yes',
-  onChange: () => { view.redraw(); paintPlace(); },
+  onChange: () => { view.redraw(); paintPlace(); paintLink?.(); },
 });
 
 /* ------------------------------------------------------------ avance en vivo sobre la mesa */
@@ -2078,7 +2079,8 @@ function remoteState() {
     pill: $('machinePill').textContent.trim(), conn: $('connTitle').textContent, connDetail: $('connDetail').textContent, msg: $('machineMsg').textContent,
     head: machine.head(), board: S.settings.board, origin: $('origin').value,
     live: L ? {frac: L.frac, text: L.text, paused: L.paused} : null,
-    can: {...Object.fromEntries(['btnConnect', 'btnStartConnector', 'btnHome', 'btnFrame', 'btnRun', 'btnPause', 'btnResume', 'btnContinue', 'btnCancel', 'jogUp', 'placeHere'].map((id) => [id, canPress(id)])), placePad: !$('placePad').querySelector('button').disabled},
+    can: {...Object.fromEntries(['btnConnect', 'btnStartConnector', 'btnHome', 'btnFrame', 'btnRun', 'btnPause', 'btnResume', 'btnContinue', 'btnCancel', 'jogUp', 'placeHere', 'btnUnlock'].map((id) => [id, canPress(id)])), placePad: !$('placePad').querySelector('button').disabled},
+    link: {on: linkOn, note: $('linkNote').hidden ? '' : $('linkNote').textContent},
     place: {origin: $('origin').value, ref: S.settings.refPoint || '0,0', start: place?.origin || null, note: $('placeNote').textContent},
     sheet: {n: S.sheet + 1, of: Math.max(1, new Set(S.instances.filter((i) => i.sheet >= 0).map((i) => i.sheet)).size), pieces: sheetInstances().length},
     estimate: $('estimate').innerText.split('\n').map((x) => x.trim()).filter(Boolean).join(' · '),
@@ -2088,7 +2090,7 @@ function remoteState() {
     camera: cam.ready(),
   };
 }
-const REMOTE_PRESS = new Set(['btnConnect', 'btnStartConnector', 'btnHome', 'btnFrame', 'btnPause', 'btnResume', 'btnContinue', 'btnCancel', 'placeHere']);
+const REMOTE_PRESS = new Set(['btnConnect', 'btnStartConnector', 'btnHome', 'btnFrame', 'btnPause', 'btnResume', 'btnContinue', 'btnCancel', 'placeHere', 'btnUnlock']);
 async function runRemote(cmd) {
   const ok = (extra = {}) => ({ok: true, ...extra}), no = (error) => ({ok: false, error});
   switch (cmd.action) {
@@ -2121,6 +2123,7 @@ async function runRemote(cmd) {
       if (b.disabled) return no('Conecta la máquina y haz Home para ubicar el diseño.');
       b.click(); return ok();
     }
+    case 'link': $('linkHead').checked = !!cmd.value; $('linkHead').dispatchEvent(new Event('change')); return ok();
     case 'refPoint': if (!Object.hasOwn(REF_NAMES, String(cmd.value))) return no('Punto inválido.'); $('refPoint').value = String(cmd.value); $('refPoint').dispatchEvent(new Event('change')); return ok();
     case 'origin': if (!['home', 'current'].includes(cmd.value)) return no('Origen inválido.'); if (machine.busy) return no('Espera a que termine el trabajo.'); $('origin').value = cmd.value; $('origin').dispatchEvent(new Event('change', {bubbles: true})); return ok();
     case 'material': if (machine.busy) return no('Espera a que termine el trabajo.'); if (!(S.settings.materials || []).some((m) => m.id === cmd.id)) return no('Material desconocido.'); applyMaterial(cmd.id); return ok();
@@ -2300,6 +2303,62 @@ function shortcutsSheet() {
   for (const [title, rows] of groups) { const g = el('div', 'keys-group'); g.append(el('h4', '', title)); for (const [k, d] of rows) { const r = el('div', 'keys-row'); r.append(el('kbd', '', k), el('span', '', d)); g.append(r); } wrap.append(g); }
   $('modal').classList.add('wide');
   modal('Atajos de teclado', [wrap], [{label: 'Cerrar', value: 'no', kind: 'primary'}]).then(() => $('modal').classList.remove('wide'));
+}
+
+/* ------------------------------------------------------------ láser y diseño vinculados
+   Solo con origen Home (el diseño se corta donde está en la mesa). Opcional y apagado al abrir la app:
+   nunca se mueve nada al importar, abrir o cambiar de vista; solo al usar las flechas o mover el diseño. */
+let linkOn = false, linkTimer = 0;
+const linkReady = () => linkOn && $('origin').value === 'home' && machine.idle && !!machine.head() && !S.nesting;
+/** Lo que se mueve: la selección o, si no hay, todo lo de la hoja. */
+const linkSet = () => { const sel = selected(); return sel.length ? sel : sheetInstances(); };
+function linkPoint() {
+  const list = linkSet(), b = selectionBounds(list); if (!b) return null;
+  const [fx, fy] = refF(), sh = S.settings.sheet;
+  return [sh.x + b.x + fx * b.width, sh.y + b.y + fy * b.height];
+}
+function paintLink() {
+  $('linkHead').checked = linkOn;
+  const n = $('linkNote');
+  n.hidden = !linkOn;
+  if (linkOn) n.textContent = $('origin').value !== 'home' ? 'Solo funciona con «Iniciar desde: Home». Con «Posición actual» el diseño ya empieza donde está el láser.' : !machine.head() ? 'Conecta la máquina y haz Home una vez para usarlo.' : `El láser marca ${REF_NAMES[S.settings.refPoint || '0,0']} ${S.selection.size ? 'de la selección' : 'de lo que hay en la hoja'}. Las flechas mueven los dos.`;
+}
+/** Después de mover el diseño (arrastrar, flechas del teclado, medidas): el láser va a su punto. */
+function linkFollow() {
+  clearTimeout(linkTimer);
+  if (!linkReady()) return;
+  linkTimer = setTimeout(() => {
+    if (!linkReady()) return;
+    const p = linkPoint(), h = machine.head(), bed = machine.machine?.bed || S.settings.bed; if (!p || !h) return;
+    if (p[0] < 0 || p[1] < 0 || p[0] > bed.width || p[1] > bed.height) return;
+    if (Math.hypot(p[0] - h[0], p[1] - h[1]) > 0.05) machine.goto(p[0], p[1]);
+  }, 350);
+}
+/** Flechas con el vínculo activo: el diseño se mueve lo mismo (con tope en la cama) y el láser va a su punto. */
+function linkJog(dx, dy) {
+  const list = linkSet(); if (!list.length) return false;
+  const keep = S.selection; S.selection = new Set(list.map((i) => i.id));
+  commit(); const [mx, my] = moveSel(dx, dy); S.selection = keep;
+  afterLayoutChange();
+  if (Math.abs(mx) < 1e-6 && Math.abs(my) < 1e-6) { toast('El diseño ya está en la orilla de la cama.', 'info'); return true; }
+  const p = linkPoint(); if (p) machine.goto(p[0], p[1]);
+  return true;
+}
+function initLink() {
+  $('linkHead').onchange = () => {
+    linkOn = $('linkHead').checked; paintLink();
+    // Al activarlo, el láser va al punto del diseño (el usuario lo acaba de pedir).
+    if (linkOn && linkReady()) linkFollow();
+  };
+  // Las flechas pasan primero por aquí (fase de captura): con el vínculo, mueven diseño y láser juntos.
+  $('secPlace').querySelector('.jog .pad').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b || !linkReady()) return;
+    const d = {jogUp: [0, -1], jogDown: [0, 1], jogLeft: [-1, 0], jogRight: [1, 0]}[b.id]; if (!d) return;
+    e.stopPropagation(); e.preventDefault();
+    const st = Number($('jogStep').value) || 1; linkJog(d[0] * st, d[1] * st);
+  }, true);
+  $('origin').addEventListener('change', paintLink);
+  $('refPoint').addEventListener('change', () => { paintLink(); linkFollow(); });
 }
 
 /* ------------------------------------------------------------ ubicar el diseño (como K40 Whisperer) */
@@ -2591,6 +2650,7 @@ async function boot() {
   $('btnKeys').onclick = shortcutsSheet;
   initMenubar();
   $('btnRemote').onclick = remoteDialog;
+  initLink(); paintLink();
   lz.remote?.onCmd(async (id, cmd) => { let r; try { r = await runRemote(cmd); } catch (e) { r = {ok: false, error: e.message}; } lz.remote.reply(id, r); });
   if (S.settings.remote?.on) applyRemote();
   $('stImport').onclick = pickFiles; $('stOpen').onclick = openProject; $('stText').onclick = () => textDialog();
