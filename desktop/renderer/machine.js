@@ -244,7 +244,7 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
     $('btnGetConnector').hidden = !!health || !!machine || !!info?.installed;
     for (const id of ['jogUp', 'jogDown', 'jogLeft', 'jogRight']) $(id).disabled = !idle || !hasPosition();
     // Rotativo: el eje Y mueve el rodillo y no tiene final de carrera; Home lo haría girar sin parar.
-    $('btnHome').disabled = !idle || rotary(); $('btnHome').title = rotary() ? 'Desactivado con rotativo: usa Desbloquear riel y coloca el cabezal a mano.' : 'Home: lleva el cabezal a la esquina superior izquierda';
+    $('btnHome').disabled = !idle; $('btnHome').title = rotary() ? 'Home con rotativo: solo con el puente (eje Y) arriba en su tope, para que el rodillo no gire sin parar.' : 'Home: lleva el cabezal a la esquina superior izquierda';
     $('btnUnlock').disabled = !idle;
     $('origin').querySelector('option[value=home]').disabled = rotary();
     if (rotary()) $('origin').value = 'current';
@@ -270,7 +270,18 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
   $('btnDisconnect').onclick = disconnect;
   $('btnStartConnector').onclick = startConnector;
   $('btnGetConnector').onclick = () => api.download();
-  $('btnHome').onclick = () => motion('home');
+  // Con rotativo el motor Y mueve el rodillo: Home solo termina si el puente quedó arriba tocando su tope.
+  let rotaryHomeOk = false;
+  $('btnHome').onclick = async () => {
+    if (rotary() && !rotaryHomeOk) {
+      const body = [Object.assign(document.createElement('p'), {textContent: 'Con el rotativo conectado, el motor Y gira el rodillo. Home funciona solo si antes de conectar el rotativo dejaste el puente (eje Y) arriba, tocando su tope: así el eje Y ya está en Home y solo se mueve el cabezal en X.'}),
+        Object.assign(document.createElement('p'), {textContent: 'Si el rodillo empieza a girar sin parar, pulsa Cancelar o el paro de la máquina.'}),
+        Object.assign(document.createElement('p'), {className: 'note', textContent: 'Sin Home también puedes usar Desbloquear riel, poner el cabezal a mano donde empieza el diseño y usar Marco / Iniciar.'})];
+      if (!(await confirm({title: 'Home con rotativo', body, yes: 'El puente está arriba: hacer Home', no: 'Cancelar'}))) return;
+      rotaryHomeOk = true; // una vez por sesión de la app
+    }
+    motion('home');
+  };
   $('btnUnlock').onclick = () => motion('unlock');
   for (const [id, x, y] of [['jogUp', 0, -1], ['jogDown', 0, 1], ['jogLeft', -1, 0], ['jogRight', 1, 0]]) $(id).onclick = () => { const s = Number($('jogStep').value); motion('jog', x * s, y * s); };
   $('btnFrame').onclick = () => run('frame');
