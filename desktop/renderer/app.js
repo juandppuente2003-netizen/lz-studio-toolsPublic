@@ -14,7 +14,7 @@ import {initShell} from './shell.js';
 import {ICONS} from './vendor/icons.js';
 import {adjustImage} from './imaging.js';
 import {openPreview, buildTimeline} from './preview.js';
-import {offsetRing, ROLES, loadFont, fontName, textGeometry, shapeGeometry, maskFromImage, traceMask, ringsToImage, offsetRings} from './design.js';
+import {offsetRing, ROLES, loadFont, fontName, textGeometry, shapeGeometry, maskFromImage, traceMask, ringsToImage, offsetRings, invertEngraving} from './design.js';
 import {loadImage} from './imaging.js';
 import {createCamera, homography} from './camera.js';
 import {smartOrder, compensateCut, engraveClusters, colorRole} from './job-extra.js';
@@ -72,7 +72,23 @@ function ensureMaterials() {
   for (const m of S.settings.materials) { const d = DEFAULT_MATERIALS.find((x) => x.id === m.id); if (d && !m.category) { m.category = d.category; m.thickness ??= d.thickness; m.notes ??= d.notes; m.factory = true; added = true; } m.category ||= 'Otros'; }
   if (added) saveSettings();
 }
-function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(S.settings)); } catch {} }
+let prefsTimer = null;
+function saveSettings() {
+  S.settings.savedAt = Date.now();
+  const text = JSON.stringify(S.settings);
+  try { localStorage.setItem(SETTINGS_KEY, text); } catch {}
+  clearTimeout(prefsTimer); prefsTimer = setTimeout(() => lz.prefs?.save(text).catch(() => {}), 800);
+}
+/** Ajustes de la app (no del proyecto): abrir un proyecto o la sesión nunca los reemplaza. */
+const APP_KEYS = ['materials', 'deletedMaterials', 'bed', 'board', 'maxPower', 'theme', 'shopMode', 'remote', 'currency', 'rate', 'profit', 'camera', 'camAlpha', 'setupDone', 'svgScale', 'imgSize', 'unlockAfterJob', 'sheetGrid', 'threads', 'settingsVersion', 'openLast'];
+function projectSettings(fromFile) {
+  const keep = {}; for (const k of APP_KEYS) if (S.settings[k] !== undefined) keep[k] = S.settings[k];
+  const next = mergeSettings({...(fromFile || {}), ...keep});
+  // Un material del proyecto que no está en la biblioteca se agrega (no se pierde), sin tocar los demás.
+  const want = fromFile?.material, mats = fromFile?.materials;
+  if (want && Array.isArray(mats) && !next.materials.some((m) => m.id === want)) { const m = mats.find((x) => x.id === want); if (m) next.materials = [...next.materials, structuredClone(m)]; }
+  return next;
+}
 
 /* ------------------------------------------------------------ deshacer */
 const undo = [], redo = [];
@@ -87,7 +103,7 @@ let autosaveTimer = null;
 function markDirty() {
   S.dirty = true; paintTitle();
   clearTimeout(autosaveTimer);
-  autosaveTimer = setTimeout(() => lz.session.save(serialize()).catch(() => {}), 1500);
+  autosaveTimer = setTimeout(() => lz.session.save(sessionText()).catch(() => {}), 1500);
 }
 
 /* ------------------------------------------------------------ avisos */
@@ -526,6 +542,7 @@ window.addEventListener('keydown', (e) => {
   const ctrl = e.ctrlKey || e.metaKey;
   if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); saveProject(e.shiftKey); return; }
   if (ctrl && e.key.toLowerCase() === 'o') { e.preventDefault(); openProject(); return; }
+  if (ctrl && !e.shiftKey && e.key.toLowerCase() === 'n') { e.preventDefault(); newProject(); return; }
   if (ctrl && e.key.toLowerCase() === 'i') { e.preventDefault(); pickFiles(); return; }
   if ((ctrl && e.key.toLowerCase() === 'r') || e.key === 'F5') { e.preventDefault(); reloadDesigns(); return; }
   if (typing) return;
@@ -621,6 +638,7 @@ function paintCtxbar(sel = selected()) {
       btn('contrast', 'Invertir', () => applyImage((p) => ({gray: true, ...p, invert: !p.invert}), 'Imagen invertida.'), {label: 'Invertir'}),
       btn('sliders-horizontal', 'Brillo, contraste y gamma', imageAdjustDialog));
   }
+  if (parts.some(hasVectorEngrave)) items.push(el('span', 'lbl', 'Vector'), btn('contrast', 'Invertir grabado (negativo): lo negro dentro del contorno rojo deja de grabarse y lo vacío se graba', invertVectors, {label: 'Invertir'}));
   bar.replaceChildren(...items);
   paintIcons(bar);
 }
@@ -751,6 +769,7 @@ function openContextMenu(ev, inst, mm = null) {
     add('Repetir en matriz…', arrayDialog, {disabled: sel.length !== 1});
     add('Contorno desplazado (offset)…', offsetDialog, {disabled: sel.length !== 1});
     if (imgs) add('Trazar imagen (a vector)…', traceDialog, {disabled: sel.length !== 1});
+    if (sel.some((i) => { const p = partById.get(i.part); return p && hasVectorEngrave(p); })) add('Invertir grabado (negativo)', invertVectors);
     add('Agrupar', groupSelection, {key: 'Ctrl+G', disabled: sel.length < 2});
     add('Desagrupar', ungroupSelection, {key: 'Ctrl+Shift+G'});
     add('Cambiar tamaño…', () => { $('nbW').focus(); $('nbW').select(); }, {disabled: new Set(sel.map((i) => i.part)).size !== 1});
@@ -936,6 +955,25 @@ async function traceDialog() {
   const g0 = part.geom;
   part.geom = {...g0, elements: [...g0.elements, ...els], images: keep.checked ? g0.images : [], rings: role.value === 'cut' ? result : g0.rings};
   syncPlan(); refreshAll(); toast(`Trazo creado: ${result.length} contornos.`, 'ok');
+}
+/** Negativo del grabado vectorial: lo negro dentro del contorno rojo pasa a no grabarse y viceversa. */
+const hasVectorEngrave = (p) => p.geom.elements.some((e) => (e.fill && colorRole(e.fill.color) === 'raster') || (e.stroke && colorRole(e.stroke.color) === 'raster'));
+function invertVectors() {
+  const parts = [...new Set(selected().map((i) => i.part))].map((id) => partById.get(id)).filter((p) => p && hasVectorEngrave(p));
+  if (!parts.length) { toast('La selección no tiene grabado vectorial (relleno negro) para invertir.', 'info'); return; }
+  let next;
+  try { next = parts.map((part) => invertEngraving(part.geom.elements)); } catch (e) { toast(e.message, 'warn', 7000); return; }
+  commit();
+  parts.forEach((part, k) => {
+    const g0 = part.geom;
+    const geom = makePart(next[k], g0.images, g0.rings.map((points) => ({points, depth: 0, area: Math.abs(area(points))})), part.name);
+    // El contorno de material no cambia, pero makePart recentra por la caja: se compensa cada copia.
+    const shift = geom.center; geom.area = g0.area;
+    part.geom = geom;
+    for (const i of S.instances.filter((x) => x.part === part.id)) { const c = applyM(instanceMatrix({...i, x: 0, y: 0}), shift); i.x += c[0]; i.y += c[1]; }
+  });
+  syncPlan(); refreshAll();
+  toast(parts.length > 1 ? `Grabado invertido en ${parts.length} diseños (todas sus copias).` : 'Grabado invertido (todas sus copias). Ctrl+Z lo regresa.', 'ok');
 }
 async function offsetDialog() {
   const inst = selected()[0], part = inst && partById.get(inst.part);
@@ -2226,11 +2264,19 @@ async function remoteDialog() {
 
 /* ------------------------------------------------------------ barra de menús (como LightBurn) */
 const press = (id) => () => { const b = $(id); if (b && !b.disabled && !b.hidden) b.click(); };
+/** Proyecto en blanco. Se puede deshacer (Ctrl+Z) y no toca materiales ni ajustes. */
+function newProject() {
+  if (S.nesting) return;
+  if (S.parts.length) commit();
+  S.parts = []; S.instances = []; S.plan = {operations: [], assignment: {}}; S.sheet = 0; S.sheetCount = 1;
+  S.selection.clear(); reindex(); S.projectPath = null; markDirty(); S.dirty = false; paintTitle(); refreshAll();
+  status('Proyecto en blanco. Ctrl+Z regresa el anterior.');
+}
 function menus() {
   const sel = () => S.selection.size > 0, one = () => S.selection.size === 1, imgs = () => imageParts().length > 0;
   const M = (label, run, o = {}) => ({label, run, ...o});
   return [
-    ['Archivo', [M('Abrir proyecto…', openProject, {key: 'Ctrl+O'}), M('Guardar', () => saveProject(), {key: 'Ctrl+S'}), M('Guardar como…', () => saveProject(true), {key: 'Ctrl+Shift+S'}), '-',
+    ['Archivo', [M('Nuevo proyecto en blanco', newProject, {key: 'Ctrl+N'}), M('Abrir proyecto…', openProject, {key: 'Ctrl+O'}), M('Guardar', () => saveProject(), {key: 'Ctrl+S'}), M('Guardar como…', () => saveProject(true), {key: 'Ctrl+Shift+S'}), '-',
       M('Importar diseños…', pickFiles, {key: 'Ctrl+I'}), M('Recargar diseños', reloadDesigns, {key: 'Ctrl+R'}), M('Exportar hoja como SVG…', exportSheetSVG), '-',
       M('Respaldar ajustes…', backupSettings), M('Restaurar respaldo…', restoreSettings), '-', M('Pedidos y cotizaciones', () => document.querySelector('.rail-btn[data-view="orders"]')?.click())]],
     ['Editar', [M('Deshacer', doUndo, {key: 'Ctrl+Z'}), M('Rehacer', doRedo, {key: 'Ctrl+Y'}), '-',
@@ -2329,7 +2375,7 @@ function togglePanels() {
 function applyTheme() { document.documentElement.dataset.theme = S.settings.theme === 'light' ? 'light' : 'dark'; $('btnTheme').dataset.icon = S.settings.theme === 'light' ? 'moon' : 'sun'; $('btnTheme').replaceChildren(); paintIcons($('btnTheme').parentElement); view.redraw(); }
 function shortcutsSheet() {
   const groups = [
-    ['Archivo', [['Ctrl+O', 'Abrir proyecto'], ['Ctrl+S', 'Guardar (Ctrl+Shift+S: guardar como)'], ['Ctrl+I', 'Importar diseños'], ['Ctrl+R · F5', 'Recargar diseños desde sus archivos']]],
+    ['Archivo', [['Ctrl+N', 'Proyecto en blanco'], ['Ctrl+O', 'Abrir proyecto'], ['Ctrl+S', 'Guardar (Ctrl+Shift+S: guardar como)'], ['Ctrl+I', 'Importar diseños'], ['Ctrl+R · F5', 'Recargar diseños desde sus archivos']]],
     ['Editar', [['Ctrl+Z / Ctrl+Y', 'Deshacer / rehacer'], ['Ctrl+C · X · V', 'Copiar, cortar, pegar (también en otra hoja)'], ['Ctrl+D', 'Duplicar'], ['Ctrl+G · Ctrl+Shift+G', 'Agrupar · desagrupar'], ['Ctrl+A', 'Seleccionar todo en la hoja'], ['Supr', 'Quitar de la hoja'], ['Doble clic', 'Editar texto']]],
     ['Mover y girar', [['Flechas', 'Mover 1 mm (Shift: 10 mm)'], ['R · Shift+R', 'Girar 90°'], ['[ · ]', 'Girar 15°'], ['Alt al arrastrar', 'Mover sin imanes'], ['Shift en una esquina', 'Estirar libre']]],
     ['Vista y herramientas', [['V · H · M', 'Seleccionar · mano · medir'], ['Espacio', 'Mover la vista mientras lo mantienes'], ['F', 'Ver toda la cama'], ['Tab', 'Ocultar o mostrar los paneles'], ['P', 'Vista previa del trabajo'], ['T', 'Texto'], ['Alt+clic en una capa', 'Enviar solo esa capa'], ['?', 'Esta hoja de atajos']]],
@@ -2455,6 +2501,8 @@ $('refPoint').onchange = () => { S.settings.refPoint = $('refPoint').value; save
 $('origin').addEventListener('change', () => { place.origin = null; paintPlace(); });
 
 /* ------------------------------------------------------------ archivos */
+/** Sesión automática: el proyecto más su archivo (si tiene) y si había cambios sin guardar. */
+function sessionText() { const d = JSON.parse(serialize()); d.session = {path: S.projectPath, dirty: S.dirty}; return JSON.stringify(d); }
 function serialize() {
   return JSON.stringify({app: 'lz-nest', version: 1, settings: S.settings, parts: S.parts, instances: S.instances, plan: S.plan, sheet: S.sheet});
 }
@@ -2462,7 +2510,7 @@ function load(text) {
   const d = JSON.parse(text);
   if (d.app !== 'lz-nest' || !Array.isArray(d.parts) || !Array.isArray(d.instances)) throw Error('No es un proyecto de LZ Nest.');
   for (const p of d.parts) if (!p.geom || !Array.isArray(p.geom.rings) || !Array.isArray(p.geom.elements)) throw Error('El proyecto está dañado.');
-  S.settings = mergeSettings(d.settings);
+  S.settings = projectSettings(d.settings);
   S.parts = d.parts; S.instances = d.instances; S.plan = d.plan || {operations: [], assignment: {}}; S.sheet = d.sheet || 0;
   S.selection.clear(); reindex(); undo.length = 0; redo.length = 0;
   saveSettings(); paintFields(); machine.paint(); refreshAll(); view.fit();
@@ -2591,7 +2639,9 @@ async function openSettings() {
   const [lSmart, iSmart] = chk('Orden inteligente de corte (cada pieza completa, primero lo de adentro)', s.smartOrder !== false);
   const ref = el('select'); for (const [v, t] of Object.entries(REF_NAMES)) ref.append(new Option(t[0].toUpperCase() + t.slice(1), v)); ref.value = s.refPoint || '0,0';
   const lRef = el('label', '', 'Con «Posición actual», el cabezal marca'); lRef.append(ref);
-  adv.append(el('h4', '', 'Avanzado'), lUnlock, lParts, lSmart, lRef, el('p', 'note', 'Recargar diseño: Ctrl+R (o clic derecho) vuelve a leer el archivo después de editarlo en Inkscape o Illustrator, sin perder el acomodo. El Home de la K40 es la esquina superior izquierda (lo fija el conector).'));
+  const openSel = el('select'); openSel.append(new Option('Abrir el último trabajo automáticamente', 'auto'), new Option('Preguntar si lo abro', 'ask'), new Option('Empezar siempre en blanco', 'never')); openSel.value = s.openLast || 'auto';
+  const lOpen = el('label', '', 'Al abrir LZ Nest'); lOpen.append(openSel);
+  adv.append(el('h4', '', 'Avanzado'), lOpen, lUnlock, lParts, lSmart, lRef, el('p', 'note', 'Recargar diseño: Ctrl+R (o clic derecho) vuelve a leer el archivo después de editarlo en Inkscape o Illustrator, sin perder el acomodo. El Home de la K40 es la esquina superior izquierda (lo fija el conector).'));
   const tools = el('div', 'row gap wrap settings-tools');
   const bk = el('button', 'btn', 'Respaldar ajustes…'), rs = el('button', 'btn', 'Restaurar respaldo…'), lg = el('button', 'btn', 'Ver registro de errores');
   for (const b of [bk, rs, lg]) b.type = 'button';
@@ -2609,7 +2659,7 @@ async function openSettings() {
   s.bed = {width: W, height: H};
   s.rate = Math.max(0, Number(rate.value) || 0); s.currency = cur.value.trim() || '$';
   s.svgScale = svgSel.value === 'ask' ? {upi: ss.upi || 72, ask: true} : {upi: Number(svgSel.value), ask: false};
-  s.unlockAfterJob = iUnlock.checked; s.engraveParts = iParts.checked; s.smartOrder = iSmart.checked; s.refPoint = ref.value;
+  s.unlockAfterJob = iUnlock.checked; s.engraveParts = iParts.checked; s.smartOrder = iSmart.checked; s.refPoint = ref.value; s.openLast = openSel.value;
   paintFields(); paintPlace();
   s.imgSize = imgSel.value === 'ask' ? {dpi: is.dpi || 254, ask: true} : {dpi: Number(imgSel.value), ask: false};
   if (s.sheet.x + s.sheet.width > W || s.sheet.y + s.sheet.height > H) toast('La hoja sale de la nueva área de trabajo: ajústala en Acomodo.', 'warn', 6000);
@@ -2706,31 +2756,48 @@ async function boot() {
     toast(`Box: ${n} hoja${n === 1 ? '' : 's'} lista${n === 1 ? '' : 's'} en el Acomodo, en su misma posición. Revisa y pulsa «Iniciar trabajo» (nada se envía solo).`, 'ok', 10000);
   }});
   shellRef = shell;
-  shell.beforeInstall = () => lz.session.save(serialize());
+  shell.beforeInstall = () => Promise.all([lz.session.save(sessionText()), lz.prefs?.save(JSON.stringify(S.settings))]);
   // Desde Box: queda en la hoja y se abre la pestaña Máquina (no se envía nada solo).
   lz.app.onBeforeClose(async () => {
     if (machine.busy) {
       const r = await modal('Hay un trabajo en curso', [el('p', '', 'El conector sigue controlando la máquina aunque cierres la app. Si la cierras, no verás el avance ni podrás pausar desde aquí (el paro físico siempre funciona).')], [{label: 'Seguir en la app', value: 'no', kind: 'primary'}, {label: 'Cerrar de todos modos', value: 'yes'}]);
       if (r !== 'yes') return;
     }
-    try { await lz.session.save(serialize()); } catch {}
+    try { await lz.session.save(sessionText()); await lz.prefs?.save(JSON.stringify(S.settings)); } catch {}
     // Si hay una versión nueva descargada, se instala al cerrar y la app vuelve a abrir.
     if (!machine.busy && shell.updateReady && shell.updateKind !== 'code' && await shell.installNow()) return; // la de código se aplica sola al volver a abrir
     lz.app.close();
   });
   refreshAll();
   machine.probe().catch(() => {});
-  // Sesión anterior: se ofrece, nunca se ejecuta.
+  // Ajustes guardados en archivo: si el almacenamiento interno se perdió, se recuperan de ahí.
+  try {
+    // Se queda la copia más reciente (el almacenamiento interno puede no alcanzar a guardarse si Windows cierra la app de golpe).
+    const t = await lz.prefs?.load(), file = t ? JSON.parse(t) : null, local = localStorage.getItem(SETTINGS_KEY) ? S.settings : null;
+    if (file && (!local || (file.savedAt || 0) > (local.savedAt || 0))) { S.settings = mergeSettings(file); ensureMaterials(); saveSettings(); paintFields(); machine.paint(); refreshAll(); }
+    else saveSettings(); // crea o pone al día la copia en archivo
+  } catch {}
+  // Último trabajo: se abre solo (o se pregunta, según Ajustes). Solo se muestra; nunca se envía a la máquina.
   try {
     const prev = await lz.session.load();
     if (prev) {
-      const d = JSON.parse(prev);
-      if (d.parts?.length) {
-        const r = await modal('Recuperar la sesión anterior', [el('p', '', `Se encontró el trabajo que tenías abierto (${d.parts.length} pieza${d.parts.length === 1 ? '' : 's'}). Recuperarlo solo lo muestra en pantalla; no envía nada a la máquina.`)], [{label: 'Empezar de cero', value: 'no'}, {label: 'Recuperar', value: 'yes', kind: 'primary'}]);
-        if (r === 'yes') { load(prev); status('Sesión recuperada.'); }
+      const d = JSON.parse(prev), mode = S.settings.openLast || 'auto';
+      if (d.parts?.length && mode !== 'never') {
+        const open = () => {
+          load(prev);
+          if (d.session?.path) { S.projectPath = d.session.path; rememberRecent(d.session.path); }
+          S.dirty = !!d.session?.dirty; paintTitle();
+        };
+        if (mode === 'ask') {
+          const r = await modal('Abrir el último trabajo', [el('p', '', `Se encontró el trabajo que tenías abierto (${d.parts.length} pieza${d.parts.length === 1 ? '' : 's'}). Abrirlo solo lo muestra en pantalla; no envía nada a la máquina.`)], [{label: 'Empezar de cero', value: 'no'}, {label: 'Abrir', value: 'yes', kind: 'primary'}]);
+          if (r === 'yes') { open(); status('Último trabajo abierto.'); }
+        } else {
+          open();
+          toast('Se abrió tu último trabajo. Nada se envía a la máquina hasta que lo pidas.', 'info', 6000, [{label: 'Empezar en blanco', run: newProject}]);
+        }
       }
     }
-  } catch {}
+  } catch (e) { logErr('sesion', e); }
   setupWizard().catch(() => {});
   if (innerHeight < 760) $('secSheet').open = false; // pantallas bajas: más lugar para la lista de diseños
   paintUndo();
