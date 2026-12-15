@@ -81,8 +81,8 @@
 <main class="layout">
   <aside class="panel left">
     <div class="panel-scroll">
-      <div class="panel-head"><h2>Diseños</h2><span class="count" id="partCount">0</span></div>
-      <label class="check small"><input type="checkbox" id="optSplit" checked> Separar cada archivo en piezas (por contornos de corte)</label>
+      <div class="panel-head"><h2>Diseños</h2><span class="count" id="partCount">0</span><span class="grow"></span><button class="btn icon ghost" id="btnLeftHide" data-icon="panel-left-close" title="Ocultar este panel para ver más grande la hoja. Se vuelve a abrir con «Acomodo» en la barra de la izquierda." aria-label="Ocultar panel de diseños"></button></div>
+      <label class="check small" title="Separa cada archivo en piezas usando sus contornos de corte"><input type="checkbox" id="optSplit" checked> Separar por contornos de corte</label>
       <div class="parts" id="partList"></div>
       <div class="empty-parts" id="emptyParts">
         <p>Arrastra aquí archivos SVG, PNG o JPG, o usa <b>Importar</b>.</p>
@@ -94,8 +94,8 @@
         <div class="grid2">
           <label>Ancho (mm)<input type="number" id="sheetW" min="10" max="2500" step="1"></label>
           <label>Alto (mm)<input type="number" id="sheetH" min="10" max="2500" step="1"></label>
-          <label>X en cama<input type="number" id="sheetX" min="0" step="1"></label>
-          <label>Y en cama<input type="number" id="sheetY" min="0" step="1"></label>
+          <label>X en cama (mm)<input type="number" id="sheetX" min="0" step="1"></label>
+          <label>Y en cama (mm)<input type="number" id="sheetY" min="0" step="1"></label>
         </div>
         <div class="chips" id="sheetPresets"></div>
         <div class="grid2">
@@ -111,8 +111,8 @@
             <option value="15">Cada 15°</option>
             <option value="5">Continuo (cada 5°)</option>
           </select></label>
-        <label class="check"><input type="checkbox" id="useHoles"> Meter piezas dentro de los huecos</label>
-        <label class="check"><input type="checkbox" id="multiSheet"> Usar más hojas si no cabe todo</label>
+        <label class="switch" title="Mete piezas chicas dentro de los huecos de las grandes"><input type="checkbox" id="useHoles"><i></i> Aprovechar huecos</label>
+        <label class="switch" title="Si no cabe todo, abre otra hoja"><input type="checkbox" id="multiSheet"><i></i> Usar más hojas</label>
         <details class="sec sub"><summary>Ajustes avanzados</summary>
           <div class="grid2">
             <label>Precisión
@@ -192,38 +192,42 @@
   </section>
 
   <aside class="panel right">
+    <nav class="rtabs" role="tablist" aria-label="Panel derecho">
+      <button class="rtab on" role="tab" id="rtLayers" data-tab="blkLayers" aria-selected="true"><span data-icon="layers"></span>Capas</button>
+      <button class="rtab" role="tab" id="rtLaser" data-tab="blkLaser" aria-selected="false"><span data-icon="zap"></span>Láser<i class="rt-dot" id="rtDot"></i></button>
+    </nav>
     <section class="blk" id="blkLayers">
-      <header class="blk-head"><h2>Capas</h2><span class="grow"></span>
+      <header class="blk-head tools-row"><span class="grow"></span>
         <button class="btn icon" id="btnEngraveSettings" data-icon="sliders-horizontal" title="Configuración de grabado (paso, medio tono, pasadas intercaladas)" aria-label="Configuración de grabado"></button>
         <button class="btn icon" id="btnRotarySettings" data-icon="rotate-cw" title="Ajustes rotatorios (rodillos o mandril)" aria-label="Ajustes rotatorios"></button>
         <button class="btn icon" id="btnProbeta" data-icon="grid-3x3" title="Probeta de potencia y velocidad" aria-label="Probeta"></button>
       </header>
-      <div class="row gap mat-row"><select id="matSelect" title="Carga las velocidades y potencias guardadas para este material"></select><button class="btn icon" id="matSave" data-icon="save" title="Guarda las velocidades actuales en este material" aria-label="Guardar en el material"></button><button class="btn icon" id="matNew" data-icon="library" title="Biblioteca de materiales" aria-label="Biblioteca de materiales"></button><button class="btn icon" id="matDel" data-icon="trash-2" title="Borrar este material" aria-label="Borrar material"></button></div>
+      <div class="row gap mat-row"><span class="mat-lbl">Material</span><select id="matSelect" title="Carga las velocidades y potencias guardadas para este material"></select><button class="btn icon" id="matSave" data-icon="save" title="Guarda las velocidades actuales en este material" aria-label="Guardar en el material"></button><button class="btn icon" id="matNew" data-icon="library" title="Biblioteca de materiales" aria-label="Biblioteca de materiales"></button><button class="btn icon" id="matDel" data-icon="trash-2" title="Borrar este material" aria-label="Borrar material"></button></div>
       <p class="note" id="matNote"></p>
       <div class="ops3" id="opList">
         <div class="op3" data-op="op-grabado">
-          <label class="check op3-name"><input type="checkbox" class="js-on"> <span class="dot black"></span>Grabado <small class="js-count"></small></label>
-          <label>mm/s<input type="number" class="js-speed" min="10" max="500" step="1"></label>
+          <div class="op3-head"><label class="check op3-name"><input type="checkbox" class="js-on"> <span class="dot black"></span>Grabado</label><small class="js-count"></small><button class="op3-tog" type="button" aria-label="Mostrar u ocultar ajustes de Grabado" title="Mostrar u ocultar los ajustes"></button></div>
+          <div class="op3-fields"><label>Velocidad (mm/s)<input type="number" class="js-speed" min="10" max="500" step="1"></label>
           <label>Pasadas<input type="number" class="js-passes" min="1" max="10" step="1"></label>
-          <label class="js-power-row">Potencia %<input type="number" class="js-power" min="1" max="100" step="1"></label>
+          <label class="js-power-row">Potencia (%)<input type="number" class="js-power" min="1" max="100" step="1"></label></div>
           <div class="meta js-meta"></div>
         </div>
         <div class="op3" data-op="op-marcado">
-          <label class="check op3-name"><input type="checkbox" class="js-on"> <span class="dot blue"></span>Marcado <small class="js-count"></small></label>
-          <label>mm/s<input type="number" class="js-speed" min="1" max="500" step="1"></label>
+          <div class="op3-head"><label class="check op3-name"><input type="checkbox" class="js-on"> <span class="dot blue"></span>Marcado</label><small class="js-count"></small><button class="op3-tog" type="button" aria-label="Mostrar u ocultar ajustes de Marcado" title="Mostrar u ocultar los ajustes"></button></div>
+          <div class="op3-fields"><label>Velocidad (mm/s)<input type="number" class="js-speed" min="1" max="500" step="1"></label>
           <label>Pasadas<input type="number" class="js-passes" min="1" max="10" step="1"></label>
-          <label class="js-power-row">Potencia %<input type="number" class="js-power" min="1" max="100" step="1"></label>
+          <label class="js-power-row">Potencia (%)<input type="number" class="js-power" min="1" max="100" step="1"></label></div>
           <div class="meta js-meta"></div>
         </div>
         <div class="op3" data-op="op-corte">
-          <label class="check op3-name"><input type="checkbox" class="js-on"> <span class="dot red"></span>Corte <small class="js-count"></small></label>
-          <label>mm/s<input type="number" class="js-speed" min="1" max="100" step="1"></label>
+          <div class="op3-head"><label class="check op3-name"><input type="checkbox" class="js-on"> <span class="dot red"></span>Corte</label><small class="js-count"></small><button class="op3-tog" type="button" aria-label="Mostrar u ocultar ajustes de Corte" title="Mostrar u ocultar los ajustes"></button></div>
+          <div class="op3-fields"><label>Velocidad (mm/s)<input type="number" class="js-speed" min="1" max="100" step="1"></label>
           <label>Pasadas<input type="number" class="js-passes" min="1" max="10" step="1"></label>
-          <label class="js-power-row">Potencia %<input type="number" class="js-power" min="1" max="100" step="1"></label>
+          <label class="js-power-row">Potencia (%)<input type="number" class="js-power" min="1" max="100" step="1"></label></div>
           <div class="meta js-meta"></div>
         </div>
       </div>
-      <details class="sec"><summary>Kerf, puentes y orden</summary>
+      <details class="sec card"><summary><span data-icon="sliders-horizontal"></span>Kerf, puentes y orden</summary>
         <div class="kerf-box">
           <label title="Ancho de la línea que quema el láser. Las piezas salen a medida: los contornos crecen la mitad y los huecos se encogen la mitad.">Kerf (mm)<input type="number" id="kerf" min="0" max="1" step="0.01"></label>
           <label class="check" title="Tramos sin cortar para que las piezas no se caigan ni se muevan durante el corte"><input type="checkbox" id="tabsOn"> Dejar puentes</label>
@@ -239,8 +243,8 @@
       <div class="estimate" id="estimate"></div>
     </section>
 
-    <section class="blk" id="blkLaser">
-      <header class="blk-head"><h2>Láser</h2><span class="grow"></span>
+    <section class="blk" id="blkLaser" hidden>
+      <header class="blk-head tools-row"><span class="grow"></span>
         <button class="btn icon" id="btnRemote" data-icon="smartphone" title="Control desde el celular (misma red Wi-Fi)" aria-label="Control desde el celular"></button>
         <button class="btn icon" id="btnShop" data-icon="hard-hat" title="Modo taller: botones grandes para usarla de pie junto al láser" aria-label="Modo taller"></button>
         <button class="btn icon" id="btnMachineCfg" data-icon="settings-2" title="Configuración de la máquina: placa, cámara, historial y mantenimiento" aria-label="Configuración de la máquina"></button>
@@ -256,7 +260,7 @@
       </div>
       <label>Iniciar desde<select id="origin"><option value="home">Home · la hoja en su lugar de la cama</option><option value="current">Posición actual del cabezal</option><option value="registro">Corte a registro (puntos medidos)</option></select></label>
       <p class="note" id="originNote"></p>
-      <details class="sec" id="secPlace"><summary>Mover y ubicar</summary>
+      <details class="sec card" id="secMove" open><summary>Mover cabezal</summary>
         <div class="jog">
           <div class="pad">
             <span></span><button class="btn" id="jogUp" data-icon="arrow-up" aria-label="Arriba"></button><span></span>
@@ -265,13 +269,14 @@
           </div>
           <div class="jog-side">
             <label>Paso (mm)<select id="jogStep"><option>0.5</option><option>1</option><option selected>5</option><option>10</option><option>50</option></select></label>
-            <button class="btn" id="btnUnlock" data-icon="unlock" title="Libera los motores para mover el cabezal a mano">Desbloquear riel</button>
-            <small id="headPos">Posición: desconocida</small>
+            <label>Desbloquear riel<button class="btn" id="btnUnlock" data-icon="unlock" title="Desbloquear riel: libera los motores para mover el cabezal a mano" aria-label="Desbloquear riel"></button></label>
           </div>
         </div>
+        <small class="head-pos" id="headPos">Posición: desconocida</small>
         <label class="check link-row" title="Con Home: al mover con las flechas se mueven juntos el láser y el diseño; si mueves el diseño en la mesa, el láser va a su punto de referencia. Siempre con el láser apagado."><input type="checkbox" id="linkHead"> Mover el láser junto con el diseño</label>
         <p class="note" id="linkNote" hidden></p>
-        <h3 class="sub-h">Ubicar el diseño en la pieza</h3>
+      </details>
+      <details class="sec card" id="secPlace" open><summary>Colocar diseño</summary>
         <div class="place" id="placeBox">
           <div class="place-row">
             <div class="place-pad" id="placePad" aria-label="Llevar el cabezal a un punto del diseño">
@@ -280,10 +285,10 @@
               <button class="btn" data-f="0,1" title="Esquina inferior izquierda"><i class="pp bl"></i></button><button class="btn" data-f="0.5,1" title="Centro de abajo"><i class="pp b"></i></button><button class="btn" data-f="1,1" title="Esquina inferior derecha"><i class="pp br"></i></button>
             </div>
             <div class="stack place-side">
-              <label>El cabezal marca<select id="refPoint"><option value="0,0">la esquina superior izquierda</option><option value="0.5,0.5">el centro del diseño</option><option value="0.5,0">el centro de arriba</option><option value="0.5,1">el centro de abajo</option><option value="1,0">la esquina superior derecha</option><option value="0,1">la esquina inferior izquierda</option><option value="1,1">la esquina inferior derecha</option><option value="0,0.5">el centro de la izquierda</option><option value="1,0.5">el centro de la derecha</option></select></label>
-              <button class="btn" id="placeHere" data-icon="crosshair" title="El punto marcado del diseño queda donde está ahora el cabezal">Fijar inicio aquí</button>
+              <label>El cabezal marca<select id="refPoint"><option value="0,0">Superior izquierda</option><option value="0.5,0.5">Centro</option><option value="0.5,0">Centro arriba</option><option value="0.5,1">Centro abajo</option><option value="1,0">Superior derecha</option><option value="0,1">Inferior izquierda</option><option value="1,1">Inferior derecha</option><option value="0,0.5">Centro izquierda</option><option value="1,0.5">Centro derecha</option></select></label>
             </div>
           </div>
+          <button class="btn wide" id="placeHere" data-icon="crosshair" title="El punto marcado del diseño queda donde está ahora el cabezal">Fijar inicio aquí</button>
           <p class="note" id="placeNote"></p>
         </div>
       </details>
@@ -301,6 +306,11 @@
         <div class="reg-list" id="regList"></div>
         <p class="note" id="regResult"></p>
       </div>
+      
+      
+      <p class="note safe-note">Nada se mueve ni dispara al abrir, importar o acomodar. Solo estos botones envían órdenes y el corte pide confirmación.</p>
+    </section>
+    <footer class="rfoot">
       <div class="job-summary" id="jobSummary"></div>
       <div class="laser-foot">
       <div class="laser-actions">
@@ -319,8 +329,7 @@
       <progress id="jobProgress" max="100" value="0" hidden></progress>
       <p class="machine-msg" id="machineMsg"></p>
       </div>
-      <p class="note safe-note">Nada se mueve ni dispara al abrir, importar o acomodar. Solo estos botones envían órdenes y el corte pide confirmación.</p>
-    </section>
+    </footer>
   </aside>
 </main>
 

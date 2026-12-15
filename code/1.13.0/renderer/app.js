@@ -409,9 +409,13 @@ function paintParts() {
     copies.onchange = () => setCopies(p.id, Math.max(0, Math.min(500, Math.round(Number(copies.value) || 0))));
     const rot = el('label', 'check small'); const rc = el('input'); rc.type = 'checkbox'; rc.checked = p.rotate !== false; rc.onchange = () => { commit(); p.rotate = rc.checked; };
     rot.title = 'Permitir girar esta pieza al acomodar (desmárcalo si tiene veta o texto que debe quedar derecho)';
-    rot.append(rc, document.createTextNode('girar'));
+    rot.append(rc, document.createTextNode('Girar'));
     const x = el('button', 'x', '✕'); x.title = 'Quitar pieza'; x.onclick = () => removePart(p.id);
-    ctl.append(document.createTextNode('copias'), copies, rot, x);
+    const stp = el('span', 'stepper'), minus = el('button', '', '−'), plus = el('button', '', '+');
+    minus.type = plus.type = 'button'; minus.title = 'Una copia menos'; plus.title = 'Una copia más';
+    minus.onclick = () => setCopies(p.id, Math.max(0, mine.length - 1)); plus.onclick = () => setCopies(p.id, Math.min(500, mine.length + 1));
+    stp.append(minus, copies, plus);
+    ctl.append(document.createTextNode('Copias'), stp, rot, x);
     info.append(ctl);
     if (tray) info.append(el('div', 'tray', `${tray} en la bandeja`));
     row.append(t, info);
@@ -1401,7 +1405,7 @@ function initFields() {
   const th = $('threads'); th.replaceChildren(new Option(`Auto (${autoThreads()})`, '0'), ...Array.from({length: 8}, (_, i) => new Option(String(i + 1), String(i + 1))));
   $('optSplit').onchange = () => { S.settings.split = $('optSplit').checked; saveSettings(); };
   $('board').addEventListener('change', () => { S.settings.board = $('board').value; saveSettings(); paintPlan(); scheduleAnalysis(); });
-  initPlanFields(); initEngraveDialog();
+  initPlanFields(); initEngraveDialog(); initPanels();
   for (const id of ['btnRotarySettings', 'btnRotarySettings2']) $(id).onclick = () => $('rotaryDlg').showModal();
   for (const id of ['rotation', 'precision', 'threads', 'earlyStop', 'useHoles', 'multiSheet']) $(id).addEventListener('change', readNestFields);
   // Medidas rápidas de hoja.
@@ -1555,7 +1559,10 @@ function analyzeSheet() {
   const bad = problems();
   const c = sheetCost(a.seconds);
   const lines = [['Tiempo mínimo estimado', fmtTime(a.seconds)], ['Piezas', String(sheetInstances().length)], ...(c.total > 0 ? [['Costo aproximado', `${money(c.total)} (material ${money(c.material)} · máquina ${money(c.machine)})`]] : [])];
-  for (const [k, v] of lines) { const d = el('div'); d.append(document.createTextNode(k + ': '), el('b', '', v)); box.append(d); summary.append(d.cloneNode(true)); }
+  // El resumen (tiempo y costo) va en el pie fijo del panel; en Capas solo quedan avisos.
+  const short = [['Tiempo estimado', fmtTime(a.seconds)], ...(c.total > 0 ? [['Costo estimado', money(c.total)]] : [])];
+  for (const [k, v] of short) { const d = el('div'); d.append(document.createTextNode(k + ': '), el('b', '', v)); summary.append(d); }
+  summary.title = lines.map(([k, v]) => `${k}: ${v}`).join('\n');
   if (bad.size) { const d = el('div', 'warn', `${bad.size} pieza${bad.size === 1 ? '' : 's'} encimada${bad.size === 1 ? '' : 's'} o fuera de la hoja (en rojo).`); box.append(d); summary.append(d.cloneNode(true)); }
   for (const p of a.problems) { box.append(el('div', 'bad', p)); summary.append(el('div', 'bad', p)); }
   const eng = opById(FIXED.raster);
@@ -2093,7 +2100,7 @@ setInterval(() => {
   box.classList.toggle('paused', L.paused);
   view.redraw();
 }, 700);
-function applyShop() { document.body.classList.toggle('shop', !!S.settings.shopMode); $('btnShop').classList.toggle('on', !!S.settings.shopMode); setTimeout(() => view.fit(), 60); }
+function applyShop() { document.body.classList.toggle('shop', !!S.settings.shopMode); if (S.settings.shopMode) rightTab('blkLaser'); $('btnShop').classList.toggle('on', !!S.settings.shopMode); setTimeout(() => view.fit(), 60); }
 
 /* ------------------------------------------------------------ control desde el celular (red de la casa) */
 const newKey = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -2433,7 +2440,7 @@ function initLink() {
     if (linkOn && linkReady()) linkFollow();
   };
   // Las flechas pasan primero por aquí (fase de captura): con el vínculo, mueven diseño y láser juntos.
-  $('secPlace').querySelector('.jog .pad').addEventListener('click', (e) => {
+  $('secMove').querySelector('.jog .pad').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || !linkReady()) return;
     const d = {jogUp: [0, -1], jogDown: [0, 1], jogLeft: [-1, 0], jogRight: [1, 0]}[b.id]; if (!d) return;
     e.stopPropagation(); e.preventDefault();
@@ -2482,7 +2489,7 @@ function placeGo(fx, fy) {
 function paintPlace() {
   if (!place || !$('placeBox')) return;
   const org = $('origin').value, ok = machine.idle && !!machine.head() && org !== 'registro';
-  for (const b of $('placePad').querySelectorAll('button')) b.disabled = !ok;
+  for (const b of $('placePad').querySelectorAll('button')) { b.disabled = !ok; b.classList.toggle('ref', org === 'current' && b.dataset.f === (S.settings.refPoint || '0,0')); }
   $('placeHere').disabled = !(machine.idle && machine.head()) || org !== 'current';
   $('refPoint').disabled = org !== 'current';
   $('refPoint').value = S.settings.refPoint || '0,0';
@@ -2673,7 +2680,36 @@ function initTabs() {
   $('btnMachineCfg').onclick = () => { paintMaint(); $('machineDlg').showModal(); };
 }
 /** Lleva la vista al bloque Láser (antes: pestaña Máquina). */
-function showLaser() { $('blkLaser').scrollIntoView({behavior: 'smooth', block: 'start'}); machine.probe().catch(() => {}); }
+function showLaser() { rightTab('blkLaser'); machine.probe().catch(() => {}); }
+/* ------------------------------------------------------------ panel derecho en pestañas y panel izquierdo plegable */
+function rightTab(id) {
+  for (const b of document.querySelectorAll('.rtab')) { const on = b.dataset.tab === id; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); $(b.dataset.tab).hidden = !on; }
+  try { localStorage.setItem('lznest-rtab', id); } catch {}
+}
+function leftPanel(open) {
+  document.body.classList.toggle('left-off', !open);
+  $('btnLeftHide').setAttribute('aria-expanded', open);
+  try { localStorage.setItem('lznest-left', open ? '1' : '0'); } catch {}
+  setTimeout(() => view.fit(), 60);
+}
+function initPanels() {
+  for (const b of document.querySelectorAll('.rtab')) b.onclick = () => rightTab(b.dataset.tab);
+  let t = 'blkLayers'; try { t = localStorage.getItem('lznest-rtab') || t; } catch {}
+  rightTab($(t) ? t : 'blkLayers');
+  $('btnLeftHide').onclick = () => leftPanel(false);
+  // «Acomodo» en la barra de la izquierda: si ya estás ahí, abre o cierra el panel de diseños.
+  const rail = document.querySelector('.rail-btn[data-view=nest]');
+  rail.addEventListener('click', () => { if (document.body.dataset.view === 'nest' && rail.classList.contains('active') && rail.__wasActive) leftPanel(document.body.classList.contains('left-off')); else if (document.body.classList.contains('left-off')) leftPanel(true); });
+  rail.addEventListener('pointerdown', () => { rail.__wasActive = rail.classList.contains('active'); });
+  let open = true; try { open = localStorage.getItem('lznest-left') !== '0'; } catch {}
+  leftPanel(open);
+  // Tarjetas de capas: se pliegan solas si no hay piezas con ese color; la flecha las abre o cierra a mano.
+  for (const card of document.querySelectorAll('.op3')) card.querySelector('.op3-tog').onclick = () => card.classList.toggle(card.classList.contains('empty') ? 'open' : 'closed');
+  // El punto de la pestaña Láser copia el estado de la conexión, para verlo desde Capas.
+  const st = $('connDot').parentElement;
+  const sync = () => { $('rtDot').className = 'rt-dot ' + [...st.classList].filter((c) => c !== 'conn-state').join(' '); };
+  new MutationObserver(sync).observe(st, {attributes: true}); sync();
+}
 function initDrop() {
   const wrap = $('canvasWrap');
   const over = (e) => { e.preventDefault(); wrap.classList.add('drop'); };
