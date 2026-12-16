@@ -27,27 +27,50 @@ export function place(p,x,y,rot,k){
  return {...p,points:compensate(p.p,k/2,p.name).map(tr),holePoints:(p.holes||[]).map(h=>compensate(h,-k/2,p.name).map(tr)),...placedExtras(p,tr),x,y,bw,bh,rot:rot===90,rotation:rot};
 }
 
-function maxRects(items,W,H,g){
+/* Heurísticas MaxRects: cada una elige distinto hueco libre para la siguiente pieza.
+   bssf = lado corto sobrante menor · baf = área sobrante menor · bl = más arriba y a la izquierda
+   (deja libre una franja entera abajo) · tl = más a la izquierda y arriba (franja libre a la derecha). */
+const HEUR={
+ bssf:(f,w,h)=>[Math.min(f.w-w,f.h-h),Math.max(f.w-w,f.h-h)],
+ baf:(f,w,h)=>[f.w*f.h-w*h,Math.min(f.w-w,f.h-h)],
+ bl:(f,w,h)=>[f.y+h,f.x],
+ tl:(f,w,h)=>[f.x+w,f.y]
+};
+function maxRects(items,W,H,g,heur='bssf',rotate=true){
+ const score=HEUR[heur]||HEUR.bssf;
  let free=[{x:0,y:0,w:W,h:H}];const placed=[],left=[];
  for(const it of items){let best=null;
-  for(const rot of[0,90]){const w=(rot?it.h:it.w)+g,h=(rot?it.w:it.h)+g;for(const f of free)if(w<=f.w+1e-9&&h<=f.h+1e-9){const a=Math.min(f.w-w,f.h-h),b=Math.max(f.w-w,f.h-h);if(!best||a<best.a||(a===best.a&&b<best.b))best={a,b,x:f.x,y:f.y,rot,w,h};}}
+  for(const rot of rotate?[0,90]:[0]){const w=(rot?it.h:it.w)+g,h=(rot?it.w:it.h)+g;for(const f of free)if(w<=f.w+1e-9&&h<=f.h+1e-9){const [a,b]=score(f,w,h);if(!best||a<best.a-1e-9||(Math.abs(a-best.a)<=1e-9&&b<best.b))best={a,b,x:f.x,y:f.y,rot,w,h};}}
   if(!best){left.push(it);continue;}placed.push({id:it.id,x:best.x,y:best.y,rot:best.rot});
   const u=best,next=[];for(const f of free){if(u.x>=f.x+f.w||u.x+u.w<=f.x||u.y>=f.y+f.h||u.y+u.h<=f.y){next.push(f);continue;}if(u.x>f.x)next.push({x:f.x,y:f.y,w:u.x-f.x,h:f.h});if(u.x+u.w<f.x+f.w)next.push({x:u.x+u.w,y:f.y,w:f.x+f.w-u.x-u.w,h:f.h});if(u.y>f.y)next.push({x:f.x,y:f.y,w:f.w,h:u.y-f.y});if(u.y+u.h<f.y+f.h)next.push({x:f.x,y:u.y+u.h,w:f.w,h:f.y+f.h-u.y-u.h});}
   free=next.filter((a,i)=>!next.some((b,j)=>j!==i&&a.x>=b.x&&a.y>=b.y&&a.x+a.w<=b.x+b.w&&a.y+a.h<=b.y+b.h&&(j<i||a.w!==b.w||a.h!==b.h||a.x!==b.x||a.y!==b.y)));
  }return {placed,left};
 }
+/** Generador pseudoaleatorio fijo: el mismo diseño siempre da el mismo acomodo. */
+function rng(seed){let t=seed>>>0;return()=>{t+=0x6D2B79F5;let r=Math.imul(t^t>>>15,1|t);r^=r+Math.imul(r^r>>>7,61|r);return((r^r>>>14)>>>0)/4294967296;};}
 
-/** Compact automatic layout. Tries several orders and keeps the fewest sheets. */
+/**
+ * Material que gasta una hoja: el rectángulo ocupado, recortando el sobrante por el lado
+ * que deja el pedazo más grande (franja de abajo o franja de la derecha). Así gana el acomodo
+ * que deja un sobrante entero y reutilizable, no solo el que «cabe».
+ */
+export function consumed(rects,W,H){let mx=0,my=0;for(const r of rects){mx=Math.max(mx,r.x+r.w);my=Math.max(my,r.y+r.h);}return Math.min(W*my,H*mx);}
+
+/** Compact automatic layout: many orders × heuristics; fewest sheets, then least material spent. */
 export function compactPositions(panels,s){
  const g=+s.gap,k=+s.kerf,W=+s.sheetW-g,H=+s.sheetH-g;
  const items=panels.map(p=>({id:p.id,w:p.w+k,h:p.h+k}));
  const fits=it=>(it.w+2*g<=+s.sheetW&&it.h+2*g<=+s.sheetH)||(it.h+2*g<=+s.sheetW&&it.w+2*g<=+s.sheetH);
  const unplaced=items.filter(i=>!fits(i)).map(i=>i.id),usable=items.filter(fits);
- const orders=[(a,b)=>b.w*b.h-a.w*a.h,(a,b)=>Math.max(b.w,b.h)-Math.max(a.w,a.h),(a,b)=>b.h-a.h,(a,b)=>b.w-a.w,(a,b)=>b.w+b.h-a.w-a.h];
+ const orders=[(a,b)=>b.w*b.h-a.w*a.h,(a,b)=>Math.max(b.w,b.h)-Math.max(a.w,a.h),(a,b)=>b.h-a.h,(a,b)=>b.w-a.w,(a,b)=>b.w+b.h-a.w-a.h,(a,b)=>Math.min(b.w,b.h)-Math.min(a.w,a.h)];
+ const seqs=orders.map(o=>usable.slice().sort(o));
+ // órdenes extra: el mejor orden con intercambios aleatorios (búsqueda local, determinista)
+ const rand=rng(usable.length*7919+Math.round(usable.reduce((a,i)=>a+i.w*3+i.h*5,0)));
+ const base=seqs[0];for(let n=0;n<(usable.length>40?24:120)&&usable.length>1;n++){const q=base.slice(),i=Math.floor(rand()*q.length),j=Math.floor(rand()*q.length);[q[i],q[j]]=[q[j],q[i]];if(rand()<.5){const a=Math.floor(rand()*q.length),b=Math.floor(rand()*q.length);[q[a],q[b]]=[q[b],q[a]];}seqs.push(q);}
  let best=null;
- for(const order of orders){let rest=usable.slice().sort(order),sheet=0,last=0;const pos={};
-  while(rest.length&&sheet<60){const {placed,left}=maxRects(rest,W,H,g);if(!placed.length)break;last=0;for(const q of placed){const it=rest.find(i=>i.id===q.id);pos[q.id]={sheet,x:g+q.x,y:g+q.y,rot:q.rot};last=Math.max(last,q.y+(q.rot?it.w:it.h));}rest=left;sheet++;}
-  const score=sheet*1e7+last;if(!best||score<best.score)best={score,pos,count:Math.max(1,sheet),left:rest.map(r=>r.id)};
+ for(const seq of seqs)for(const heur of Object.keys(HEUR)){let rest=seq,sheet=0,spent=0;const pos={};
+  while(rest.length&&sheet<60){const {placed,left}=maxRects(rest,W,H,g,heur);if(!placed.length)break;const rects=[];for(const q of placed){const it=rest.find(i=>i.id===q.id);pos[q.id]={sheet,x:g+q.x,y:g+q.y,rot:q.rot};rects.push({x:q.x,y:q.y,w:(q.rot?it.h:it.w)+g,h:(q.rot?it.w:it.h)+g});}spent=consumed(rects,W,H);rest=left;sheet++;}
+  const score=(sheet+rest.length*100)*1e12+spent;if(!best||score<best.score)best={score,pos,count:Math.max(1,sheet),left:rest.map(r=>r.id)};
  }
  return {positions:best?.pos||{},count:best?.count||1,unplaced:[...unplaced,...(best?.left||[])]};
 }
@@ -64,10 +87,11 @@ export function sideCoverage(p){
   if(Math.abs(a[1])<e&&Math.abs(b[1])<e)cov[0]+=L;else if(Math.abs(a[0]-p.w)<e&&Math.abs(b[0]-p.w)<e)cov[1]+=L;else if(Math.abs(a[1]-p.h)<e&&Math.abs(b[1]-p.h)<e)cov[2]+=L;else if(Math.abs(a[0])<e&&Math.abs(b[0])<e)cov[3]+=L;}
  return [cov[0]/p.w,cov[1]/p.h,cov[2]/p.w,cov[3]/p.h];
 }
-/** A side is shared only when it is mostly one straight edge. Finger edges
- * would coincide only at the tooth tips: a few millimetres saved for many
- * extra laser starts, so they keep the normal gap. */
-export const SHARE_MIN_COVERAGE=0.85;
+/** A side is shared only when it is ONE straight edge from corner to corner.
+ * With less (e.g. a wall whose top is straight but ends in finger steps) the two
+ * compensated outlines differ by the kerf at the steps and the laser would cut a
+ * double line and a sliver; those sides keep the normal gap. */
+export const SHARE_MIN_COVERAGE=0.999;
 const straight=c=>c>=SHARE_MIN_COVERAGE;
 /** Coverage after placing with rotation 0/90 (sides: y-min, x-max, y-max, x-min). */
 const rotated=(c,rot)=>rot===90?[c[1],c[2],c[3],c[0]]:c;
@@ -124,7 +148,7 @@ export function arrange(panels,s){
  return arrangeOne(panels,s);
 }
 function arrangeOne(panels,s){
- const k=+s.kerf,mode=['compact','shared'].includes(s.layoutMode)?s.layoutMode:'rows',manual=s.placements&&typeof s.placements==='object'?s.placements:null;
+ const k=+s.kerf,mode=['rows','shared'].includes(s.layoutMode)?s.layoutMode:'compact',manual=s.placements&&typeof s.placements==='object'?s.placements:null;
  if(mode==='rows'&&!manual){const packed=layout(panels,s);packed.panels.forEach(p=>p.rotation=p.rot?90:0);return{...packed,unplaced:[],mode,manual:false};}
  let base={},count=1,unplaced=[];
  if(mode==='compact'){const c=compactPositions(panels,s);base=c.positions;count=c.count;unplaced=c.unplaced;}

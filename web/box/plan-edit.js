@@ -55,7 +55,7 @@ export class PlanEdit{
  refreshTools(packed=this.api.packed(),s=this.api.state()){const $=this.$;if(!$('planTools')||!packed)return;
   $('planEditToggle').setAttribute('aria-pressed',String(this.editing));$('planEditToggle').textContent=this.editing?'✓ Editando distribución':'✥ Editar distribución';
   document.getElementById('plan')?.classList?.toggle('editing',this.editing);
-  $('planLayoutMode').value=['compact','shared'].includes(s.layoutMode)?s.layoutMode:'rows';$('planRotate').disabled=!this.editing||!this.selected;$('planMoveSheet').disabled=!this.editing||!this.selected;$('planReset').disabled=!s.placements&&!s.extraSheets;
+  $('planLayoutMode').value=['rows','shared'].includes(s.layoutMode)?s.layoutMode:'compact';$('planRotate').disabled=!this.editing||!this.selected;$('planMoveSheet').disabled=!this.editing||!this.selected;$('planReset').disabled=!s.placements&&!s.extraSheets;
   const sel=packed.panels.find(p=>p.id===this.selected);$('planMoveSheet').replaceChildren(...Array.from({length:packed.count},(_,i)=>{const o=document.createElement('option');o.value=i;o.textContent='Hoja '+(i+1);return o;}));if(sel)$('planMoveSheet').value=String(sel.sheet);
   const preset=sheetPresets.find(p=>p.w===+s.sheetW&&p.h===+s.sheetH);if($('sheetPreset'))$('sheetPreset').value=preset?preset.id:'custom';
   const c=this.check;if(!c)return;const total=c.sheets.reduce((a,q)=>a+q.net,0),used=c.sheets.filter(q=>q.pieces).length||1,pct=100*total/(used*+s.sheetW*+s.sheetH);
@@ -63,7 +63,7 @@ export class PlanEdit{
   $('planStats').textContent=`${packed.panels.length} piezas en ${packed.count} hoja${packed.count>1?'s':''} · ${pct.toFixed(1)}% aprovechado`;
   $('planStats').title='Aprovechamiento = área neta de las piezas (descontando huecos y ranuras) ÷ área de las hojas usadas. Se calcula sobre la geometría nominal.';
   $('planChecks').textContent=issues.length?issues.join(' · '):'Sin superposiciones · todo dentro de la hoja';$('planChecks').dataset.error=String(!!(c.overlaps.length||c.outside.length||packed.unplaced?.length));
-  if($('planInfo')&&!sel)$('planInfo').textContent=this.editing?'Arrastra una pieza para moverla · R gira 90° · flechas ajustan 1 mm (Mayús: 10 mm)':s.layoutMode==='compact'?'Acomodo compacto (rectángulos envolventes, con giro de 90°). No es un anidado óptimo.':s.layoutMode==='shared'?`Cortes compartidos: ${c.shared.length} contacto(s) entre piezas rectas; el archivo corta cada borde común una vez. Las piezas curvas o inclinadas conservan ${s.gap} mm. Los peines no se intercalan: con kerf cambiarían dientes y huecos.`:'Acomodo por filas, como en la versión original.';
+  if($('planInfo')&&!sel)$('planInfo').textContent=this.editing?'Arrastra una pieza para moverla · R gira 90° · flechas ajustan 1 mm (Mayús: 10 mm)':s.layoutMode==='compact'?'Acomodo compacto: prueba cientos de acomodos con giro de 90° y se queda con el que gasta menos material (deja el sobrante en una sola franja).':s.layoutMode==='shared'?`Cortes compartidos: ${c.shared.length} contacto(s) entre piezas rectas; el archivo corta cada borde común una vez. Las piezas curvas o inclinadas conservan ${s.gap} mm. Los peines no se intercalan: con kerf cambiarían dientes y huecos.`:'Acomodo por filas, como en la versión original.';
   if($('planInfo')&&sel)$('planInfo').textContent=`${sel.name} · X ${r2(sel.x)} · Y ${r2(sel.y)} mm · giro ${sel.rotation??0}°`;
  }
 }
