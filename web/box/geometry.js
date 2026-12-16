@@ -106,15 +106,19 @@ function dxfDocument(rings,boundPoints,s,version){
  return lines.join('\r\n')+'\r\n';
 }
 export function coupon(s){
- const t=+s.thickness,fit=+s.clearance,m=materialWeb(s,t),closed=!!jointInset(s)||['sliding','wine','terrarium','lidbox','booster',...carrierModels,...productModels].includes(s.model)||(s.model==='box'&&s.shape&&s.shape!=='rect'),sf=closed&&['terrarium','lidbox','booster'].includes(s.model)||jointInset(s)?slotFit(s):fit;
- const w=closed?Math.max(40,6*m,8*t):Math.max(40,12*t),h=Math.max(30,4*t,t+2*m+fit),tab=2*m,x=(w-tab)/2;
- const make=(id,name,p,holes=[],receiver=false)=>({id,name,w,h,p,holes,couponType:closed?'slot':'comb',frame:{o:[0,receiver?(closed?(h+t)/2:h):0,receiver?h-t:0],u:[1,0,0],v:receiver?[0,-1,0]:[0,0,1],n:receiver?[0,0,1]:[0,1,0],explode:[0,0,0]}});
- if(closed)return[
-  make('test-a','A · Pestaña recta',[[0,0],[w,0],[w,h-t],[x+tab,h-t],[x+tab,h],[x,h],[x,h-t],[0,h-t]]),
-  make('test-b','B · Ranura centrada',[[0,0],[w,0],[w,h],[0,h]],[[[x-sf/2,(h-t-sf)/2],[x+tab+sf/2,(h-t-sf)/2],[x+tab+sf/2,(h+t+sf)/2],[x-sf/2,(h+t+sf)/2]]],true)
- ];
- // Complementary, mirror-symmetric combs share one baseline. They meet at
- // 90 degrees with aligned ends, rather than offset identical saw teeth.
+ // Probeta completa: A+B prueban la unión de las orillas (peines de esquina) y C+D la unión del centro
+ // (pestaña en ranura cerrada, como base por dentro o divisiones). Así se calibran las dos holguras.
+ const t=+s.thickness,fit=+s.clearance,m=materialWeb(s,t),sf=slotFit(s);
+ const make=(id,name,w,h,p,holes,type,receiver)=>({id,name,w,h,p,holes,couponType:type,frame:{o:[0,receiver?(type==='slot'?(h+t)/2:h):0,receiver?h-t:0],u:[1,0,0],v:receiver?[0,-1,0]:[0,0,1],n:receiver?[0,0,1]:[0,1,0],explode:[0,0,0]}});
+ // Orillas: peines complementarios y simétricos sobre la misma base; se unen a 90° con los extremos alineados.
+ const w=Math.max(40,12*t),h=Math.max(30,4*t,t+2*m+fit);
  const comb=primary=>union([[0,0,w,h-t],...[0,1,2].filter(i=>(i%2===0)===primary).map(i=>[w*i/3+fit/2,h-t,w*(i+1)/3-fit/2,h])]);
- return[make('test-a','A · Dos dientes',comb(true)),make('test-b','B · Diente central',comb(false),[],true)];
+ // Centro: pestaña recta que entra en una ranura cerrada centrada.
+ const ws=Math.max(40,6*m,8*t),hs=Math.max(30,4*t,t+2*m+sf),tab=2*m,x=(ws-tab)/2;
+ return[
+  make('test-a','A · Orilla · dos dientes',w,h,comb(true),[],'comb',false),
+  make('test-b','B · Orilla · diente central',w,h,comb(false),[],'comb',true),
+  make('test-c','C · Centro · pestaña',ws,hs,[[0,0],[ws,0],[ws,hs-t],[x+tab,hs-t],[x+tab,hs],[x,hs],[x,hs-t],[0,hs-t]],[],'slot',false),
+  make('test-d','D · Centro · ranura',ws,hs,[[0,0],[ws,0],[ws,hs],[0,hs]],[[[x-sf/2,(hs-t-sf)/2],[x+tab+sf/2,(hs-t-sf)/2],[x+tab+sf/2,(hs+t+sf)/2],[x-sf/2,(hs+t+sf)/2]]],'slot',true)
+ ];
 }
