@@ -641,8 +641,19 @@ export function initStudio(ctx) {
     const g = new pp.Group(); g.insertAbove(top); g.addChildren(items); setSel([g]); commit('Agrupado');
   }
   function ungroup() {
-    const out = []; for (const it of sel) { if (it instanceof pp.Group && !it.data?.text) { const kids = it.removeChildren(); it.parent.insertChildren(it.index, kids); it.remove(); out.push(...kids); } else if (it instanceof pp.CompoundPath && it.data?.text) { out.push(it); } else out.push(it); }
-    setSel(out); commit('Desagrupado');
+    const out = []; let n = 0;
+    for (const it of sel) {
+      if (it instanceof pp.Group) { const kids = it.removeChildren(); it.parent.insertChildren(it.index, kids); it.remove(); out.push(...kids); n++; }
+      else if (it instanceof pp.CompoundPath) {
+        // Texto o resultado de buscatrazos: cada letra / pieza queda suelta (el texto pasa a curvas).
+        const parts = splitCompound(it);
+        if (parts.length < 2) { out.push(it); continue; }
+        for (const p of parts) { p.fillColor = it.fillColor; p.strokeColor = it.strokeColor; p.strokeWidth = it.strokeWidth; p.data = {}; }
+        it.parent.insertChildren(it.index, parts); it.remove(); out.push(...parts); n++;
+      } else out.push(it);
+    }
+    if (!n) { toast('No hay nada que desagrupar en la selección.', 'info'); return; }
+    setSel(out); commit(`Desagrupado (${out.length} piezas)`);
   }
   function arrange(where) {
     for (const it of where === 'front' || where === 'back' ? sel : where === 'up' ? ordered(sel).reverse() : ordered(sel)) {
@@ -714,14 +725,20 @@ export function initStudio(ctx) {
     for (const r of results) { Object.assign(r, style); r.data = {}; parent.insertChild(Math.min(parent.children.length, above.index >= 0 ? above.index : parent.children.length), r); }
     setSel(results); commit({unite: 'Unido', subtract: 'Restado', subtractFront: 'Restado', intersect: 'Intersección', exclude: 'Excluido', divide: 'Dividido'}[op]);
   }
+  /** Separa una figura compuesta (texto, resultado de buscatrazos) en piezas: cada contorno exterior con sus huecos. */
   function splitCompound(cp) {
-    // Agrupa cada contorno exterior con sus huecos.
-    const kids = [...cp.children].map((c) => c.clone({insert: false}));
-    const outers = kids.filter((k) => !kids.some((o) => o !== k && o.contains(k.interiorPoint) && Math.abs(o.area) > Math.abs(k.area) && !isHole(k, kids)));
-    if (outers.length <= 1) return [cp];
-    return outers.map((o) => new pp.CompoundPath({children: [o, ...kids.filter((k) => k !== o && o.contains(k.interiorPoint) && Math.abs(k.area) < Math.abs(o.area))], fillRule: 'evenodd', insert: false}));
+    const kids = [...cp.children].filter((c) => c.segments.length > 1).map((c) => c.clone({insert: false}));
+    if (kids.length < 2) return [cp];
+    const info = kids.map((k) => ({k, a: Math.abs(k.area), pt: k.interiorPoint}));
+    // profundidad = cuántos contornos más grandes lo rodean (par = pieza, impar = hueco)
+    for (const x of info) x.depth = info.filter((o) => o !== x && o.a > x.a && o.k.contains(x.pt)).length;
+    const outers = info.filter((x) => x.depth % 2 === 0);
+    if (outers.length < 2) return [cp];
+    return outers.map((o) => {
+      const holes = info.filter((h) => h.depth === o.depth + 1 && o.k.contains(h.pt) && !outers.some((o2) => o2 !== o && o2.depth > o.depth && o2.a < o.a && o2.k.contains(h.pt)));
+      return new pp.CompoundPath({children: [o.k, ...holes.map((h) => h.k)], fillRule: 'evenodd', insert: false});
+    });
   }
-  const isHole = (k, kids) => kids.filter((o) => o !== k && Math.abs(o.area) > Math.abs(k.area) && o.contains(k.interiorPoint)).length % 2 === 1;
 
   /* ---------- Contorno, solidificar, simplificar, esquinas */
   async function askNumber(title, label, value, note, unit = 'mm', min = -500, max = 500, step = 0.1) {
@@ -1328,7 +1345,7 @@ export function initStudio(ctx) {
     } else if (one?.data?.shape && ['rect', 'polygon', 'star'].includes(one.data.shape.type)) bar.append(el('span', 'ds-sep'), ...shapeFields(one));
     else if (one instanceof pp.Raster) bar.append(el('span', 'ds-sep'), btn('Vectorizar…', traceDialog, 'Convierte la imagen en vectores', 'wand-sparkles'), numField('Opacidad', one.opacity * 100, (v) => { one.opacity = Math.max(0.05, Math.min(1, v / 100)); commit(); }, {step: 5, w: 52, unit: '%'}));
     if (sel.length > 1) bar.append(el('span', 'ds-sep'), btn('Agrupar', group, 'Agrupar (Ctrl+G)', 'group'), btn('Unir', () => pathfinder('unite'), 'Unir en una figura', 'squares-unite'));
-    if (one instanceof pp.Group && !one.data?.text) bar.append(el('span', 'ds-sep'), btn('Desagrupar', ungroup, 'Desagrupar (Ctrl+Mayús+G)', 'ungroup'));
+    if (one instanceof pp.Group || (one instanceof pp.CompoundPath && one.children.length > 1)) bar.append(el('span', 'ds-sep'), btn(one.data?.text ? 'Separar letras' : 'Desagrupar', ungroup, one.data?.text ? 'Cada letra queda como pieza suelta (el texto pasa a curvas)' : 'Desagrupar / separar piezas (Ctrl+Mayús+G)', 'ungroup'));
   }
   function shapeFields(it) {
     const s = it?.data?.shape || {type: st.tool, r: shapeOpts.radius};

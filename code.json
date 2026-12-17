@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.16.1",
+ "version": "1.16.2",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 4000
   },
   "package.json": {
-   "sha256": "6934ecf832434bddb8534963c41502088c752abb99c3edf37daea07463481f32",
+   "sha256": "b35a5d928baca1c0151457e7ffcb043d8ba46aa4193c4378afffeb53097d56f1",
    "size": 1990
   },
   "build/icon.png": {
@@ -20,7 +20,7 @@
    "size": 30423
   },
   "renderer/.impeccable/hook.cache.json": {
-   "sha256": "694dd849cefe53eb6c57b938c73b662bf028b8a773e727a35d54e466c21e7909",
+   "sha256": "6489e9198dfacaec7d9b805c59086da42d379cd1bdcddaff061cfe05ff02957f",
    "size": 679
   },
   "renderer/app.js": {
@@ -156,8 +156,8 @@
    "size": 12866
   },
   "renderer/studio/studio.js": {
-   "sha256": "d32e91a2b873c92d2846bc314828e4d3e53ce4366921eda75d5cfafa08f82ef2",
-   "size": 125222
+   "sha256": "0de236b1e94278176ad4bb21930aebbb47b333ae3f55524bf44761298ddddfc8",
+   "size": 126241
   },
   "renderer/studio.css": {
    "sha256": "72b9b48ff68ce7a978bd35f21e318c0c9abb7c41492bc3078447f81242a37978",
@@ -192,6 +192,6 @@
    "size": 51907
   }
  },
- "notes": "Diseño: al escribir un texto el cuadro ya no se cierra; puedes escribir de corrido.",
- "published": "2026-12-17T06:54:09.432Z"
+ "notes": "Diseño: Desagrupar separa el texto en letras y los resultados de buscatrazos en piezas (cada una con sus huecos).",
+ "published": "2026-12-17T06:58:49.094Z"
 }
