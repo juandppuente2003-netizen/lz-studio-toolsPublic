@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.18.0",
+ "version": "1.19.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 4241
   },
   "package.json": {
-   "sha256": "3118f3f2f53770f5799ccf9132a525d7f42361d3ca8d0cb42e24d3de393cdda9",
+   "sha256": "43bd059a0791c10f230215811792361c25bda73c62a8e728ff47e23a63eb0e08",
    "size": 1990
   },
   "build/icon.png": {
@@ -20,12 +20,12 @@
    "size": 30423
   },
   "renderer/.impeccable/hook.cache.json": {
-   "sha256": "47430faa63a25cf1142c528fef6d2027d2f066d3c42c0300d62d6af8fce3c645",
+   "sha256": "d9f4c7a027da1525263f448d0c78f3850722eafa481955ac8e2d22ff4bd67bfb",
    "size": 986
   },
   "renderer/app.js": {
-   "sha256": "80b6fe182de9dd37dc3e9de27888c8779ec9bca1a560273d117ef3c503b5f5ca",
-   "size": 241522
+   "sha256": "3143c1d8453ede6d1da6bed4c335e00cda4fe6a6f4c2adb30218c1eb8323ac8c",
+   "size": 245934
   },
   "renderer/camera.js": {
    "sha256": "e6e6d70bac987891a4dee30f761f410c8875695aaba8feebe50a94079ab94715",
@@ -72,12 +72,12 @@
    "size": 1714
   },
   "renderer/index.html": {
-   "sha256": "fe89e5abc4940342801f53c68947ac5eb3861a9a0e78da41eb11914a26abdabd",
-   "size": 38723
+   "sha256": "998bc56f59255996a50d1abe6be653ac041834b8a8916f5239b53aef5e6b2294",
+   "size": 38962
   },
   "renderer/job-extra.js": {
-   "sha256": "3fe7355592b41227db73484e0f43eba38145c50d3db5f296abf5d35805d65c5b",
-   "size": 20138
+   "sha256": "0cc01c4856e0b69a4c3d29d0ccf3d7b5dbc3035933b9e544d3be7c425df28954",
+   "size": 23936
   },
   "renderer/lib/cut-optimizer.js": {
    "sha256": "97aa03cc16a30e1091c057da8e08def41e1d14e86127249947d7a2092abba0bd",
@@ -168,8 +168,8 @@
    "size": 130288
   },
   "renderer/studio.css": {
-   "sha256": "c337f2fb937b304d7a90e4c959ecac9b68d37bce4d8fbd0a8d89f59d8f5e5785",
-   "size": 31020
+   "sha256": "2277a13d8df669c88a8584ba124f96fb117eabe9a0ae15cdf1d279aa83610802",
+   "size": 31069
   },
   "renderer/styles.css": {
    "sha256": "17359692c25195259234a3370f36272809a4e4e2f27abe0a6202909059734aed",
@@ -200,6 +200,6 @@
    "size": 51907
   }
  },
- "notes": "Continuar un trabajo interrumpido (desde la línea del grabado o la pieza del corte, eligiendo en la vista previa hasta dónde llegó). La simulación sigue al trabajo real mientras corre. Sonido al terminar.",
- "published": "2026-12-17T09:07:07.596Z"
+ "notes": "Grabado por zonas: el grabado se parte en columnas para no barrer los huecos entre figuras (solo si ahorra tiempo). El pie del panel muestra cuánto ahorra.",
+ "published": "2026-12-17T09:12:35.320Z"
 }

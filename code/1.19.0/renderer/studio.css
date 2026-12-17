@@ -418,3 +418,4 @@ body.left-off .reopen-tab.left, body.focus-mode .reopen-tab.left, body.focus-mod
 .lsim.following [data-a=play], .lsim.following [data-a=speed] { display: none; }
 .lsim.following .lsim-dot { background: #ff8a2a; box-shadow: 0 0 0 3px rgba(255, 138, 42, .2); }
 .lsim.following input[type=range] { pointer-events: none; }
+.zone-save { color: #3ddc84; font-weight: 600; }

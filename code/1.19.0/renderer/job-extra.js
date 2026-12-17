@@ -316,3 +316,66 @@ export function engraveClusters(design, assignment, rasterId, gap = 4) {
   for (const g of list) { const row = rows.find((r) => g.box[1] < r.y1 && g.box[3] > r.y0); if (row) { row.items.push(g); row.y1 = Math.max(row.y1, g.box[3]); } else rows.push({y0: g.box[1], y1: g.box[3], items: [g]}); }
   return rows.flatMap((r) => r.items.sort((a, b) => a.box[0] - b.box[0]));
 }
+
+/* ------------------------------------------------------------ grabado por zonas */
+// En el grabado la M2 barre cada línea desde el primer punto negro hasta el último, aunque en medio haya huecos.
+// Partir el grabado en columnas (zonas) hace que cada zona barra solo su ancho: en hojas con varias figuras
+// separadas el tiempo baja mucho. Las zonas comparten la misma rejilla de líneas, así que no hay costura.
+const ZONE_LINE_S = 0.03;   // s por cambio de línea (igual que la estimación general)
+const ZONE_START_S = 2.5;   // s por zona: viaje al inicio y arranque
+/** Tiempo de una pasada de un grabado ya calculado (barrido real de cada línea). */
+export function sweepSeconds(sweep, speed) { return sweep.sweepMm / speed + sweep.rows * ZONE_LINE_S; }
+/**
+ * Elige dónde partir: busca columnas que más tiempo ahorran (de preferencia donde casi no hay negro).
+ * Devuelve [{x0, x1}] en píxeles del grabado. Una sola zona = no conviene partir.
+ */
+export function zoneStrips(bits, W, H, {pitch, speed, maxStrips = 8, minGain = 0.05}) {
+  if (maxStrips < 2 || W < 16) return [{x0: 0, x1: W}];
+  const fx = Math.max(1, Math.ceil(W / 600)), fy = Math.max(1, Math.ceil(H / 900));
+  const w = Math.ceil(W / fx), h = Math.ceil(H / fy), g = new Uint8Array(w * h), col = new Float64Array(w);
+  for (let y = 0; y < H; y++) { const gy = ((y / fy) | 0) * w, o = y * W; for (let x = 0; x < W; x++) if (bits[o + x]) g[gy + ((x / fx) | 0)] = 1; }
+  // Próximo negro desde x (nb) y último negro antes de x (pb), por fila.
+  const nb = new Int32Array(h * (w + 1)), pb = new Int32Array(h * (w + 1));
+  for (let y = 0; y < h; y++) {
+    const r = y * (w + 1);
+    nb[r + w] = w; for (let x = w - 1; x >= 0; x--) nb[r + x] = g[y * w + x] ? x : nb[r + x + 1];
+    pb[r] = -1; for (let x = 1; x <= w; x++) pb[r + x] = g[y * w + x - 1] ? x - 1 : pb[r + x - 1];
+    for (let x = 0; x < w; x++) col[x] += g[y * w + x];
+  }
+  const cellMm = fx * pitch, rowsPerCell = fy;
+  // Costo en segundos de barrer las columnas [a, b).
+  const cost = (a, b) => {
+    let mm = 0, rows = 0;
+    for (let y = 0; y < h; y++) { const r = y * (w + 1), f = nb[r + a]; if (f >= b) continue; mm += (pb[r + b] - f + 1) * cellMm; rows++; }
+    return rows ? (mm * rowsPerCell / speed + rows * rowsPerCell * ZONE_LINE_S + ZONE_START_S) : 0;
+  };
+  const full = cost(0, w);
+  let strips = [{a: 0, b: w, c: full}];
+  while (strips.length < maxStrips) {
+    let best = null;
+    for (const [i, s] of strips.entries()) {
+      for (let c = s.a + 1; c < s.b; c++) {
+        // Cortar por donde casi no hay negro (una costura en medio de una figura se nota más).
+        if (col[c] > h * 0.15) continue;
+        const l = cost(s.a, c), r = cost(c, s.b), gain = s.c - l - r;
+        if (!best || gain > best.gain) best = {i, c, l, r, gain};
+      }
+    }
+    if (!best || best.gain < full * 0.01) break;
+    const s = strips[best.i];
+    strips.splice(best.i, 1, {a: s.a, b: best.c, c: best.l}, {a: best.c, b: s.b, c: best.r});
+  }
+  const total = strips.reduce((t, s) => t + s.c, 0);
+  if (strips.length < 2 || total > full * (1 - minGain)) return [{x0: 0, x1: W}];
+  return strips.filter((s) => s.c > 0).map((s) => ({x0: Math.min(W, s.a * fx), x1: Math.min(W, s.b * fx)}));
+}
+/** Recorta una zona del grabado: sus columnas y solo las filas con negro. */
+export function cropZone(bits, W, H, {x0, x1}) {
+  const w = x1 - x0;
+  let top = -1, bottom = -1;
+  for (let y = 0; y < H; y++) { const o = y * W + x0; for (let x = 0; x < w; x++) if (bits[o + x]) { if (top < 0) top = y; bottom = y; break; } }
+  if (top < 0) return null;
+  const h = bottom - top + 1, out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) out.set(bits.subarray((top + y) * W + x0, (top + y) * W + x1), y * w);
+  return {bits: out, x0, y0: top, w, h};
+}

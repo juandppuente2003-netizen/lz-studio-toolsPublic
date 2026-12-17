@@ -3,7 +3,7 @@
  * Importa diseños, los separa en piezas, los acomoda en la hoja y prepara el trabajo para la K40.
  */
 import {importSVG, imageDesign, layersOf} from './lib/svg-import.js';
-import {OP_TYPES, makeOperation, analyzePlan, buildJobV2, pausesBefore, rasterSVG, rasterPixels, sweepStats} from './lib/job-ops.js';
+import {OP_TYPES, makeOperation, analyzePlan, buildJobV2, pausesBefore, rasterSVG, rasterPixels, sweepStats, rasterTiles, encodePNG1, base64} from './lib/job-ops.js';
 import {splitDesign, makePart, bedDesign, identityPlacement, instanceBounds, instanceMatrix, pointInRing} from './parts.js';
 import {rasterize, Sheet, dilation} from './nest-core.js';
 import {interleave, FIXED, fixedAssignment, renderEngrave, ENGRAVE_MAX_PIXELS, halftoneCurve, DEFAULT_ENGRAVE, fitRegistration, referencePoints} from './job-extra.js';
@@ -20,7 +20,7 @@ import {initStudio} from './studio/studio.js';
 import {offsetRing, ROLES, loadFont, fontName, textGeometry, shapeGeometry, maskFromImage, traceMask, ringsToImage, offsetRings, invertEngraving} from './design.js';
 import {loadImage} from './imaging.js';
 import {createCamera, homography} from './camera.js';
-import {smartOrder, compensateCut, engraveClusters, colorRole} from './job-extra.js';
+import {smartOrder, compensateCut, engraveClusters, colorRole, zoneStrips, cropZone, sweepSeconds} from './job-extra.js';
 import {DEFAULT_MATERIALS, MATERIAL_CATEGORIES, OP_KEY, costOf, buildTestGrid, loadHistory, addHistory, saveHistory, loadMaint, saveMaint, dueTasks, MAINT} from './production.js';
 import {mul, apply as applyM, boundsOf} from './lib/svg-import.js';
 
@@ -1428,6 +1428,7 @@ function paintFields() {
   $('rotaryOn').checked = s.rotary.enabled;
   $('smartOrder').checked = s.smartOrder !== false;
   $('engraveParts').checked = s.engraveParts !== false;
+  $('engraveZones').checked = s.engraveZones !== false;
   paintKerf();
   paintRotary();
 }
@@ -1577,6 +1578,15 @@ function analyzeSheet() {
   for (const w of a.warnings) box.append(el('div', 'warn', w));
 }
 
+/** Con grabado por zonas el tiempo real baja: se corrige el estimado del pie del panel (lo calcula la simulación). */
+function paintZoneSaving(seconds, saved) {
+  const sum = $('jobSummary'), rows = [...sum.children];
+  const t = rows.find((d) => /^Tiempo estimado/.test(d.textContent)), c = rows.find((d) => /^Costo estimado/.test(d.textContent));
+  if (!t) return;
+  t.replaceChildren(document.createTextNode('Tiempo estimado: '), el('b', '', fmtTime(seconds)), ...(saved > 20 ? [el('small', 'zone-save', ` · por zonas ahorra ${fmtTime(saved)}`)] : []));
+  if (c) { const k = sheetCost(seconds); c.replaceChildren(document.createTextNode('Costo estimado: '), el('b', '', money(k.total))); }
+}
+
 /* ------------------------------------------------------------ trabajo para la máquina */
 async function buildJob({bed, mode, origin, profile, preview = false}) {
   let design = currentBedDesign();
@@ -1648,6 +1658,7 @@ async function buildJob({bed, mode, origin, profile, preview = false}) {
   } else {
     for (const o of active) if (o.op.type === 'raster') renders.set(o.op.id, await renderEngrave(o.data.area, o.op, {rasterSVG, rasterPixels, sweepStats}));
     job = await buildJobV2({design, placement, plan, bed, name: design.name, profile: prof}, a, renders);
+    if (S.settings.engraveZones !== false) await applyZones(job, a, active, renders, preview);
     // Un grabado grande llega en varias franjas: cada una se relaciona con su operación.
     interleave(job, job.operations.map((w) => ({op: w.sourceOp || {}})));
   }
@@ -1660,6 +1671,45 @@ async function buildJob({bed, mode, origin, profile, preview = false}) {
   job.meta = {name: `Hoja ${S.sheet + 1}`, sheet: S.sheet};
   job.summary = {pieces: sheetInstances().length, ops: active.map((o) => ({name: o.op.name, type: o.op.type, speed: o.op.speed, passes: o.op.passes, power: o.op.power, interleave: o.op.type === 'raster' && !!o.op.interleave})), bounds: a.bounds, pauses: active.filter((o, i) => pausesBefore(o.op, i, profile.board, active[i - 1]?.op)).length};
   return job;
+}
+/**
+ * Grabado por zonas: parte el grabado en columnas para no barrer los huecos entre figuras (ver zoneStrips).
+ * Solo se aplica si ahorra al menos 5 % y cabe en las 12 operaciones del conector. Ajusta el tiempo estimado.
+ */
+async function applyZones(job, a, active, renders, preview) {
+  const src = active.find((o) => o.op.type === 'raster'); if (!src) return;
+  const r = renders.get(src.op.id); if (!r?.sweep?.burnPixels) return;
+  const old = job.operations.filter((w) => w.sourceOp === src.op); if (!old.length) return;
+  const idx = job.operations.indexOf(old[0]), others = job.operations.length - old.length;
+  const maxStrips = Math.min(10, 12 - others - Math.max(0, Math.ceil(r.widthPx * r.heightPx / 16e6) - 1));
+  const strips = zoneStrips(r.bits, r.widthPx, r.heightPx, {pitch: r.pitch, speed: src.op.speed, maxStrips});
+  if (strips.length < 2) return;
+  const f4 = (n) => Math.round(n * 1e6) / 1e6, area = src.data.area, ops = [], per = [];
+  let secs = 0, n = 0;
+  const {pauseBefore, power} = old[0];
+  for (const st of strips) {
+    const z = cropZone(r.bits, r.widthPx, r.heightPx, st); if (!z) continue;
+    const zs = sweepSeconds(sweepStats(z.bits, z.w, z.h, r.pitch), src.op.speed) + 2.5;
+    secs += zs; n++;
+    for (const t of rasterTiles({widthPx: z.w, heightPx: z.h})) {
+      let bits = z.bits;
+      if (!t.full) { bits = new Uint8Array(t.w * t.h); for (let y = 0; y < t.h; y++) bits.set(z.bits.subarray((t.y + y) * z.w + t.x, (t.y + y) * z.w + t.x + t.w), y * t.w); if (!bits.some((b) => b)) continue; }
+      const wire = {type: 'raster', name: `${src.op.name} · zona ${n}`, speed: src.op.speed, passes: src.op.passes, ...(power !== undefined ? {power} : {}),
+        raster: {x: f4(area.x + (z.x0 + t.x) * r.pitch), y: f4(area.y + (z.y0 + t.y) * r.pitch), step: old[0].raster.step, width: t.w, height: t.h, png: base64(await encodePNG1(bits, t.w, t.h)), bidirectional: old[0].raster.bidirectional}};
+      Object.defineProperty(wire, 'sourceOp', {value: src.op, enumerable: false});
+      ops.push(wire); per.push(zs * t.h / z.h);
+    }
+  }
+  const full = sweepSeconds(r.sweep, src.op.speed);
+  if (n < 2 || others + ops.length > 12 || secs > full * 0.95) return;
+  if (pauseBefore) ops[0].pauseBefore = true;
+  ops.forEach((w) => { w.name = w.name.replace(/zona (\d+)$/, `zona $1 de ${n}`); });
+  // Tiempo: el estimado general se baja en la misma proporción que el barrido medido.
+  const ratio = secs / full, base = (preview ? lastAnalysis?.ops.find((o) => o.op.id === src.op.id)?.seconds : src.seconds) || src.seconds;
+  ops.forEach((w, i) => Object.defineProperty(w, 'estSeconds', {value: base * ratio * per[i] / secs / Math.max(1, src.op.passes), enumerable: false, writable: true}));
+  a.seconds -= src.seconds * (1 - ratio); src.seconds *= ratio;
+  job.operations.splice(idx, old.length, ...ops);
+  Object.defineProperty(job, 'zoneRatio', {value: ratio, enumerable: false});
 }
 /**
  * Grabado por partes: si lo negro está en grupos separados (p. ej. un logo y un nombre), cada grupo es su
@@ -2905,7 +2955,14 @@ async function boot() {
       if (!sheetInstances().length) return null;
       const bed = S.settings.bed;
       const job = await buildJob({bed, mode: 'cut', origin: rotaryOn() ? 'current' : 'home', profile: {board: S.settings.board, maxPower: S.settings.maxPower}, preview: true});
-      return {job, analysis: lastAnalysis || job.analysis, bed};
+      const base = lastAnalysis || job.analysis, ratio = job.zoneRatio || 1;
+      let analysis = base;
+      if (ratio < 1 && lastAnalysis) {
+        const rs = base.ops.find((o) => o.op.type === 'raster' && !o.empty);
+        if (rs) analysis = {...base, seconds: base.seconds - rs.seconds * (1 - ratio), ops: base.ops.map((o) => (o === rs ? {...o, seconds: o.seconds * ratio} : o))};
+      }
+      paintZoneSaving(analysis.seconds, base.seconds - analysis.seconds);
+      return {job, analysis, bed};
     },
     onExpand: (job, analysis, bed) => openPreview({job, analysis, bed}),
     live: () => (liveOverride || machine?.live) || null,
@@ -2952,6 +3009,7 @@ async function boot() {
   $('btnPreview').onclick = $('btnPreview2').onclick = previewJob;
   initKerf();
   $('engraveParts').onchange = () => { S.settings.engraveParts = $('engraveParts').checked; saveSettings(); };
+  $('engraveZones').onchange = () => { S.settings.engraveZones = $('engraveZones').checked; saveSettings(); scheduleAnalysis(); };
   $('smartOrder').onchange = () => { S.settings.smartOrder = $('smartOrder').checked; saveSettings(); };
   // Diseño: editor de vectores (se arma la primera vez que se abre).
   let studio = null;
