@@ -6,7 +6,7 @@ import {importSVG, imageDesign, layersOf} from './lib/svg-import.js';
 import {OP_TYPES, makeOperation, analyzePlan, buildJobV2, pausesBefore, rasterSVG, rasterPixels, sweepStats} from './lib/job-ops.js';
 import {splitDesign, makePart, bedDesign, identityPlacement, instanceBounds, instanceMatrix, pointInRing} from './parts.js';
 import {rasterize, Sheet, dilation} from './nest-core.js';
-import {interleave, FIXED, fixedAssignment, renderEngrave, halftoneCurve, DEFAULT_ENGRAVE, fitRegistration, referencePoints} from './job-extra.js';
+import {interleave, FIXED, fixedAssignment, renderEngrave, ENGRAVE_MAX_PIXELS, halftoneCurve, DEFAULT_ENGRAVE, fitRegistration, referencePoints} from './job-extra.js';
 import {runNesting, autoThreads} from './nesting.js';
 import {createView} from './canvas.js';
 import {createMachine} from './machine.js';
@@ -23,6 +23,7 @@ import {DEFAULT_MATERIALS, MATERIAL_CATEGORIES, OP_KEY, costOf, buildTestGrid, l
 import {mul, apply as applyM, boundsOf} from './lib/svg-import.js';
 
 const $ = (id) => document.getElementById(id);
+const BIG = {rasterLimit: ENGRAVE_MAX_PIXELS}; // la app manda los grabados grandes en franjas
 const lz = window.lz || devBridge();
 const SETTINGS_KEY = 'lznest-settings-v1';
 // Registro de errores: lo que falle en la interfaz queda en un archivo que se puede mandar.
@@ -1549,7 +1550,7 @@ function analyzeSheet() {
   const design = currentBedDesign();
   if (!design) { box.append(el('div', 'muted', 'La hoja actual está vacía.')); summary.append(el('div', '', 'La hoja actual está vacía.')); lastAnalysis = null; return; }
   let a;
-  try { a = analyzePlan(design, identityPlacement(design), S.plan, S.settings.bed); }
+  try { a = analyzePlan(design, identityPlacement(design), S.plan, S.settings.bed, BIG); }
   catch (e) { box.append(el('div', 'bad', e.message)); return; }
   lastAnalysis = a;
   for (const card of $('opList').children) {
@@ -1615,7 +1616,7 @@ async function buildJob({bed, mode, origin, profile}) {
     plan = {...plan, assignment: fixedAssignment(design.layers).assignment};
   }
   const placement = identityPlacement(design);
-  const a = analyzePlan(design, placement, plan, bed);
+  const a = analyzePlan(design, placement, plan, bed, BIG);
   if (a.problems.length) throw Error(a.problems[0]);
   const active = a.ops.filter((o) => o.op.enabled && !o.empty);
   if (profile.board === 'M3') for (const o of active) if (!(o.op.power >= 1 && o.op.power <= 100)) throw Error(`${o.op.name}: potencia entre 1 y 100 %.`);
@@ -1627,7 +1628,7 @@ async function buildJob({bed, mode, origin, profile}) {
     // Grabado por partes: cada grupo (logo, nombre…) se graba completo, uno tras otro; luego marcado y corte.
     const rest = active.filter((o) => o.op.type !== 'raster');
     const planRest = {...plan, operations: plan.operations.map((op) => (op.type === 'raster' ? {...op, enabled: false} : op))};
-    const aRest = rest.length ? analyzePlan(design, placement, planRest, bed) : null;
+    const aRest = rest.length ? analyzePlan(design, placement, planRest, bed, BIG) : null;
     const main = rest.length ? await buildJobV2({design, placement, plan: planRest, bed, name: design.name, profile: prof}, aRest, new Map()) : {operations: []};
     job = {...main, ...(rest.length ? {} : parts.shell), operations: [...parts.ops, ...main.operations]};
     interleave(job, [...parts.ops.map(() => ({op: parts.op})), ...rest]);
@@ -1635,7 +1636,8 @@ async function buildJob({bed, mode, origin, profile}) {
   } else {
     for (const o of active) if (o.op.type === 'raster') renders.set(o.op.id, await renderEngrave(o.data.area, o.op, {rasterSVG, rasterPixels, sweepStats}));
     job = await buildJobV2({design, placement, plan, bed, name: design.name, profile: prof}, a, renders);
-    interleave(job, active.filter((o) => o.op.type !== 'raster' || renders.get(o.op.id)?.sweep.burnPixels));
+    // Un grabado grande llega en varias franjas: cada una se relaciona con su operación.
+    interleave(job, job.operations.map((w) => ({op: w.sourceOp || {}})));
   }
   // Orden inteligente: pieza por pieza, de adentro hacia afuera, y por cercanía.
   if (S.settings.smartOrder !== false) { let at = [0, 0]; for (const op of job.operations) if (op.type === 'vector' && op.paths.length) { op.paths = smartOrder(op.paths, at); const l = op.paths.at(-1); at = l.closed ? l.points[0] : l.points.at(-1); } }
@@ -1665,7 +1667,7 @@ async function engraveByParts(design, plan, a, active, bed, prof) {
     const elements = design.elements.filter((e) => g.elements.has(e.id)), images = design.images.filter((im) => g.images.has(im.id));
     const bbox = boundsOf(elements, images);
     const sub = {...design, elements, images, bbox, widthMm: bbox.width, heightMm: bbox.height, layers: layersOf(elements, images), objectCount: elements.length + images.length};
-    const pl = identityPlacement(sub), aG = analyzePlan(sub, pl, onlyRaster, bed);
+    const pl = identityPlacement(sub), aG = analyzePlan(sub, pl, onlyRaster, bed, BIG);
     const o = aG.ops.find((x) => x.op.type === 'raster' && !x.empty); if (!o) continue;
     const render = await renderEngrave(o.data.area, o.op, {rasterSVG, rasterPixels, sweepStats});
     if (!render.sweep.burnPixels) continue;
@@ -2011,7 +2013,7 @@ function quoteCurrent() {
   const sheets = [...new Set(S.instances.filter((i) => i.sheet >= 0).map((i) => i.sheet))].sort((a, b) => a - b), rows = [];
   for (const k of sheets) {
     const d = currentBedDesign(k); if (!d) continue;
-    let secs = 0; try { secs = analyzePlan(d, identityPlacement(d), S.plan, S.settings.bed).seconds; } catch {}
+    let secs = 0; try { secs = analyzePlan(d, identityPlacement(d), S.plan, S.settings.bed, BIG).seconds; } catch {}
     rows.push({sheet: k, pieces: sheetInstances(k).length, seconds: secs, ...sheetCost(secs, k)});
   }
   return rows;

@@ -251,7 +251,7 @@ export function estimateOperation(op, data) {
 
 /* ------------------------------------------------------------ plan completo */
 /** Calcula todo lo que no necesita el canvas: vectores, áreas raster, límites y tiempos. */
-export function analyzePlan(design, placement, plan, bed) {
+export function analyzePlan(design, placement, plan, bed, {rasterLimit = 16e6} = {}) {
   const ops = plan.operations.map((op) => {
     const data = op.type === 'raster' ? (() => { const area = rasterArea(design, placement, op, plan.assignment); return area ? {area, pixels: rasterPixels(area, op.step)} : null; })() : vectorPaths(design, placement, op, plan.assignment);
     const empty = !data || (op.type !== 'raster' && !data.paths.length);
@@ -267,7 +267,7 @@ export function analyzePlan(design, placement, plan, bed) {
     const [lo, hi] = OP_TYPES[o.op.type].speed;
     if (!(o.op.speed >= lo && o.op.speed <= hi)) problems.push(`${o.op.name}: velocidad entre ${lo} y ${hi} mm/s.`);
     if (!Number.isInteger(o.op.passes) || o.op.passes < 1 || o.op.passes > 10) problems.push(`${o.op.name}: pasadas enteras entre 1 y 10.`);
-    if (o.op.type === 'raster' && o.data.pixels.widthPx * o.data.pixels.heightPx > 16e6) problems.push(`${o.op.name}: el área es demasiado grande para esa resolución. Usa una resolución menor.`);
+    if (o.op.type === 'raster' && o.data.pixels.widthPx * o.data.pixels.heightPx > rasterLimit) problems.push(`${o.op.name}: el área es demasiado grande para esa resolución. Usa una resolución menor.`);
   }
   return {ops, bounds, check, problems, warnings: orderWarnings(plan.operations), seconds: active.reduce((s, o) => s + o.seconds, 0)};
 }
@@ -311,9 +311,21 @@ export async function buildJobV2({design, placement, plan, bed, name, profile = 
       const r = renders.get(o.op.id);
       if (!r) throw Error(`${o.op.name}: falta preparar la imagen.`);
       if (!r.sweep.burnPixels) continue;
-      const png = await encodePNG1(r.bits, r.widthPx, r.heightPx);
-      operations.push({type: 'raster', name: o.op.name, speed: o.op.speed, passes: o.op.passes, ...extras(o.op, operations.length, previous), raster: {x: f4(o.data.area.x), y: f4(o.data.area.y), step: o.op.step, width: r.widthPx, height: r.heightPx, png: base64(png), bidirectional: o.op.bidirectional !== false}});
-    } else operations.push({type: 'vector', name: o.op.name, speed: o.op.speed, passes: o.op.passes, ...extras(o.op, operations.length, previous), paths: o.data.paths.filter(usable)});
+      // El conector acepta hasta 16 millones de puntos y 12000 de lado por imagen: un grabado más grande
+      // se manda en franjas consecutivas alineadas a la misma rejilla (sin costura entre ellas).
+      const tiles = rasterTiles(r), ex = extras(o.op, operations.length, previous);
+      let n = 0;
+      for (const t of tiles) {
+        const bits = t.full ? r.bits : sliceBits(r.bits, r.widthPx, t);
+        if (!t.full && !bits.some((b) => b)) continue;
+        const png = await encodePNG1(bits, t.w, t.h);
+        const wire = {type: 'raster', name: tiles.length > 1 ? `${o.op.name} · franja ${++n}` : o.op.name, speed: o.op.speed, passes: o.op.passes, ...(n > 1 ? {...ex, pauseBefore: undefined} : ex), raster: {x: f4(o.data.area.x + t.x * r.pitch), y: f4(o.data.area.y + t.y * r.pitch), step: o.op.step, width: t.w, height: t.h, png: base64(png), bidirectional: o.op.bidirectional !== false}};
+        if (wire.pauseBefore === undefined) delete wire.pauseBefore;
+        Object.defineProperty(wire, 'sourceOp', {value: o.op, enumerable: false});
+        operations.push(wire);
+      }
+      if (n > 1) for (const w of operations) if (w.sourceOp === o.op) w.name = w.name.replace(/franja \d+$/, (m) => `${m} de ${n}`);
+    } else { const wire = {type: 'vector', name: o.op.name, speed: o.op.speed, passes: o.op.passes, ...extras(o.op, operations.length, previous), paths: o.data.paths.filter(usable)}; Object.defineProperty(wire, 'sourceOp', {value: o.op, enumerable: false}); operations.push(wire); }
     previous = o.op;
   }
   function extras(op, index, prev) {
@@ -324,6 +336,26 @@ export async function buildJobV2({design, placement, plan, bed, name, profile = 
   }
   if (!operations.length) throw Error('No hay nada que grabar o cortar con las operaciones activas.');
   return {protocol: K40_PROTOCOL_V2, board: m3 ? 'M3' : 'M2', ...(m3 ? {maxPower: Math.round(profile.maxPower)} : {}), bed: {...bed}, name: String(name || design.name || 'Trabajo').slice(0, 80), operations};
+}
+
+export const RASTER_TILE_PIXELS = 16e6, RASTER_TILE_SIDE = 12000;
+/** Divide un raster en franjas que el conector acepta (≤ 16 M puntos y ≤ 12000 de lado). */
+export function rasterTiles({widthPx: W, heightPx: H}) {
+  if (W * H <= RASTER_TILE_PIXELS && W <= RASTER_TILE_SIDE && H <= RASTER_TILE_SIDE) return [{x: 0, y: 0, w: W, h: H, full: true}];
+  const cols = Math.ceil(W / RASTER_TILE_SIDE), cw = Math.ceil(W / cols);
+  const rowsPer = Math.min(RASTER_TILE_SIDE, Math.floor(RASTER_TILE_PIXELS / cw)), rows = Math.ceil(H / rowsPer), rh = Math.ceil(H / rows);
+  const out = [];
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const x = i * cw, y = j * rh;
+    out.push({x, y, w: Math.min(cw, W - x), h: Math.min(rh, H - y)});
+  }
+  return out;
+}
+function sliceBits(bits, W, t) {
+  if (t.x === 0 && t.w === W) return bits.subarray(t.y * W, (t.y + t.h) * W);
+  const out = new Uint8Array(t.w * t.h);
+  for (let y = 0; y < t.h; y++) out.set(bits.subarray((t.y + y) * W + t.x, (t.y + y) * W + t.x + t.w), y * t.w);
+  return out;
 }
 
 /* ------------------------------------------------------------ vista previa */
