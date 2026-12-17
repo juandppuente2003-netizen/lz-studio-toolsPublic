@@ -1,5 +1,6 @@
 /** Novedades que se muestran una vez después de actualizar (las más nuevas primero). */
 export const CHANGELOG = [
+  ['1.28.1', 'Importar en tu carpeta de siempre', ['Importar abre directo en la carpeta de la que más importas.', 'La pestaña Caja también sale al usar «Llevar al Acomodo» desde Box.']],
   ['1.28', 'Ajustar la caja en el Acomodo', ['Al mandar una caja desde Box aparece la pestaña «Caja»: cambia medidas (exteriores o interiores), grosor, kerf, holguras y diente, y se vuelve a generar ahí mismo.']],
   ['1.27', 'Novedades', ['Al actualizar, esta ventana te cuenta qué cambió.']],
   ['1.26', 'Plantillas de parche para gorra', ['Herramientas › Plantilla de parche: óvalo, rectángulo, escudo, círculo, hexágono o arco, con medidas típicas de frente, lateral y trasero.']],
