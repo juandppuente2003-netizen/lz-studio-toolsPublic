@@ -15,6 +15,7 @@ import {ICONS} from './vendor/icons.js';
 import {adjustImage} from './imaging.js';
 import {openPreview, buildTimeline} from './preview.js';
 import {createLiveSim} from './livesim.js';
+import {LOOKS, lookForMaterial} from './materials-look.js';
 import {packJob, unpackJob, timelineOf, remainderJob} from './resume.js';
 import {initStudio} from './studio/studio.js';
 import {offsetRing, ROLES, loadFont, fontName, textGeometry, shapeGeometry, maskFromImage, traceMask, ringsToImage, offsetRings, invertEngraving} from './design.js';
@@ -176,6 +177,7 @@ const view = createView($('view'), {
   part: geomOf,
   hiddenRoles: () => hiddenRoles,
   sheetGrid: () => S.settings.sheetGrid !== false,
+  look: () => currentLook(),
   live: () => liveView(),
   selection: () => S.selection,
   problems,
@@ -2198,6 +2200,14 @@ const machine = createMachine({
   onChange: () => { placeFollowJog(); view.redraw(); paintPlace(); paintLink?.(); linkAfterHome(); foldMachineSections(); },
 });
 
+/** Vista del material: «auto» sigue el material de la biblioteca; también se puede elegir a mano. */
+function currentLook() {
+  const v = S.settings.look || 'auto';
+  if (v !== 'auto') return LOOKS[v] ? v : 'plano';
+  let m = null; try { m = currentMaterial(); } catch {}
+  return lookForMaterial(m);
+}
+
 /** Sin máquina conectada, «Mover cabezal» y «Colocar diseño» se pliegan (no sirven); al conectar se abren. */
 let foldedFor = null;
 function foldMachineSections() {
@@ -2308,7 +2318,8 @@ setInterval(() => {
   box.classList.toggle('paused', L.paused);
   view.redraw();
 }, 700);
-function applyShop() { document.body.classList.toggle('shop', !!S.settings.shopMode); if (S.settings.shopMode) rightTab('blkLaser'); $('btnShop').classList.toggle('on', !!S.settings.shopMode); setTimeout(() => view.fit(), 60); }
+let shopWas = null;
+function applyShop() { document.body.classList.toggle('shop', !!S.settings.shopMode); if (S.settings.shopMode) { rightTab('blkLaser'); if (shopWas === null) { shopWas = !document.body.classList.contains('left-off'); leftPanel(false); } } else if (shopWas !== null) { leftPanel(shopWas); shopWas = null; } $('btnShop').classList.toggle('on', !!S.settings.shopMode); setTimeout(() => view.fit(), 60); }
 
 /* ------------------------------------------------------------ control desde el celular (red de la casa) */
 const newKey = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -3110,6 +3121,8 @@ async function boot() {
   $('btnPreview').onclick = $('btnPreview2').onclick = previewJob;
   initKerf();
   $('engraveParts').onchange = () => { S.settings.engraveParts = $('engraveParts').checked; saveSettings(); };
+  $('lookSel').value = S.settings.look || 'auto';
+  $('lookSel').onchange = () => { S.settings.look = $('lookSel').value; saveSettings(); view.redraw(); };
   $('engraveZones').onchange = () => { S.settings.engraveZones = $('engraveZones').checked; saveSettings(); scheduleAnalysis(); };
   $('smartOrder').onchange = () => { S.settings.smartOrder = $('smartOrder').checked; saveSettings(); };
   // Diseño: editor de vectores (se arma la primera vez que se abre).
