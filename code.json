@@ -1,19 +1,19 @@
 {
  "app": "lz-nest",
- "version": "1.13.2",
+ "version": "1.14.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
-   "sha256": "e2fbb8eeebcfbe906d45b7e3cd304fd3c63b5da308667f3e55466b3ce5238e85",
-   "size": 50003
+   "sha256": "50052aea1b9001aaf23b4781c4744b817c0efaaa39175e1d811df26273983e0c",
+   "size": 56845
   },
   "preload.js": {
-   "sha256": "2dee1a46364ecd9c914dd76cda24c0c2bcd7a380ce354fde10941f89ad12e37b",
-   "size": 3262
+   "sha256": "9d2fd6c788bde460a7b5eb50e0de33921d2a08c76b4412d8ffb78c213b01fe14",
+   "size": 3509
   },
   "package.json": {
-   "sha256": "c5ef59f43e2c76b2ca2348560450ac2bea5bf88bcce8c1d0670e5812ab0e0c49",
-   "size": 1826
+   "sha256": "ee1ba75593bc02aa239be8e669e412b9e0d8d6a2c556196950d20225128fc1ce",
+   "size": 1966
   },
   "build/icon.png": {
    "sha256": "cb800ac604edf3a9452176bb8df50a41e2ac27ba7a0e5935c519aa68449ba539",
@@ -34,6 +34,30 @@
   "renderer/canvas.js": {
    "sha256": "e4a74523d340016463856563053f94d55d4ec2ef5af55007e01e834594bba8f3",
    "size": 22909
+  },
+  "renderer/connector/background.pyw": {
+   "sha256": "b1388944f34d7504a75970a0104ccada105dbba5bde0a32c4a55e737d0df9ba2",
+   "size": 1096
+  },
+  "renderer/connector/bridge.py": {
+   "sha256": "e4ecf57de962d20f38f15553c3e986b7403af1ab62e6a04952446aaf045fda50",
+   "size": 61980
+  },
+  "renderer/connector/operations.py": {
+   "sha256": "36af794d74f09059fe2a4b4494442c43047cdab8078316d9b64e50ab936cac41",
+   "size": 13024
+  },
+  "renderer/connector/registration.py": {
+   "sha256": "274a1802b361ac6195828851bd959f1d37215b56d863a94f4a020bc5579c1f8d",
+   "size": 2652
+  },
+  "renderer/connector/requirements.txt": {
+   "sha256": "68cdefd716dd3e6fde7d958f54d48428d601fd76e5aa0abec38d95dec5970080",
+   "size": 47
+  },
+  "renderer/connector/version.json": {
+   "sha256": "7d4725633b30cab94d2a668650e23fcdd10af245ae676718fe8d7a9dd4a41fa8",
+   "size": 112
   },
   "renderer/design.js": {
    "sha256": "160839bf8d267c843835fd5683cea892297a0a954e22f615f80e0103a63dd57b",
@@ -68,8 +92,8 @@
    "size": 35108
   },
   "renderer/machine.js": {
-   "sha256": "91ff0b3cd8a7fd04ea1c7e243b8fdae15a61bf3c19242ee2ba9eec0ee48cf5e7",
-   "size": 25736
+   "sha256": "566d351b5d078e08f654a5933a8bd2f9d15f248631a337efbf940ace4a9e6a7b",
+   "size": 27347
   },
   "renderer/nest-core.js": {
    "sha256": "c1a407e744d0dd7dd1d9fc6df31d7e5ad9ca0545a0f87cc28f4c4c5791b07ef8",
@@ -152,6 +176,6 @@
    "size": 51907
   }
  },
- "notes": "Riel desbloqueado: eliges en la cuadrícula qué punto del diseño queda en el cabezal (centro, esquinas), como en K40 Whisperer. Necesita el conector 0.7.5.",
- "published": "2026-12-17T02:17:12.853Z"
+ "notes": "Conectar con un clic, como K40 Whisperer: el conector viene dentro de LZ Nest. Ya no hay que instalarlo ni iniciarlo aparte; si había uno viejo abierto, la app lo cierra y abre el suyo.",
+ "published": "2026-12-17T02:32:55.323Z"
 }
