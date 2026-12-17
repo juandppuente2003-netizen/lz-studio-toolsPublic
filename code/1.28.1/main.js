@@ -597,12 +597,25 @@ app.whenReady().then(() => {
   ipcMain.handle('k40:ensure', () => startEmbedded());
   ipcMain.handle('k40:python', () => shell.openExternal('https://www.python.org/downloads/windows/'));
 
+  // Importar abre siempre en la carpeta de la que más importas (cuenta cada importación; empate → la más reciente).
+  const foldersFile = () => path.join(app.getPath('userData'), 'carpetas-importar.json');
+  const readFolders = () => { try { const o = JSON.parse(fs.readFileSync(foldersFile(), 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
+  const countFolder = (paths) => {
+    const dirs = [...new Set(paths.map((p) => path.dirname(p)))]; if (!dirs.length) return;
+    const o = readFolders(), now = Date.now();
+    for (const d of dirs) o[d] = {n: (o[d]?.n || 0) + 1, last: now};
+    const keep = Object.entries(o).sort((a, b) => b[1].n - a[1].n || b[1].last - a[1].last).slice(0, 30);
+    try { fs.writeFileSync(foldersFile(), JSON.stringify(Object.fromEntries(keep))); } catch {}
+  };
+  const favoriteFolder = () => Object.entries(readFolders()).sort((a, b) => b[1].n - a[1].n || b[1].last - a[1].last).map(([d]) => d).find((d) => { try { return fs.statSync(d).isDirectory(); } catch { return false; } });
   ipcMain.handle('file:openSvg', async () => {
-    const r = await dialog.showOpenDialog(win, {title: 'Importar diseños', properties: ['openFile', 'multiSelections'], filters: [{name: 'Diseños', extensions: ['svg', 'png', 'jpg', 'jpeg']}]});
+    const fav = favoriteFolder();
+    const r = await dialog.showOpenDialog(win, {title: 'Importar diseños', ...(fav ? {defaultPath: fav} : {}), properties: ['openFile', 'multiSelections'], filters: [{name: 'Diseños', extensions: ['svg', 'png', 'jpg', 'jpeg']}]});
     if (r.canceled) return [];
+    countFolder(r.filePaths);
     return r.filePaths.map(readDesignFile).filter(Boolean);
   });
-  ipcMain.handle('file:readPaths', (_e, paths) => (Array.isArray(paths) ? paths : []).slice(0, 50).map(readDesignFile).filter(Boolean));
+  ipcMain.handle('file:readPaths', (_e, paths) => { const l = (Array.isArray(paths) ? paths : []).slice(0, 50); countFolder(l.filter((p) => typeof p === 'string')); return l.map(readDesignFile).filter(Boolean); });
   // Proyectos recientes (pantalla de inicio): ruta, nombre, fecha y miniatura pequeña.
   const recentFile = () => path.join(app.getPath('userData'), 'recientes.json');
   const readRecent = () => { try { const l = JSON.parse(fs.readFileSync(recentFile(), 'utf8')); return Array.isArray(l) ? l : []; } catch { return []; } };

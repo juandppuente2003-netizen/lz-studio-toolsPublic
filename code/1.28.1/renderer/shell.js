@@ -140,6 +140,18 @@ export function initShell({lz, toast, importDesigns, busy, onShowNest, onFromBox
   lz.web?.get().then(paintWeb);
   $('webCheck').onclick = () => lz.web.check();
 
+  /** Medidas y ajustes de la caja abierta en Box (para la pestaña «Caja» del Acomodo). */
+  async function readBoxInfo(files) {
+    if (files.some((f) => /probeta/i.test(f.name))) return null;
+    const wv = frames.get('box') || [...frames.values()].find((w) => { try { return /\/box\//.test(w.getURL()); } catch { return false; } });
+    if (!wv) { console.warn('Caja: no se encontró la vista de Box'); return null; }
+    try {
+      const raw = await wv.executeJavaScript(`(()=>{try{const g=(i)=>document.getElementById(i);const st=localStorage.getItem('lzbox-current');return JSON.stringify({state:st?JSON.parse(st):null,kerf:g('exportKerf')?g('exportKerf').checked:true,optimize:!!(g('exportOptimize')&&g('exportOptimize').checked),tol:g('optTolerance')?+g('optTolerance').value:null})}catch(e){return JSON.stringify({error:String(e)})}})()`);
+      const info = raw ? JSON.parse(raw) : null;
+      if (!info?.state) { console.warn('Caja: Box no entregó sus medidas', raw && raw.slice(0, 200)); lz.log?.write?.('box', 'sin medidas: ' + String(raw).slice(0, 200)); return null; }
+      return info;
+    } catch (e) { console.warn('Caja: no se pudieron leer las medidas de Box', e); lz.log?.write?.('box', 'error leyendo medidas: ' + e.message); return null; }
+  }
   // Lo que se descarga en Box (SVG, PNG…) se puede llevar directo al Acomodo.
   lz.site?.onDownload(async (d) => {
     if (d.state !== 'completed') { toast(`No se completó la descarga de ${d.name}.`, 'warn'); return; }
@@ -147,20 +159,13 @@ export function initShell({lz, toast, importDesigns, busy, onShowNest, onFromBox
       sendArmed = 0;
       const files = await lz.site.readDownload(d.path);
       if (!files?.length) { toast('Box no entregó un SVG que se pueda cortar (si exportaste DXF o PDF, elige SVG).', 'warn', 8000); return; }
-      // Se guardan también las medidas y ajustes de la caja (para poder cambiar holgura, kerf, medidas… en el Acomodo).
-      let boxInfo = null;
-      try {
-        const wv = frames.get('box') || [...frames.values()].find((w) => /\/box\//.test(w.getURL?.() || ''));
-        const raw = wv ? await wv.executeJavaScript(`(()=>{try{const g=(i)=>document.getElementById(i);return JSON.stringify({state:JSON.parse(localStorage.getItem('lzbox-current')||'null'),kerf:g('exportKerf')?g('exportKerf').checked:true,optimize:!!(g('exportOptimize')&&g('exportOptimize').checked),tol:g('optTolerance')?+g('optTolerance').value:null})}catch(e){return null}})()`) : null;
-        boxInfo = raw ? JSON.parse(raw) : null;
-        if (!boxInfo?.state || files.some((f) => /probeta/i.test(f.name))) boxInfo = null;
-      } catch {}
+      const boxInfo = await readBoxInfo(files);
       show('nest'); await importDesigns(files, {fromBox: true, boxInfo}); onFromBox?.(files.length);
       return;
     }
     const design = /\.(svg|png|jpe?g|zip)$/i.test(d.name);
     toast(`${d.name} se guardó en Descargas.`, 'ok', 12000, [
-      ...(design ? [{label: 'Llevar al Acomodo', run: async () => { const f = await lz.site.readDownload(d.path); if (f?.length) { show('nest'); importDesigns(f, {fromBox: d.fromBox}); } }}] : []),
+      ...(design ? [{label: 'Llevar al Acomodo', run: async () => { const f = await lz.site.readDownload(d.path); if (f?.length) { show('nest'); importDesigns(f, {fromBox: d.fromBox, boxInfo: d.fromBox ? await readBoxInfo(f) : null}); } }}] : []),
       {label: 'Ver en la carpeta', run: () => lz.site.showFile(d.path)},
     ]);
   });

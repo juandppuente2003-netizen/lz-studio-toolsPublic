@@ -1,18 +1,18 @@
 {
  "app": "lz-nest",
- "version": "1.28.0",
+ "version": "1.28.1",
  "electron": "45.7.0",
  "files": {
   "main.js": {
-   "sha256": "eca212b8a47978c510fc04dfd96ef8af88e0b7a2f24b1c4e9d0a92840a1647c4",
-   "size": 62495
+   "sha256": "b5113f93ccbe8173ed3e84990228e069dddb57fa6f079874d6774433c9bcf321",
+   "size": 63724
   },
   "preload.js": {
    "sha256": "4e3e22ebf3374db4cac188585d489d919953b7c3e5602e16bb16ca1a70e297ce",
    "size": 4241
   },
   "package.json": {
-   "sha256": "e8af1b4a3a01c4e84b22bd004043e292f4af663e27ebc89e6cd3ac8117c9aeaf",
+   "sha256": "c590dbbbe4bb447f8bd0900962ade7fdcadb013cd0cd7d0f276aae08359f3ff1",
    "size": 1990
   },
   "build/icon.png": {
@@ -20,7 +20,7 @@
    "size": 30423
   },
   "renderer/.impeccable/hook.cache.json": {
-   "sha256": "fd5302ac0d8696492b9e2b71af71fff395c4e242ceee89551f5811acc206e3fd",
+   "sha256": "8dee97a8f0ae6e06b8a31de74446c11bfa4b95a8129c319a518df0dc8269f7a5",
    "size": 1140
   },
   "renderer/app.js": {
@@ -144,8 +144,8 @@
    "size": 24146
   },
   "renderer/changelog.js": {
-   "sha256": "359b6e3e5337c9aef1c4e85648c1bca0cadb20498eff1187fbcdf809439e4cf9",
-   "size": 1692
+   "sha256": "00ce2d11abda610c3eac8bea681306fa2cab25bd78c8e544c8acfbb2d7e21942",
+   "size": 1884
   },
   "renderer/connector/background.pyw": {
    "sha256": "b1388944f34d7504a75970a0104ccada105dbba5bde0a32c4a55e737d0df9ba2",
@@ -276,8 +276,8 @@
    "size": 4468
   },
   "renderer/shell.js": {
-   "sha256": "22919eb3ce32106d92fe141d9aca06879bf71e8e474feeb762df8f44edf6fe31",
-   "size": 14433
+   "sha256": "9405fc7a29234293184334d265dee2f3412a362559b33ac4280abc004695df40",
+   "size": 14984
   },
   "renderer/studio/geo.js": {
    "sha256": "ca7a5eceb5edce538550601f64b78e0c654290ea3b29232efdfe48e7aaf6b857",
@@ -324,6 +324,6 @@
    "size": 51907
   }
  },
- "notes": "Pestaña Caja en el Acomodo: ajusta medidas (exteriores o interiores), grosor, kerf, holguras y diente de la caja que mandaste desde Box y se vuelve a generar ahí mismo.",
- "published": "2026-12-17T20:39:05.100Z"
+ "notes": "Importar abre directo en la carpeta de la que más importas. La pestaña Caja también sale con «Llevar al Acomodo».",
+ "published": "2026-12-17T23:13:26.798Z"
 }
