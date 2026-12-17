@@ -24,7 +24,7 @@ def request(route, body=None):
                   headers={'Origin': ORIGIN, 'Authorization': 'Bearer ' + token,
                            'Content-Type': 'application/json'},
                   data=None if body is None else json.dumps(body).encode())
-    with urlopen(req, timeout=5) as response:
+    with urlopen(req, timeout=15) as response:
         value = json.load(response)
     if value.get('protocol') != PROTOCOL:
         raise RuntimeError('El puerto pertenece a otro servicio; no se modifico.')
@@ -34,7 +34,16 @@ def request(route, body=None):
 def stop_previous():
     if not listening():
         return
-    status = request('/status')
+    status = None
+    for _ in range(3):
+        try:
+            status = request('/status')
+            break
+        except (OSError, URLError):
+            time.sleep(1)
+    if status is None:
+        raise RuntimeError('El conector anterior no responde (puede estar trabado o ocupado). El inicio de Windows ya apunta '
+                           'a esta carpeta: guarda tus trabajos y REINICIA WINDOWS; al encender abrira el conector ' + VERSION + '.')
     if status.get('state') != 'idle':
         raise RuntimeError('Hay trabajo pendiente o estado incierto. Finalizalo antes de actualizar.')
     print('Cerrando conector ' + status.get('bridgeVersion', '?') + ' sin trabajo activo...')

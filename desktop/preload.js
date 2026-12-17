@@ -7,6 +7,9 @@ contextBridge.exposeInMainWorld('lz', {
     info: () => ipcRenderer.invoke('k40:info'),
     start: () => ipcRenderer.invoke('k40:start'),
     download: () => ipcRenderer.invoke('k40:download'),
+    ensure: () => ipcRenderer.invoke('k40:ensure'),
+    getPython: () => ipcRenderer.invoke('k40:python'),
+    onPrep: (fn) => { const h = (_e, t) => fn(t); ipcRenderer.on('k40:prep', h); return () => ipcRenderer.removeListener('k40:prep', h); },
   },
   files: {
     openDesigns: () => ipcRenderer.invoke('file:openSvg'),

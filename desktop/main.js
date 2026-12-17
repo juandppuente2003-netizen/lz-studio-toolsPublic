@@ -74,6 +74,103 @@ function connectorInstall() {
 }
 
 
+/* ------------------------------------------------------------ conector integrado (un clic, como K40 Whisperer)
+ * El conector viene dentro de la app (carpeta renderer/connector/). Al pulsar Conectar, LZ Nest:
+ *  1. si ya responde un conector de la misma versión, lo usa;
+ *  2. si responde uno viejo y está libre, lo cierra (/shutdown, igual que su instalador);
+ *  3. la primera vez prepara su Python (venv + paquetes) en la carpeta de la app;
+ *  4. lo abre en segundo plano (sin consola) y espera a que responda.
+ * Nunca abre el USB ni mueve la máquina: eso solo pasa con /connect, que pide el usuario.
+ * Al cerrar la app se cierra el conector si no hay trabajo (si hay, sigue para no cortar el trabajo).
+ */
+const k40Root = () => path.join(app.getPath('userData'), 'k40');
+// Va dentro de renderer/ para que llegue con las actualizaciones de código (solo se aceptan esas rutas).
+const bundledConnector = () => path.join(ROOT, 'renderer', 'connector');
+let embedded = null; // proceso que abrió esta app
+const sendPrep = (text) => { try { win?.webContents.send('k40:prep', text); } catch {} };
+function runCmd(cmd, args, opts = {}) {
+  return new Promise((resolve) => {
+    let out = '';
+    let child;
+    try { child = spawn(cmd, args, {windowsHide: true, ...opts}); } catch (e) { resolve({code: -1, out: String(e.message)}); return; }
+    child.stdout?.on('data', (d) => { out += d; if (out.length > 200000) out = out.slice(-100000); });
+    child.stderr?.on('data', (d) => { out += d; if (out.length > 200000) out = out.slice(-100000); });
+    child.on('error', (e) => resolve({code: -1, out: out + String(e.message)}));
+    child.on('close', (code) => resolve({code, out}));
+  });
+}
+async function findPython() {
+  for (const [cmd, pre] of [['py', ['-3']], ['python', []], ['python3', []]]) {
+    const r = await runCmd(cmd, [...pre, '-c', 'import sys;print(sys.version_info[0]*100+sys.version_info[1])']);
+    if (r.code === 0 && Number(r.out.trim().split(/\s+/).pop()) >= 310) return [cmd, pre];
+  }
+  return null;
+}
+function embeddedVersion() { try { return JSON.parse(fs.readFileSync(path.join(bundledConnector(), 'version.json'), 'utf8')).version; } catch { return null; } }
+async function ensureRuntime() {
+  const src = bundledConnector(), root = k40Root(), venv = path.join(root, 'venv'), appDir = path.join(root, 'app');
+  const win32 = process.platform === 'win32';
+  const pyw = win32 ? path.join(venv, 'Scripts', 'pythonw.exe') : path.join(venv, 'bin', 'python3'), py = win32 ? path.join(venv, 'Scripts', 'python.exe') : path.join(venv, 'bin', 'python3');
+  const req = fs.readFileSync(path.join(src, 'requirements.txt'), 'utf8'), stampFile = path.join(venv, 'lz-requirements.txt');
+  fs.mkdirSync(root, {recursive: true});
+  let stamp = ''; try { stamp = fs.readFileSync(stampFile, 'utf8'); } catch {}
+  if (!fs.existsSync(pyw) || stamp !== req) {
+    sendPrep('Preparando el conector (solo la primera vez, 1 a 3 minutos)…');
+    const python = await findPython();
+    if (!python) throw Object.assign(Error('Falta Python en esta computadora (se instala una sola vez). Descárgalo de python.org, marca «Add python.exe to PATH» al instalar y vuelve a pulsar Conectar.'), {code: 'NOPYTHON'});
+    if (!fs.existsSync(py)) {
+      const r = await runCmd(python[0], [...python[1], '-m', 'venv', venv]);
+      if (r.code !== 0) throw Error('No se pudo preparar Python para el conector: ' + r.out.slice(-300));
+    }
+    sendPrep('Descargando los componentes del conector (solo la primera vez)…');
+    const r = await runCmd(py, ['-m', 'pip', 'install', '--disable-pip-version-check', '-r', path.join(src, 'requirements.txt')]);
+    if (r.code !== 0) throw Error('No se pudieron instalar los componentes del conector (¿hay internet?): ' + r.out.slice(-300));
+    fs.writeFileSync(stampFile, req);
+  }
+  // Código del conector: se copia de la app (cambia con cada actualización de LZ Nest).
+  fs.mkdirSync(appDir, {recursive: true});
+  for (const f of fs.readdirSync(src)) fs.copyFileSync(path.join(src, f), path.join(appDir, f));
+  return {pyw, script: path.join(appDir, 'background.pyw'), cwd: appDir};
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function healthy(timeout = 1500) { const h = await bridge('/health', undefined, timeout); return h.ok ? h.data : null; }
+async function startEmbedded() {
+  const want = embeddedVersion();
+  if (!want) return {ok: false, error: 'Esta versión de LZ Nest no trae el conector integrado.'};
+  if (process.platform !== 'win32' && !process.env.LZ_EMBED_TEST) return {ok: false, error: 'El conector integrado es para Windows.'};
+  try {
+    let h = await healthy();
+    if (h && h.bridgeVersion === want) return {ok: true, health: h};
+    if (h || (await bridge('/health', undefined, 1500)).timeout) {
+      // Uno anterior (o trabado) ocupa el puerto: se cierra solo si no tiene trabajo.
+      sendPrep(`Cerrando el conector ${h?.bridgeVersion || 'anterior'}…`);
+      const st = await bridge('/status', undefined, 5000);
+      if (st.ok && !['idle', 'prepared'].includes(st.data.state)) return {ok: false, error: `El conector ${h?.bridgeVersion || 'anterior'} tiene una operación activa. Termínala o cancélala y vuelve a pulsar Conectar.`};
+      await bridge('/shutdown', {}, 5000);
+      for (let i = 0; i < 40 && (await bridge('/health', undefined, 800)).status !== 0; i++) await sleep(250);
+      if ((await bridge('/health', undefined, 800)).ok) return {ok: false, error: `El conector ${h?.bridgeVersion || 'anterior'} no se cerró. Reinicia Windows y vuelve a pulsar Conectar.`};
+    }
+    const rt = await ensureRuntime();
+    sendPrep('Abriendo el conector…');
+    embedded = spawn(rt.pyw, [rt.script], {cwd: rt.cwd, detached: true, stdio: 'ignore', windowsHide: true});
+    embedded.on('error', () => {}); embedded.unref();
+    for (let i = 0; i < 80; i++) {
+      await sleep(250);
+      h = await healthy(1000);
+      if (h) return h.bridgeVersion === want ? {ok: true, health: h} : {ok: false, error: `Responde el conector ${h.bridgeVersion} en lugar del ${want}. Reinicia Windows y vuelve a pulsar Conectar.`};
+    }
+    return {ok: false, error: 'El conector no respondió. Revisa connector.log en ' + k40Folder()};
+  } catch (e) {
+    logLine?.('conector', e.message);
+    return {ok: false, error: e.message, code: e.code};
+  } finally { sendPrep(''); }
+}
+async function stopEmbedded() {
+  if (!embedded) return;
+  try { const st = await bridge('/status', undefined, 1500); if (st.ok && ['idle', 'prepared'].includes(st.data.state)) await bridge('/shutdown', {}, 1500); } catch {}
+  embedded = null;
+}
+
 /* ------------------------------------------------------------ apartados de la web (Box, Gorras, Termos…) */
 // Se cargan en vivo desde lzstudiotools.com: cada mejora de la web llega sola, sin reinstalar.
 const SITE = /^lzweb:\/\/site(\/|$)/;
@@ -472,7 +569,7 @@ app.whenReady().then(() => {
     if (!r.ok && route !== '/health' && route !== '/status') logLine('k40', `${route} → ${r.status} ${r.data?.error || r.data?.message || ''}`);
     return r;
   });
-  ipcMain.handle('k40:info', () => { const c = connectorInstall(); return {installed: c.installed, folder: c.folder, token: !!readToken(), platform: process.platform, download: CONNECTOR_ZIP}; });
+  ipcMain.handle('k40:info', () => { const c = connectorInstall(); return {installed: c.installed, folder: c.folder, token: !!readToken(), platform: process.platform, download: CONNECTOR_ZIP, embedded: embeddedVersion()}; });
   // Solo inicia el proceso del conector ya instalado (igual que el inicio con Windows). No mueve nada.
   ipcMain.handle('k40:start', async () => {
     const c = connectorInstall();
@@ -487,6 +584,8 @@ app.whenReady().then(() => {
     return {ok: false, error: 'El conector no respondió. Revisa connector.log en ' + c.folder};
   });
   ipcMain.handle('k40:download', () => shell.openExternal(CONNECTOR_ZIP));
+  ipcMain.handle('k40:ensure', () => startEmbedded());
+  ipcMain.handle('k40:python', () => shell.openExternal('https://www.python.org/downloads/windows/'));
 
   ipcMain.handle('file:openSvg', async () => {
     const r = await dialog.showOpenDialog(win, {title: 'Importar diseños', properties: ['openFile', 'multiSelections'], filters: [{name: 'Diseños', extensions: ['svg', 'png', 'jpg', 'jpeg']}]});
@@ -644,7 +743,7 @@ app.whenReady().then(() => {
 
   createWindow();
 });
-app.on('window-all-closed', () => { stopRemote(); app.quit(); });
+app.on('window-all-closed', async () => { stopRemote(); await stopEmbedded(); app.quit(); });
 
 function readDesignFile(p) {
   try {

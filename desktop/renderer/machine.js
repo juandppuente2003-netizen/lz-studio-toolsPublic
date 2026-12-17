@@ -39,6 +39,8 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
     if (PENDING.includes(s.state)) { active = true; lastState = s.state; startPolling(); }
   }
 
+  let noPython = false;
+  api.onPrep?.((t) => { if (t) setMsg(t); });
   function features() { return machine?.features || health?.features || []; }
   function versionProblem() {
     const f = features();
@@ -46,11 +48,25 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
     return missing.length ? `Actualiza el conector a 0.7.5 (responde ${health?.bridgeVersion || machine?.bridgeVersion || 'una versión anterior'}).` : '';
   }
 
+  // Un clic, como K40 Whisperer: si el conector no está abierto (o es viejo), la app abre el suyo y conecta.
+  // Una operación que quedó en error se restablece sola (no se reenvía nada) y se conecta.
   async function connect() {
     if (requesting || active || machine?.connected) return;
     requesting = true; paint(); setMsg('Conectando…');
     try {
-      const s = await call('/status');
+      if (api.ensure && (!health || versionProblem() || (info?.embedded && health.bridgeVersion !== info.embedded))) {
+        const r = await api.ensure();
+        if (!r.ok) { if (r.code === 'NOPYTHON') noPython = true; throw Error(r.error); }
+        noPython = false;
+        await probe();
+        if (!health) throw Error('El conector no respondió.');
+      }
+      let s = await call('/status');
+      if (s.state === 'error') {
+        setMsg('Restableciendo la sesión anterior (no se reenvía nada)…');
+        await call('/recover', {});
+        for (let i = 0; i < 60 && !['idle', 'prepared'].includes(s.state); i++) { await new Promise((r) => setTimeout(r, 250)); s = await call('/status'); }
+      }
       if (!REQUIRED.every((x) => s.features?.includes(x))) throw Error(`Actualiza el conector a 0.7.5. Está respondiendo ${s.bridgeVersion || 'una versión anterior'}.`);
       if (PENDING.includes(s.state)) { adopt(s); setMsg(s.message + ' Se recuperó la operación pendiente; no se reenvió.'); }
       else { machine = await call('/connect', {}); lastState = 'idle'; setMsg(machine.simulation ? 'Conectado en SIMULACIÓN: no se abre el USB.' : 'K40 conectada. Haz Home una vez para habilitar las flechas.'); }
@@ -249,15 +265,17 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
     const state = !health && !machine ? 'off' : busy && active ? 'busy' : connected ? (machine.simulation ? 'sim' : 'ok') : 'idle';
     for (const el of [card, pill]) { el.classList.toggle('ok', state === 'ok'); el.classList.toggle('sim', state === 'sim'); el.classList.toggle('busy', state === 'busy'); el.classList.toggle('err', state === 'off' && !!info); }
     const vp = health ? versionProblem() : '';
-    $('connTitle').textContent = !health && !machine ? 'Conector no iniciado' : connected ? (machine.simulation ? 'Conectado · SIMULACIÓN' : 'K40 conectada por USB') : 'Conector listo';
+    const embedded = !!(info?.embedded && api.ensure);
+    $('connTitle').textContent = !health && !machine ? (embedded ? 'K40 sin conectar' : 'Conector no iniciado') : connected ? (machine.simulation ? 'Conectado · SIMULACIÓN' : 'K40 conectada por USB') : embedded ? 'K40 sin conectar' : 'Conector listo';
     $('connDetail').textContent = !health && !machine
-      ? (info?.installed ? 'Está instalado pero no responde. Inícialo.' : info?.platform === 'win32' ? 'No está instalado en esta computadora. Descárgalo e instálalo una vez (INICIAR-LZ-BOX.bat).' : 'No responde en 127.0.0.1:17840.')
+      ? (embedded ? (noPython ? 'Falta Python (una sola vez). Pulsa «Instalar Python» y luego Conectar.' : 'Pulsa Conectar: LZ Nest abre su conector y la K40 por USB.') : info?.installed ? 'Está instalado pero no responde. Inícialo.' : info?.platform === 'win32' ? 'No está instalado en esta computadora. Descárgalo e instálalo una vez (INICIAR-LZ-BOX.bat).' : 'No responde en 127.0.0.1:17840.')
       : `Versión ${health?.bridgeVersion || machine?.bridgeVersion || '?'} · cama ${machine?.bed?.width || health?.bed?.width || '?'} × ${machine?.bed?.height || health?.bed?.height || '?'} mm${vp ? ' · ' + vp : ''}`;
     pill.querySelector('span').textContent = state === 'off' ? 'K40 · conector apagado' : state === 'busy' ? 'K40 · trabajando' : connected ? (machine.simulation ? 'K40 · simulación' : 'K40 · conectada') : 'K40 · sin conectar';
-    $('btnConnect').hidden = connected || (!health && !machine); $('btnConnect').disabled = busy;
+    $('btnConnect').hidden = connected || (!health && !machine && !embedded); $('btnConnect').disabled = busy;
     $('btnDisconnect').hidden = !connected; $('btnDisconnect').disabled = busy;
-    $('btnStartConnector').hidden = !!health || !!machine || !info?.installed; $('btnStartConnector').disabled = requesting;
-    $('btnGetConnector').hidden = !!health || !!machine || !!info?.installed;
+    $('btnStartConnector').hidden = embedded || !!health || !!machine || !info?.installed; $('btnStartConnector').disabled = requesting;
+    $('btnGetConnector').hidden = !!health || !!machine || (embedded ? !noPython : !!info?.installed);
+    { const b = $('btnGetConnector'), t = [...b.childNodes].reverse().find((n) => n.nodeType === 3), label = embedded ? 'Instalar Python' : 'Descargar conector'; if (t) { if (t.textContent.trim() !== label) t.textContent = label; } else b.append(label); }
     for (const id of ['jogUp', 'jogDown', 'jogLeft', 'jogRight']) $(id).disabled = !idle || !hasPosition();
     // Rotativo: el eje Y mueve el rodillo y no tiene final de carrera; Home lo haría girar sin parar.
     $('btnHome').disabled = !idle; $('btnHome').title = rotary() ? 'Home con rotativo: solo con el puente (eje Y) arriba en su tope, para que el rodillo no gire sin parar.' : 'Home: lleva el cabezal a la esquina superior izquierda';
@@ -285,7 +303,7 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
   $('btnConnect').onclick = connect;
   $('btnDisconnect').onclick = disconnect;
   $('btnStartConnector').onclick = startConnector;
-  $('btnGetConnector').onclick = () => api.download();
+  $('btnGetConnector').onclick = () => (info?.embedded && noPython && api.getPython ? api.getPython() : api.download());
   // Con rotativo el motor Y mueve el rodillo: Home solo termina si el puente quedó arriba tocando su tope.
   let rotaryHomeOk = false;
   $('btnHome').onclick = async () => {

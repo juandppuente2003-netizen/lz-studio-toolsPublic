@@ -1,3 +1,9 @@
+ACTUALIZACION 0.7.5
+Nuevo: con el riel desbloqueado puedes elegir que punto del diseno queda donde
+dejaste el cabezal (centro o cualquier esquina), como en K40 Whisperer.
+Si el instalador dice que el conector anterior no responde, reinicia Windows:
+el inicio automatico ya apunta a la carpeta nueva.
+
 ACTUALIZACION 0.7.4
 Nuevo: grabado hasta 500 mm/s (grabado de imagen y grabado vectorial).
 El corte sigue limitado a 100 mm/s desde Box.
