@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.16.2",
+ "version": "1.16.3",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 4000
   },
   "package.json": {
-   "sha256": "b35a5d928baca1c0151457e7ffcb043d8ba46aa4193c4378afffeb53097d56f1",
+   "sha256": "48ab4123f0eb94b37889e2f3d6e674137073d9862e56a67d06f7b3f2f6ba6205",
    "size": 1990
   },
   "build/icon.png": {
@@ -148,16 +148,16 @@
    "size": 13604
   },
   "renderer/studio/geo.js": {
-   "sha256": "9a0673f86d99259c83d447091852814b93851f2f76b45c6869b615b560f9e2c2",
-   "size": 14952
+   "sha256": "ca7a5eceb5edce538550601f64b78e0c654290ea3b29232efdfe48e7aaf6b857",
+   "size": 18767
   },
   "renderer/studio/studio.css": {
    "sha256": "68612cb3056777da7fb0672a65941b733cddd653997166b9dcfcf522066be197",
    "size": 12866
   },
   "renderer/studio/studio.js": {
-   "sha256": "0de236b1e94278176ad4bb21930aebbb47b333ae3f55524bf44761298ddddfc8",
-   "size": 126241
+   "sha256": "358af5e3640af3bbd3b44de92057e84fbf4d9ebe72afd817668cabf8c0f5e921",
+   "size": 130288
   },
   "renderer/studio.css": {
    "sha256": "72b9b48ff68ce7a978bd35f21e318c0c9abb7c41492bc3078447f81242a37978",
@@ -192,6 +192,6 @@
    "size": 51907
   }
  },
- "notes": "Diseño: Desagrupar separa el texto en letras y los resultados de buscatrazos en piezas (cada una con sus huecos).",
- "published": "2026-12-17T06:58:49.094Z"
+ "notes": "Diseño: Deformar texto y figuras (arco tipo gorra, arco superior/inferior, abombar, bandera, onda, subir, ojo de pez, perspectiva); el texto deformado sigue editable. Nombres en dos capas: espacio entre letras o números.",
+ "published": "2026-12-17T07:04:50.066Z"
 }
