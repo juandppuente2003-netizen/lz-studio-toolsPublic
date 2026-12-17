@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.16.3",
+ "version": "1.16.4",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 4000
   },
   "package.json": {
-   "sha256": "48ab4123f0eb94b37889e2f3d6e674137073d9862e56a67d06f7b3f2f6ba6205",
+   "sha256": "979ea67d133e4dfadbf78c67808e8e341f87e2c2b6ec11689292ce692f45bfca",
    "size": 1990
   },
   "build/icon.png": {
@@ -24,8 +24,8 @@
    "size": 679
   },
   "renderer/app.js": {
-   "sha256": "f5d7a193c1c1c95935118fdca6d3f032246f26d4032eb64f1b54db86218d6041",
-   "size": 232796
+   "sha256": "4498f087e86804890eb2e2aa3e087de0940c12f9843cc3b532802e8fd9ea7cb1",
+   "size": 232992
   },
   "renderer/camera.js": {
    "sha256": "e6e6d70bac987891a4dee30f761f410c8875695aaba8feebe50a94079ab94715",
@@ -76,16 +76,16 @@
    "size": 38033
   },
   "renderer/job-extra.js": {
-   "sha256": "96ac79518452e61fa1e6d612b768e1e5c86f31dbdaeb42bd52759ece93dbdb28",
-   "size": 19475
+   "sha256": "3fe7355592b41227db73484e0f43eba38145c50d3db5f296abf5d35805d65c5b",
+   "size": 20138
   },
   "renderer/lib/cut-optimizer.js": {
    "sha256": "97aa03cc16a30e1091c057da8e08def41e1d14e86127249947d7a2092abba0bd",
    "size": 14411
   },
   "renderer/lib/job-ops.js": {
-   "sha256": "429e878c41706b1c51746a544feaaecba31294ccf277479928076912447e6feb",
-   "size": 29363
+   "sha256": "f8de72729a0ad8b0dd3bc4c8ab0e5515432766ee472052c6314b5184cab87d37",
+   "size": 31401
   },
   "renderer/lib/svg-import.js": {
    "sha256": "b4bbcbfd77db6d63b01d564bc96fdaee0cb989ca03f0a9ce5c0803f5c87821a5",
@@ -192,6 +192,6 @@
    "size": 51907
   }
  },
- "notes": "Diseño: Deformar texto y figuras (arco tipo gorra, arco superior/inferior, abombar, bandera, onda, subir, ojo de pez, perspectiva); el texto deformado sigue editable. Nombres en dos capas: espacio entre letras o números.",
- "published": "2026-12-17T07:04:50.066Z"
+ "notes": "Grabados grandes: si el área es muy grande para la resolución, la app la manda en franjas seguidas en lugar de marcar error.",
+ "published": "2026-12-17T07:14:18.282Z"
 }

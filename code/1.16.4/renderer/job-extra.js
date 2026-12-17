@@ -95,33 +95,36 @@ export function ditherFS(gray, w, h) {
  * Rasteriza una operación de grabado. Sin medio tono: umbral (todo lo oscuro se graba).
  * Con medio tono: se dibuja a la resolución de medio tono, se aplica la curva, se trama y se lleva al paso de línea.
  */
+export const ENGRAVE_MAX_PIXELS = 200e6;
 export async function renderEngrave(area, op, {rasterSVG, rasterPixels, sweepStats}, doc = globalThis.document) {
   const {widthPx, heightPx, pitch} = rasterPixels(area, op.step);
-  if (widthPx * heightPx > 16e6) throw Error(`${op.name}: el área supera 16 millones de puntos. Usa un paso de línea mayor.`);
+  if (widthPx * heightPx > ENGRAVE_MAX_PIXELS) throw Error(`${op.name}: el área es demasiado grande para esa resolución (${widthPx} × ${heightPx} puntos). Usa una resolución menor.`);
   const s = {...DEFAULT_ENGRAVE, ...(op.engrave || {})};
-  const draw = async (w, h, tone) => {
-    const url = URL.createObjectURL(new Blob([rasterSVG(area, {widthPx: w, heightPx: h}, {tone})], {type: 'image/svg+xml'}));
+  // Se dibuja por franjas horizontales: un lienzo gigante (toda la cama a alta resolución) no cabe en memoria.
+  const BAND = 8e6;
+  const draw = async (w, h, tone, y0 = 0, rows = h) => {
+    const sy = area.height / h, sub = {...area, y: area.y + y0 * sy, height: rows * sy};
+    const url = URL.createObjectURL(new Blob([rasterSVG(sub, {widthPx: w, heightPx: rows}, {tone})], {type: 'image/svg+xml'}));
     try {
       const img = new Image(); img.decoding = 'async'; img.src = url; await img.decode();
-      const c = doc.createElement('canvas'); c.width = w; c.height = h;
+      const c = doc.createElement('canvas'); c.width = w; c.height = rows;
       const ctx = c.getContext('2d', {willReadFrequently: true});
-      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); ctx.drawImage(img, 0, 0, w, h);
-      const d = ctx.getImageData(0, 0, w, h).data, g = new Uint8ClampedArray(w * h);
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, rows); ctx.drawImage(img, 0, 0, w, rows);
+      const d = ctx.getImageData(0, 0, w, rows).data, g = new Uint8ClampedArray(w * rows);
       for (let i = 0, j = 0; j < g.length; i += 4, j++) g[j] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
       return g;
     } finally { URL.revokeObjectURL(url); }
   };
+  const bands = async (w, h, tone, each) => { const per = Math.max(1, Math.floor(BAND / w)); for (let y0 = 0; y0 < h; y0 += per) { const rows = Math.min(per, h - y0); each(await draw(w, h, tone, y0, rows), y0, rows); } };
   let bits;
   if (!s.halftone) {
-    const g = await draw(widthPx, heightPx, 'solid');
     bits = new Uint8Array(widthPx * heightPx);
-    for (let i = 0; i < bits.length; i++) bits[i] = g[i] < 128 ? 1 : 0;
+    await bands(widthPx, heightPx, 'solid', (g, y0) => { const o = y0 * widthPx; for (let i = 0; i < g.length; i++) bits[o + i] = g[i] < 128 ? 1 : 0; });
   } else {
     const scanDpi = 25.4 / pitch, dpi = Math.min(s.dpi, scanDpi);
     const hw = Math.max(1, Math.round(widthPx * dpi / scanDpi)), hh = Math.max(1, Math.round(heightPx * dpi / scanDpi));
-    const g = await draw(hw, hh, 'gray'), {lut} = halftoneCurve(s.black, s.white, s.transition);
-    for (let i = 0; i < g.length; i++) g[i] = lut[g[i]];
-    const small = ditherFS(g, hw, hh);
+    const {lut} = halftoneCurve(s.black, s.white, s.transition), small = new Uint8Array(hw * hh);
+    await bands(hw, hh, 'gray', (g, y0, rows) => { for (let i = 0; i < g.length; i++) g[i] = lut[g[i]]; small.set(ditherFS(g, hw, rows), y0 * hw); });
     // Puntos del medio tono llevados a la rejilla del paso de línea (vecino más cercano).
     bits = new Uint8Array(widthPx * heightPx);
     for (let y = 0; y < heightPx; y++) { const sy = Math.min(hh - 1, Math.floor(y * hh / heightPx)); for (let x = 0; x < widthPx; x++) bits[y * widthPx + x] = small[sy * hw + Math.min(hw - 1, Math.floor(x * hw / widthPx))]; }
