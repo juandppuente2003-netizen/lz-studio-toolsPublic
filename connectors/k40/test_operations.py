@@ -102,6 +102,21 @@ class ValidationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_job_v2(bad, BED)
 
+    def test_reference_point_goes_to_head(self):
+        ref = combined(); ref['reference'] = [80, 40]       # un punto interior (p. ej. el centro)
+        job = validate_job_v2(ref, BED)
+        x0, y0, x1, y1 = bounds_v2(job)
+        placed = place_v2(job, [100, 100], BED)
+        px0, py0, _, _ = bounds_v2(placed)
+        self.assertAlmostEqual(px0, 100 - (80 - x0)); self.assertAlmostEqual(py0, 100 - (40 - y0))
+        with self.assertRaises(ValueError):                  # con posición conocida no puede salir por arriba
+            place_v2(job, [10, 5], BED)
+        manual = place_v2(job, [0, 0], BED, manual=True)     # riel suelto: relativo al cabezal, puede ser negativo
+        self.assertLess(bounds_v2(manual)[0], 0)
+        out = combined(); out['reference'] = [400, 40]
+        with self.assertRaises(ValueError):
+            validate_job_v2(out, BED)
+
 
 class CompileTests(unittest.TestCase):
     @classmethod
