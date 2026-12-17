@@ -265,3 +265,57 @@ export function weld(item) {
   try { acc = comp.unite(new pp.Path({insert: false}), {insert: false}); } catch { acc = comp; }
   return acc || comp;
 }
+
+/* ------------------------------------------------------------ deformar (arco, bandera, onda…) */
+export const WARPS = [
+  ['arch', 'Arco (letras en curva, como gorra)'], ['arc', 'Arco simple'], ['arcUpper', 'Arco superior'], ['arcLower', 'Arco inferior'],
+  ['bulge', 'Abombar'], ['pinch', 'Comprimir al centro'], ['flag', 'Bandera'], ['wave', 'Onda'], ['rise', 'Subir'], ['fisheye', 'Ojo de pez'],
+  ['perspective', 'Perspectiva'],
+];
+/** Función que deforma un punto dentro de la caja b. bend de -1 a 1. */
+export function warpFn(style, bend, b) {
+  const pp = P(); const w = b.width, h = b.height, cx = b.center.x, cy = b.center.y;
+  const k = Math.max(-1, Math.min(1, bend));
+  const uv = (p) => [(p.x - cx) / (w / 2 || 1), (p.y - cy) / (h / 2 || 1)];
+  switch (style) {
+    case 'arch': {
+      if (Math.abs(k) < 1e-3) return (p) => p;
+      const tmax = k * Math.PI / 2, R = (w / 2) / Math.abs(tmax), s = Math.sign(k);
+      return (p) => { const [u] = uv(p); const t = u * Math.abs(tmax); const r = R - s * (p.y - cy); return new pp.Point(cx + r * Math.sin(t), cy + s * (R - r * Math.cos(t)) ); };
+    }
+    case 'arc': return (p) => { const [u] = uv(p); return new pp.Point(p.x, p.y - k * h * 0.5 * (1 - u * u)); };
+    case 'arcUpper': return (p) => { const [u, v] = uv(p); return new pp.Point(p.x, p.y - k * h * 0.5 * (1 - u * u) * (1 - v) / 2); };
+    case 'arcLower': return (p) => { const [u, v] = uv(p); return new pp.Point(p.x, p.y + k * h * 0.5 * (1 - u * u) * (1 + v) / 2); };
+    case 'bulge': return (p) => { const [u, v] = uv(p); return new pp.Point(p.x, p.y + k * h * 0.5 * (1 - u * u) * v); };
+    case 'pinch': return (p) => { const [u, v] = uv(p); return new pp.Point(p.x, p.y - k * h * 0.4 * (1 - u * u) * v); };
+    case 'flag': return (p) => { const [u] = uv(p); return new pp.Point(p.x, p.y + k * h * 0.3 * Math.sin(u * Math.PI)); };
+    case 'wave': return (p) => { const [u, v] = uv(p); return new pp.Point(p.x, p.y + k * h * 0.25 * Math.sin(u * Math.PI * 2) * (1 + v * 0.0)); };
+    case 'rise': return (p) => { const [u] = uv(p); return new pp.Point(p.x, p.y - k * h * 0.5 * u); };
+    case 'fisheye': return (p) => { const [u, v] = uv(p); const f = 1 + k * 0.45 * Math.max(0, 1 - (u * u + v * v) / 2); return new pp.Point(cx + (p.x - cx) * f, cy + (p.y - cy) * f); };
+    case 'perspective': return (p) => { const [, v] = uv(p); const f = 1 - k * 0.45 * (1 - v) / 2; return new pp.Point(cx + (p.x - cx) * f, p.y); };
+    default: return (p) => p;
+  }
+}
+/** Deforma un elemento (texto, figura o grupo) en su lugar. */
+export function warpItem(item, style, bend) {
+  const pp = P(); const b = item.bounds; if (!b.width || !b.height) return item;
+  const f = warpFn(style, bend, b); const step = Math.max(b.width, b.height) / 260, tol = step / 6;
+  const walk = (it) => {
+    if (it instanceof pp.Path) {
+      // Se muestrea todo el contorno (también las rectas, para que se curven) conservando las esquinas,
+      // se deforma punto por punto y se quitan los puntos que sobran sin redondear esquinas.
+      const pts = [];
+      for (const c of it.curves) {
+        const n = Math.max(1, Math.ceil(c.length / step));
+        for (let i = 0; i < n; i++) { const q = c.getPointAtTime(i / n); pts.push([q.x, q.y]); }
+      }
+      if (!it.closed && it.lastSegment) pts.push([it.lastSegment.point.x, it.lastSegment.point.y]);
+      if (pts.length < 2) return;
+      const moved = pts.map(([x, y]) => { const q = f(new pp.Point(x, y)); return [q.x, q.y]; });
+      const clean = moved.length > 4 ? rdp(it.closed ? [...moved, moved[0]] : moved, tol) : moved;
+      it.segments = (it.closed ? clean.slice(0, -1) : clean).map((q) => new pp.Segment(new pp.Point(q[0], q[1])));
+    } else if (it.children) for (const c of [...it.children]) walk(c);
+  };
+  walk(item);
+  return item;
+}

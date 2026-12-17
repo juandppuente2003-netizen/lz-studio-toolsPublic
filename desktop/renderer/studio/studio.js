@@ -5,7 +5,7 @@
  * nombres en dos capas). Exporta SVG, PNG, JPG, PDF y DXF, y manda el diseño al Acomodo.
  */
 import {ICONS} from '../vendor/icons.js';
-import {P, itemRings, ringsToItem, solidRings, clipRings, offsetRegion, smoothRings, roundCorners, vectorize, textPath} from './geo.js';
+import {P, itemRings, ringsToItem, solidRings, clipRings, offsetRegion, smoothRings, roundCorners, vectorize, textPath, WARPS, warpItem} from './geo.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
@@ -567,7 +567,9 @@ export function initStudio(ctx) {
     layer.addChild(path);
     path.fillColor = replace ? firstStyled(replace)?.fillColor || st.fill : st.fill || '#000000';
     path.strokeColor = replace ? firstStyled(replace)?.strokeColor || null : st.stroke; path.strokeWidth = replace ? firstStyled(replace)?.strokeWidth || 0 : st.stroke ? st.sw : 0;
-    path.data = {text: {...spec}, rot: replace?.data?.rot || 0};
+    const warp = replace?.data?.warp || spec.warp || null;
+    if (warp && warp.bend) warpItem(path, warp.style, warp.bend);
+    path.data = {text: {...spec}, rot: replace?.data?.rot || 0, warp};
     if (replace) { path.insertAbove(replace); if (path.data.rot) path.rotate(path.data.rot); path.position = replace.bounds.center; replace.remove(); }
     else if (path.bounds.width) path.bounds.topLeft = at.subtract(new pp.Point(0, path.bounds.height * 0.8));
     st.lastFont = spec.file;
@@ -799,6 +801,32 @@ export function initStudio(ctx) {
     if (it.data.rot) nu.rotate(it.data.rot, c);
     it.segments = nu.segments; it.closed = true; it.data.shape = s; commit('Figura cambiada');
   }
+  /** Deformar (envolvente): arco, bandera, onda… El texto sigue siendo editable con su deformación. */
+  async function warpDialog() {
+    const items = shapesOnly(); if (!items.length) { toast('Elige un texto o una figura para deformar.', 'info'); return; }
+    const first = items[0];
+    const style = el('select'); for (const [k, t] of WARPS) style.append(new Option(t, k)); style.value = first.data?.warp?.style || st.warpStyle || 'arch';
+    const bend = el('input'); bend.type = 'range'; bend.min = -100; bend.max = 100; bend.value = first.data?.warp ? Math.round(first.data.warp.bend * 100) : st.warpBend ?? 40;
+    const num = el('input'); num.type = 'number'; num.min = -100; num.max = 100; num.value = bend.value; num.style.width = '70px';
+    const prev = el('div', 'ds-names-prev');
+    const lab = (t, n) => { const l = el('label', 'ds-field', t); l.append(n); return l; };
+    const row = el('div', 'ds-row'); row.append(lab('Curvatura (%)', bend), lab(' ', num));
+    // Para el texto se parte del texto sin deformar; para figuras, de la figura actual.
+    const base = async (it) => { if (it.data?.text) { const p = await textPath(lz, it.data.text); p.fillColor = firstStyled(it)?.fillColor || '#000'; return p; } const c = it.clone({insert: false}); return c; };
+    let t = 0;
+    const upd = () => { clearTimeout(t); t = setTimeout(async () => { const g = new pp.Group({insert: false}); for (const it of items.slice(0, 6)) { const c = await base(it); warpItem(c, style.value, Number(bend.value) / 100); g.addChild(c); } prev.replaceChildren(svgThumb(g)); g.remove(); }, 120); };
+    bend.oninput = () => { num.value = bend.value; upd(); }; num.oninput = () => { bend.value = num.value; upd(); }; style.onchange = upd; upd();
+    const r = await modal('Deformar', [lab('Estilo', style), row, prev, el('p', 'note', 'Negativo = hacia el otro lado. El texto deformado se puede seguir editando (cambia letras, fuente o tamaño y conserva la deformación). Para quitarla pon 0.')], [{label: 'Cancelar', value: 'no'}, {label: 'Aplicar', value: 'ok', kind: 'primary'}]);
+    if (r !== 'ok') return;
+    st.warpStyle = style.value; st.warpBend = Number(bend.value);
+    const w = {style: style.value, bend: Number(bend.value) / 100};
+    const out = [];
+    for (const it of items) {
+      if (it.data?.text) { const center = it.bounds.center; it.data.warp = w; const nu = await makeText({...it.data.text}, it.bounds.topLeft, it); if (nu) { nu.data.warp = w; nu.position = center; out.push(nu); } }
+      else { warpItem(it, w.style, w.bend); delete it.data.shape; out.push(it); }
+    }
+    setSel(out); commit('Deformado');
+  }
   function closePath() { for (const it of shapesOnly()) for (const p of pathsOf(it)) if (!p.closed) p.closed = true; commit('Trazo cerrado'); }
   function scissors() {
     // Corta los trazos en los nodos seleccionados.
@@ -921,6 +949,7 @@ export function initStudio(ctx) {
     const weldC = el('input'); weldC.type = 'checkbox'; weldC.checked = st.namesWeld ?? true;
     const weedC = el('input'); weedC.type = 'checkbox'; weedC.checked = st.namesWeed ?? true;
     const gap = el('input'); gap.type = 'number'; gap.value = st.namesGap ?? 6; gap.step = 1;
+    const lsp = el('input'); lsp.type = 'number'; lsp.value = st.namesLsp ?? 0; lsp.step = 0.1; lsp.title = 'Espacio entre letras o números, en mm del tamaño final (negativo = más juntas)';
     const prev = el('div', 'ds-names-prev'); prev.textContent = 'Vista previa…';
     const row = (...kids) => { const r = el('div', 'ds-row'); r.append(...kids); return r; };
     const lab = (t, n) => { const l = el('label', 'ds-field', t); l.append(n); return l; };
@@ -930,25 +959,33 @@ export function initStudio(ctx) {
     const body = [dl, el('div', 'ds-cols')];
     const left = el('div', 'ds-col'), right = el('div', 'ds-col');
     left.append(lab('Nombres (uno por renglón)', names), f1.wrap, lab('Color capa 1', c1), l2wrap);
-    right.append(row(lab('Tamaño', sizeMode)), row(lab('Ancho (mm)', sw), lab('Alto (mm)', shh)), row(lab('Separación (mm)', gap)), (() => { const l = el('label', 'check'); l.append(weldC, document.createTextNode(' Soldar letras (para letra cursiva)')); return l; })(), (() => { const l = el('label', 'check'); l.append(weedC, document.createTextNode(' Marco de depilado por nombre')); return l; })(), prev);
+    right.append(row(lab('Tamaño', sizeMode)), row(lab('Ancho (mm)', sw), lab('Alto (mm)', shh)), row(lab('Espacio entre letras (mm)', lsp), lab('Separación entre nombres (mm)', gap)), (() => { const l = el('label', 'check'); l.append(weldC, document.createTextNode(' Soldar letras (para letra cursiva)')); return l; })(), (() => { const l = el('label', 'check'); l.append(weedC, document.createTextNode(' Marco de depilado por nombre')); return l; })(), prev);
     body[1].append(left, right);
     let pT = 0;
     const upd = () => { paintMode(); clearTimeout(pT); pT = setTimeout(async () => { try { const g = await buildNames(true); prev.replaceChildren(g ? svgThumb(g) : el('span', 'note', 'Escribe al menos un nombre.')); g?.remove(); } catch (e) { prev.textContent = e.message; } }, 250); };
-    for (const n of [names, c1, mode, off, c2, sh, sizeMode, sw, shh, weldC, weedC, gap]) n.addEventListener('input', upd);
-    const opts = () => ({names: names.value.split('\n').map((s) => s.trim()).filter(Boolean), f1: f1.get(), c1: c1.value, mode: mode.value, off: Number(off.value) || 0, f2: f2.get(), c2: c2.value, shadow: sh.value.split(',').map((v) => Number(v) || 0), sizeMode: sizeMode.value, w: Number(sw.value) || 100, h: Number(shh.value) || 25, weld: weldC.checked, weed: weedC.checked, gap: Number(gap.value) || 0});
+    for (const n of [names, c1, mode, off, c2, sh, sizeMode, sw, shh, weldC, weedC, gap, lsp]) n.addEventListener('input', upd);
+    const opts = () => ({names: names.value.split('\n').map((s) => s.trim()).filter(Boolean), f1: f1.get(), c1: c1.value, mode: mode.value, off: Number(off.value) || 0, f2: f2.get(), c2: c2.value, shadow: sh.value.split(',').map((v) => Number(v) || 0), sizeMode: sizeMode.value, w: Number(sw.value) || 100, h: Number(shh.value) || 25, weld: weldC.checked, weed: weedC.checked, gap: Number(gap.value) || 0, lsp: Number(lsp.value) || 0});
     async function buildNames(preview) {
       const o = opts(); if (!o.names.length || !o.f1) return null;
       const list2 = preview ? o.names.slice(0, 4) : o.names;
       const out = new pp.Group({insert: false}); let y = 0;
       for (const name of list2) {
-        const spec = (f) => ({text: name, file: f.file, family: f.family, size: 20, spacing: 0, lineGap: 1.2, align: 'left', arc: 0, weld: o.weld});
-        const top = await textPath(lz, spec(o.f1)); top.fillColor = o.c1;
-        let back = null;
-        if (o.mode === 'font' && o.f2) { back = await textPath(lz, spec(o.f2)); back.translate(new pp.Point(o.shadow[0] || 0, o.shadow[1] || 0)); }
-        const g = new pp.Group({insert: false, children: back ? [back, top] : [top]});
-        // tamaño
-        const b0 = g.bounds; let k = 1;
-        if (o.sizeMode === 'height') k = o.h / b0.height; else if (o.sizeMode === 'width') k = o.w / b0.width; else k = Math.min(o.w / b0.width, o.h / b0.height);
+        // El espacio entre letras se da en mm del tamaño final: se arma una vez para saber la escala y se ajusta.
+        const make = async (sp) => {
+          const spec = (f) => ({text: name, file: f.file, family: f.family, size: 20, spacing: sp, lineGap: 1.2, align: 'left', arc: 0, weld: o.weld});
+          const top = await textPath(lz, spec(o.f1)); top.fillColor = o.c1;
+          let back = null;
+          if (o.mode === 'font' && o.f2) { back = await textPath(lz, spec(o.f2)); }
+          const g = new pp.Group({insert: false, children: back ? [back, top] : [top]});
+          const b0 = g.bounds; let k = 1;
+          if (o.sizeMode === 'height') k = o.h / b0.height; else if (o.sizeMode === 'width') k = o.w / b0.width; else k = Math.min(o.w / b0.width, o.h / b0.height);
+          return {g, top, back, k};
+        };
+        let r1 = await make(0);
+        if (o.lsp) { for (let i = 0; i < 2; i++) { const r2 = await make(o.lsp / r1.k); r1 = r2; } }
+        const {g, top} = r1; let {back, k} = r1;
+        const b0 = g.bounds;
+        if (back && o.mode === 'font') back.translate(new pp.Point((o.shadow[0] || 0) / k, (o.shadow[1] || 0) / k));
         g.scale(k, b0.topLeft);
         if (o.mode === 'offset' && o.off > 0) { const rings = offsetRegion(solidRings(top), o.off); back = ringsToItem(rings); g.insertChild(0, back); }
         if (back) { back.fillColor = o.c2; back.strokeColor = null; back.data = {namesLayer: 2}; }
@@ -962,7 +999,7 @@ export function initStudio(ctx) {
     upd();
     const r = await modal('Nombres en dos capas (vinil / flock)', body, [{label: 'Cancelar', value: 'no'}, {label: 'Crear nombres', value: 'ok', kind: 'primary'}]);
     if (r !== 'ok') return;
-    const o = opts(); Object.assign(st, {lastNames: names.value, namesC1: o.c1, namesC2: o.c2, namesMode: o.mode, namesOff: o.off, namesShadow: sh.value, namesSizeMode: o.sizeMode, namesW: o.w, namesH: o.h, namesWeld: o.weld, namesWeed: o.weed, namesGap: o.gap});
+    const o = opts(); Object.assign(st, {lastNames: names.value, namesC1: o.c1, namesC2: o.c2, namesMode: o.mode, namesOff: o.off, namesShadow: sh.value, namesSizeMode: o.sizeMode, namesW: o.w, namesH: o.h, namesWeld: o.weld, namesWeed: o.weed, namesGap: o.gap, namesLsp: o.lsp});
     const all = await buildNames(false); if (!all) return;
     const L2 = o.mode !== 'none' ? newLayer('Nombres · capa 2 (fondo)', {color: o.c2}) : null;
     const L1 = newLayer('Nombres · capa 1 (frente)', {color: o.c1});
@@ -1231,7 +1268,7 @@ export function initStudio(ctx) {
       const b = el('button', 'ds-ib'); b.type = 'button'; b.title = t; b.setAttribute('aria-label', t); b.innerHTML = icon(ic); b.onclick = () => pathfinder(k); pf.append(b);
     }
     const ops = $('dsPathOps'); ops.replaceChildren();
-    for (const [t, fn, tip] of [['Contorno…', offsetSel, 'Contorno desplazado (offset): silueta alrededor'], ['Solidificar', solidify, 'Convierte líneas en figuras rellenas (expandir trazo)'], ['Esquinas…', () => roundSel(), 'Redondear esquinas'], ['Simplificar…', simplifySel, 'Menos nodos, curvas más suaves']]) { const b = el('button', 'btn small', t); b.type = 'button'; b.title = tip; b.onclick = fn; ops.append(b); }
+    for (const [t, fn, tip] of [['Deformar…', warpDialog, 'Arco, bandera, onda, abombar… para texto y figuras'], ['Contorno…', offsetSel, 'Contorno desplazado (offset): silueta alrededor'], ['Solidificar', solidify, 'Convierte líneas en figuras rellenas (expandir trazo)'], ['Esquinas…', () => roundSel(), 'Redondear esquinas'], ['Simplificar…', simplifySel, 'Menos nodos, curvas más suaves']]) { const b = el('button', 'btn small', t); b.type = 'button'; b.title = tip; b.onclick = fn; ops.append(b); }
     // Color
     $('dsFillSw').onclick = () => pickColor('fill'); $('dsStrokeSw').onclick = () => pickColor('stroke');
     $('dsFillNone').onclick = () => setFill(null); $('dsStrokeNone').onclick = () => setStroke(null);
@@ -1343,7 +1380,8 @@ export function initStudio(ctx) {
       const a = one.firstSegment.point, c = one.lastSegment.point, len = a.getDistance(c), ang = -c.subtract(a).angle;
       bar.append(el('span', 'ds-sep'), numField('Largo', len, (v) => { one.lastSegment.point = a.add(new pp.Point({length: v, angle: -ang})); commit('Largo cambiado'); }, {unit: 'mm'}), numField('Ángulo', ang, (v) => { one.lastSegment.point = a.add(new pp.Point({length: len, angle: -v})); commit('Ángulo cambiado'); }, {step: 1, w: 56, unit: '°'}));
     } else if (one?.data?.shape && ['rect', 'polygon', 'star'].includes(one.data.shape.type)) bar.append(el('span', 'ds-sep'), ...shapeFields(one));
-    else if (one instanceof pp.Raster) bar.append(el('span', 'ds-sep'), btn('Vectorizar…', traceDialog, 'Convierte la imagen en vectores', 'wand-sparkles'), numField('Opacidad', one.opacity * 100, (v) => { one.opacity = Math.max(0.05, Math.min(1, v / 100)); commit(); }, {step: 5, w: 52, unit: '%'}));
+    if (one && !one.data?.text && !(one instanceof pp.Raster)) bar.append(btn('Deformar…', warpDialog, 'Arco, bandera, onda, abombar…', 'spline'));
+    if (one instanceof pp.Raster) bar.append(el('span', 'ds-sep'), btn('Vectorizar…', traceDialog, 'Convierte la imagen en vectores', 'wand-sparkles'), numField('Opacidad', one.opacity * 100, (v) => { one.opacity = Math.max(0.05, Math.min(1, v / 100)); commit(); }, {step: 5, w: 52, unit: '%'}));
     if (sel.length > 1) bar.append(el('span', 'ds-sep'), btn('Agrupar', group, 'Agrupar (Ctrl+G)', 'group'), btn('Unir', () => pathfinder('unite'), 'Unir en una figura', 'squares-unite'));
     if (one instanceof pp.Group || (one instanceof pp.CompoundPath && one.children.length > 1)) bar.append(el('span', 'ds-sep'), btn(one.data?.text ? 'Separar letras' : 'Desagrupar', ungroup, one.data?.text ? 'Cada letra queda como pieza suelta (el texto pasa a curvas)' : 'Desagrupar / separar piezas (Ctrl+Mayús+G)', 'ungroup'));
   }
@@ -1372,7 +1410,7 @@ export function initStudio(ctx) {
       numField('Arco', t.arc || 0, (v) => updateText(sel.find((x) => x.data?.text) || it, {arc: v}), {w: 58, unit: 'mm', title: 'Radio del arco: 0 = recto, positivo = hacia arriba, negativo = hacia abajo (gorras, sellos, logos redondos)'}));
     const al = el('select', 'ds-mini'); al.append(new Option('Izquierda', 'left'), new Option('Centro', 'center'), new Option('Derecha', 'right')); al.value = t.align || 'left'; al.onchange = () => updateText(sel.find((x) => x.data?.text) || it, {align: al.value});
     const wl = el('label', 'check small'); const wc = el('input'); wc.type = 'checkbox'; wc.checked = !!t.weld; wc.onchange = () => updateText(sel.find((x) => x.data?.text) || it, {weld: wc.checked}); wl.append(wc, document.createTextNode(' Soldar')); wl.title = 'Une las letras que se tocan (letra cursiva)';
-    out.push(al, wl, btn('A curvas', toCurves, 'Convertir el texto en trazos editables (Ctrl+Mayús+O)'));
+    out.push(al, wl, btn('Deformar…', warpDialog, 'Arco, bandera, onda, abombar… (el texto sigue editable)', 'spline'), btn('A curvas', toCurves, 'Convertir el texto en trazos editables (Ctrl+Mayús+O)'));
     return out;
   }
 
@@ -1382,7 +1420,7 @@ export function initStudio(ctx) {
   const MENUS = () => [
     ['Archivo', [['Nuevo diseño…', () => newDoc(), 'Ctrl+N'], ['Abrir…', openDoc, 'Ctrl+O'], ['Guardar', () => save(), 'Ctrl+S'], ['Guardar como…', () => save(true), 'Ctrl+Mayús+S'], '-', ['Importar SVG o imagen…', importFiles, 'Ctrl+I'], ['Exportar (SVG, PNG, JPG, PDF, DXF)…', exportDialog, 'Ctrl+E'], '-', ['Mandar al Acomodo para cortar…', sendToNest, 'Ctrl+Enter']]],
     ['Editar', [['Deshacer', doUndo, 'Ctrl+Z'], ['Rehacer', doRedo, 'Ctrl+Y'], '-', ['Cortar', () => { copy(); del(); }, 'Ctrl+X'], ['Copiar', copy, 'Ctrl+C'], ['Pegar', () => paste(false), 'Ctrl+V'], ['Pegar en el mismo lugar', () => paste(true), 'Ctrl+Mayús+V'], ['Duplicar', duplicate, 'Ctrl+D'], ['Borrar', del, 'Supr'], '-', ['Seleccionar todo', selectAll, 'Ctrl+A'], ['Quitar selección', () => setSel([]), 'Esc']]],
-    ['Objeto', [['Agrupar', group, 'Ctrl+G'], ['Desagrupar', ungroup, 'Ctrl+Mayús+G'], '-', ['Traer al frente', () => arrange('front'), 'Ctrl+]'], ['Subir uno', () => arrange('up'), ']'], ['Bajar uno', () => arrange('down'), '['], ['Enviar atrás', () => arrange('back'), 'Ctrl+['], '-', ['Reflejar horizontal', () => flip(true), ''], ['Reflejar vertical', () => flip(false), ''], ['Girar 90°', () => rotateSel(90), ''], '-', ['Contorno desplazado (offset)…', offsetSel, ''], ['Solidificar (expandir trazo)', solidify, ''], ['Redondear esquinas…', () => roundSel(), ''], ['Simplificar trazos…', simplifySel, ''], ['Convertir a curvas', toCurves, 'Ctrl+Mayús+O'], '-', ['Bloquear', lockSel, 'Ctrl+L'], ['Desbloquear todo', unlockAll, '']]],
+    ['Objeto', [['Agrupar', group, 'Ctrl+G'], ['Desagrupar', ungroup, 'Ctrl+Mayús+G'], '-', ['Traer al frente', () => arrange('front'), 'Ctrl+]'], ['Subir uno', () => arrange('up'), ']'], ['Bajar uno', () => arrange('down'), '['], ['Enviar atrás', () => arrange('back'), 'Ctrl+['], '-', ['Reflejar horizontal', () => flip(true), ''], ['Reflejar vertical', () => flip(false), ''], ['Girar 90°', () => rotateSel(90), ''], '-', ['Contorno desplazado (offset)…', offsetSel, ''], ['Solidificar (expandir trazo)', solidify, ''], ['Deformar (arco, bandera, onda…)…', warpDialog, 'Ctrl+Alt+W'], ['Redondear esquinas…', () => roundSel(), ''], ['Simplificar trazos…', simplifySel, ''], ['Convertir a curvas', toCurves, 'Ctrl+Mayús+O'], '-', ['Bloquear', lockSel, 'Ctrl+L'], ['Desbloquear todo', unlockAll, '']]],
     ['Buscatrazos', [['Unir', () => pathfinder('unite'), ''], ['Restar el de enfrente', () => pathfinder('subtractFront'), ''], ['Intersectar', () => pathfinder('intersect'), ''], ['Excluir', () => pathfinder('exclude'), ''], ['Dividir', () => pathfinder('divide'), '']]],
     ['Imagen', [['Importar imagen…', importFiles, ''], ['Vectorizar imagen…', traceDialog, '']]],
     ['Vinil', [['Nombres en dos capas…', namesDialog, ''], '-', ['Separar por colores (una capa por vinil)', separateColors, ''], ['Quitar lo que queda debajo (encimado)…', knockout, ''], ['Marcos de depilado…', weedBoxes, ''], ['Marcas de registro', regMarks, ''], '-', ['Exportar cada capa para el plotter…', () => { st.expScope = 'layers'; exportDialog(); }, '']]],
@@ -1417,7 +1455,7 @@ export function initStudio(ctx) {
   }
   function contextMenu(e, ev) {
     const hit = hitItem(ev.pt); if (hit && !sel.includes(hit.item)) setSel([hit.item]);
-    const items = sel.length ? [['Copiar', copy, 'Ctrl+C'], ['Pegar', () => paste(false), 'Ctrl+V'], ['Duplicar', duplicate, 'Ctrl+D'], ['Borrar', del, 'Supr'], '-', ['Agrupar', group, 'Ctrl+G'], ['Desagrupar', ungroup, ''], ['Traer al frente', () => arrange('front'), ''], ['Enviar atrás', () => arrange('back'), ''], '-', ['Unir', () => pathfinder('unite'), ''], ['Contorno desplazado…', offsetSel, ''], ['Solidificar', solidify, ''], ['Convertir a curvas', toCurves, ''], ...(sel.some((s) => s instanceof pp.Raster) ? [['Vectorizar imagen…', traceDialog, '']] : []), '-', ['Mandar al Acomodo…', sendToNest, '']]
+    const items = sel.length ? [['Copiar', copy, 'Ctrl+C'], ['Pegar', () => paste(false), 'Ctrl+V'], ['Duplicar', duplicate, 'Ctrl+D'], ['Borrar', del, 'Supr'], '-', ['Agrupar', group, 'Ctrl+G'], ['Desagrupar', ungroup, ''], ['Traer al frente', () => arrange('front'), ''], ['Enviar atrás', () => arrange('back'), ''], '-', ['Unir', () => pathfinder('unite'), ''], ['Deformar…', warpDialog, ''], ['Contorno desplazado…', offsetSel, ''], ['Solidificar', solidify, ''], ['Convertir a curvas', toCurves, ''], ...(sel.some((s) => s instanceof pp.Raster) ? [['Vectorizar imagen…', traceDialog, '']] : []), '-', ['Mandar al Acomodo…', sendToNest, '']]
       : [['Pegar', () => paste(false), 'Ctrl+V'], ['Seleccionar todo', selectAll, 'Ctrl+A'], '-', ['Ajustar a la ventana', fit, 'Ctrl+0'], ['Cuadrícula', toggleGrid, '']];
     showMenu(null, items, {x: e.clientX, y: e.clientY});
   }
@@ -1468,6 +1506,7 @@ export function initStudio(ctx) {
       if (ctrl && k === 'g') return go(e.shiftKey ? ungroup : group);
       if (ctrl && k === 'l') return go(lockSel);
       if (ctrl && e.shiftKey && k === 'o') return go(toCurves);
+      if (ctrl && e.altKey && k === 'w') return go(warpDialog);
       if (ctrl && (e.key === '0')) return go(fit);
       if (ctrl && e.key === '1') return go(() => { view.zoom = pxPerMm(); drawBoard(); drawRulers(); redraw(); });
       if (ctrl && (e.key === '+' || e.key === '=')) return go(() => zoomAt(1.25));
