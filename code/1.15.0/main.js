@@ -19,7 +19,7 @@ const {pathToFileURL} = require('node:url');
 const PORT = 17840;
 // Origen que el conector ya acepta (el de la web oficial): no hace falta cambiar el conector.
 const ORIGIN = 'https://www.lzstudiotools.com';
-const CONNECTOR_ZIP = 'https://raw.githubusercontent.com/juandppuente2003-netizen/lz-studio-toolsPublic/main/connectors/k40/LZ-K40-Windows.zip?v=0.7.5';
+const CONNECTOR_ZIP = 'https://raw.githubusercontent.com/juandppuente2003-netizen/lz-studio-toolsPublic/main/connectors/k40/LZ-K40-Windows.zip?v=0.7.6';
 // Código activo: el del instalador o uno más nuevo descargado sin instalador (ver boot.js).
 const CODE = global.__LZ_CODE || {root: __dirname, version: app.getVersion(), bundled: app.getVersion(), file: null};
 const ROOT = CODE.root, VERSION = CODE.version;

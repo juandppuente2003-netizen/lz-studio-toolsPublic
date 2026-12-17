@@ -113,7 +113,7 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
     } else if (s.state === 'sending') {
       const t = clock.total && s.operation === 'cut' ? timeLeft() : null;
       prog.hidden = false; prog.value = t ? t.pct : s.percent || 0;
-      setMsg(['home', 'jog', 'goto'].includes(s.operation) ? 'Moviendo cabezal…' : t ? `Cortando · ${t.text} · datos en la placa: ${s.percent || 0}%` : `Ejecutando · datos enviados a la placa: ${s.percent || 0}% (no es el avance físico).`);
+      setMsg(['home', 'jog', 'goto', 'visit'].includes(s.operation) ? 'Moviendo cabezal…' : t ? `Cortando · ${t.text} · datos en la placa: ${s.percent || 0}%` : `Ejecutando · datos enviados a la placa: ${s.percent || 0}% (no es el avance físico).`);
     } else if (s.state === 'sent' && s.canContinue) { prog.hidden = true; setMsg(s.message); }
     else if (s.state === 'sent') { const t = clock.total ? timeLeft() : null; prog.hidden = !t; if (t) prog.value = t.pct; setMsg(`Todos los datos llegaron a la placa. La máquina sigue trabajando hasta que indique fin.${t ? ' ' + t.text + '.' : ''}`); }
     else if (PENDING.includes(s.state)) { if (s.state === 'error') stopPolling(); setMsg(s.message, s.state === 'error'); }
@@ -276,7 +276,7 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
     $('btnStartConnector').hidden = embedded || !!health || !!machine || !info?.installed; $('btnStartConnector').disabled = requesting;
     $('btnGetConnector').hidden = !!health || !!machine || (embedded ? !noPython : !!info?.installed);
     { const b = $('btnGetConnector'), t = [...b.childNodes].reverse().find((n) => n.nodeType === 3), label = embedded ? 'Instalar Python' : 'Descargar conector'; if (t) { if (t.textContent.trim() !== label) t.textContent = label; } else b.append(label); }
-    for (const id of ['jogUp', 'jogDown', 'jogLeft', 'jogRight']) $(id).disabled = !idle || !hasPosition();
+    for (const id of ['jogUp', 'jogDown', 'jogLeft', 'jogRight']) $(id).disabled = !idle || !(hasPosition() || (manualOrigin() && machine?.features?.includes('manual-visit')));
     // Rotativo: el eje Y mueve el rodillo y no tiene final de carrera; Home lo haría girar sin parar.
     $('btnHome').disabled = !idle; $('btnHome').title = rotary() ? 'Home con rotativo: solo con el puente (eje Y) arriba en su tope, para que el rodillo no gire sin parar.' : 'Home: lleva el cabezal a la esquina superior izquierda';
     $('btnUnlock').disabled = !idle;
@@ -342,6 +342,7 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
     get idle() { return !!machine?.connected && !active && !requesting; },
     get sessionId() { return machine?.sessionId || null; },
     goto: (x, y) => motion('goto', x, y),
+    visit: (x, y) => motion('visit', x, y),
     unlock: () => motion('unlock'),
     run, cancel: () => control('cancel'),
     pulse,

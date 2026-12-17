@@ -1,10 +1,10 @@
 {
  "app": "lz-nest",
- "version": "1.14.0",
+ "version": "1.15.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
-   "sha256": "50052aea1b9001aaf23b4781c4744b817c0efaaa39175e1d811df26273983e0c",
+   "sha256": "3b5585b5bc4e8506bc4fb0a3cab0a1aafa2fd4b5482fd9824a3009436e5fd982",
    "size": 56845
   },
   "preload.js": {
@@ -12,7 +12,7 @@
    "size": 3509
   },
   "package.json": {
-   "sha256": "ee1ba75593bc02aa239be8e669e412b9e0d8d6a2c556196950d20225128fc1ce",
+   "sha256": "3a24c77f870367170afc7120541fcc377141016d922c30851d86d2829801993f",
    "size": 1966
   },
   "build/icon.png": {
@@ -20,12 +20,12 @@
    "size": 30423
   },
   "renderer/.impeccable/hook.cache.json": {
-   "sha256": "e6488329c3f40471188a3254e40815004aad01e3ff24b516b347b6ea4b4da0de",
+   "sha256": "ba57908530f90212633eb2a81628047232fed00aa5b63bd575b8837a75940763",
    "size": 518
   },
   "renderer/app.js": {
-   "sha256": "b214101f915f0983142e4b0a934d2c9f4ee11c3212c2a9fd369e3a4c78bf71ad",
-   "size": 231601
+   "sha256": "c583ed435b90999aaa6dc73a2bc5649cdf24e71238d59be6fbbb1bcb2b873e72",
+   "size": 231901
   },
   "renderer/camera.js": {
    "sha256": "e6e6d70bac987891a4dee30f761f410c8875695aaba8feebe50a94079ab94715",
@@ -40,8 +40,8 @@
    "size": 1096
   },
   "renderer/connector/bridge.py": {
-   "sha256": "e4ecf57de962d20f38f15553c3e986b7403af1ab62e6a04952446aaf045fda50",
-   "size": 61980
+   "sha256": "3bc8b678d22b854d6bf2140c1df97b51d320981aee3c9353212df922541c57bb",
+   "size": 65705
   },
   "renderer/connector/operations.py": {
    "sha256": "36af794d74f09059fe2a4b4494442c43047cdab8078316d9b64e50ab936cac41",
@@ -56,7 +56,7 @@
    "size": 47
   },
   "renderer/connector/version.json": {
-   "sha256": "7d4725633b30cab94d2a668650e23fcdd10af245ae676718fe8d7a9dd4a41fa8",
+   "sha256": "e6c2c229a66653a752bb4b4e4c77eb096be18852bad51fc9cf3b6049f9cde688",
    "size": 112
   },
   "renderer/design.js": {
@@ -72,8 +72,8 @@
    "size": 1714
   },
   "renderer/index.html": {
-   "sha256": "293ba5ee68d0388c7f8983002bb65ea590defdf62b3cc3656dc8fb63b60a2c25",
-   "size": 32602
+   "sha256": "ed770775ff005c0b347686c370b623bda8eeb81d13990f68a1205a4b636c40cf",
+   "size": 32439
   },
   "renderer/job-extra.js": {
    "sha256": "96ac79518452e61fa1e6d612b768e1e5c86f31dbdaeb42bd52759ece93dbdb28",
@@ -92,8 +92,8 @@
    "size": 35108
   },
   "renderer/machine.js": {
-   "sha256": "566d351b5d078e08f654a5933a8bd2f9d15f248631a337efbf940ace4a9e6a7b",
-   "size": 27347
+   "sha256": "65f6f5723c396be6452e183913a8c0047b50d8aa21740c7ec8bf49a799e072f9",
+   "size": 27469
   },
   "renderer/nest-core.js": {
    "sha256": "c1a407e744d0dd7dd1d9fc6df31d7e5ad9ca0545a0f87cc28f4c4c5791b07ef8",
@@ -128,8 +128,8 @@
    "size": 10178
   },
   "renderer/remote/app.js": {
-   "sha256": "a969f6ebc236f0e9b64ec06e4b2f3d2a441c81f08c529d23f0e2ca0c40d6d142",
-   "size": 21480
+   "sha256": "2d4e7de450edb8527ac5bb25cadfdc3b1cb2d2530051352d25bcf870e20ff8e1",
+   "size": 21559
   },
   "renderer/remote/index.html": {
    "sha256": "e2853b849b5f385b7f2193f1ff493a6940e9b0a50bedd0c32468527fa9181fb7",
@@ -148,8 +148,8 @@
    "size": 13429
   },
   "renderer/studio.css": {
-   "sha256": "7159291b8ffdfa81355f377cce7a027f58d572de8ba2173d2eaf796f06b7aa7e",
-   "size": 25277
+   "sha256": "90fa2aa4779c8ba6ca0abdd9bb2e3de7fa27b50caabdef840c042f694c2d68fd",
+   "size": 25547
   },
   "renderer/styles.css": {
    "sha256": "17359692c25195259234a3370f36272809a4e4e2f27abe0a6202909059734aed",
@@ -176,6 +176,6 @@
    "size": 51907
   }
  },
- "notes": "Conectar con un clic, como K40 Whisperer: el conector viene dentro de LZ Nest. Ya no hay que instalarlo ni iniciarlo aparte; si había uno viejo abierto, la app lo cierra y abre el suyo.",
- "published": "2026-12-17T02:32:55.323Z"
+ "notes": "Colocar diseño: la esquina superior izquierda es el inicio; los botones de la cuadrícula llevan el cabezal a ese punto del diseño (derecha, centro, abajo…), también con el riel desbloqueado. Las flechas recorren el diseño junto con el cabezal.",
+ "published": "2026-12-17T04:12:24.961Z"
 }
