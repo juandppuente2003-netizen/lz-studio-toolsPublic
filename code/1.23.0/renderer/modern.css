@@ -97,3 +97,17 @@ body.left-off .stage .propbar, body.focus-mode .stage .propbar { max-width: calc
 /* ------------------------------------------------------------ panel del láser más limpio */
 .conn-state.ok small, .conn-state.sim small { display: none; }
 details.sec.card:not([open]) { opacity: .85; }
+.hud .look-sel { height: 30px; width: auto; padding: 0 8px; font-size: 12.5px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line2); color: var(--text); }
+
+/* ------------------------------------------------------------ modo taller: todo grande para usar junto a la máquina */
+body.shop .laser-actions .btn, body.shop .run-controls .btn { min-height: 58px; font-size: 16px; font-weight: 600; border-radius: 12px; }
+body.shop .laser-actions .btn svg.ic, body.shop .run-controls .btn svg.ic { width: 22px; height: 22px; }
+body.shop #jogUp, body.shop #jogDown, body.shop #jogLeft, body.shop #jogRight, body.shop #btnHome { width: 64px; height: 64px; border-radius: 14px; }
+body.shop #jogUp svg, body.shop #jogDown svg, body.shop #jogLeft svg, body.shop #jogRight svg, body.shop #btnHome svg { width: 26px; height: 26px; }
+body.shop #btnConnect { min-height: 50px; font-size: 16px; padding: 0 20px; }
+body.shop .rfoot .job-summary > div:first-child b { font-size: 26px; }
+body.shop .rfoot { padding: 14px 16px; gap: 12px; }
+body.shop .machine-msg { font-size: 14px; }
+body.shop .run-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+body.shop .run-controls .btn:disabled { display: none; }
+body.shop .run-controls .btn.danger:not(:disabled) { grid-column: 1 / -1; }

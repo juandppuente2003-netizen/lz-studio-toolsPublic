@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.22.1",
+ "version": "1.23.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 4241
   },
   "package.json": {
-   "sha256": "251a30cfc88c7f17e00a1e00d83e2c6d8b74ff5d0d2e651cbf135a523e855513",
+   "sha256": "5c687ede29098a64519ea83a8dda22f55397e2b4613a20c44a15a3783bc2cff3",
    "size": 1990
   },
   "build/icon.png": {
@@ -24,24 +24,24 @@
    "size": 1140
   },
   "renderer/app.js": {
-   "sha256": "5c0e3bcb1b785e47c551208f976375c764709f65cb45a757cba1222ec111a9e9",
-   "size": 253902
+   "sha256": "176bb19aa9c8188456d8c3e65ade620c2354c155e035ff99b8e9eec3c4e42b0f",
+   "size": 254647
   },
   "renderer/brand/lz-studio.svg": {
    "sha256": "ae7b4256b163afaff63aef727f1db07126f9e11e025518d3164e2bc723e720d4",
    "size": 25374
   },
   "renderer/brand-lz.css": {
-   "sha256": "ea13dfffaba9cec261d6c3c61235ff22f448c1aa2ecb9c86fa485e1c3fb9a917",
-   "size": 11099
+   "sha256": "853adaa1e56d7f9c2b9fa2de1baf6a76fa6ae106c85211aa24a7db84f3a74600",
+   "size": 11089
   },
   "renderer/camera.js": {
    "sha256": "e6e6d70bac987891a4dee30f761f410c8875695aaba8feebe50a94079ab94715",
    "size": 3908
   },
   "renderer/canvas.js": {
-   "sha256": "e4a74523d340016463856563053f94d55d4ec2ef5af55007e01e834594bba8f3",
-   "size": 22909
+   "sha256": "055b0464c89877fb7218bf8db91d68fbe184d3c0d4b8be5d906bd619681b7dda",
+   "size": 24146
   },
   "renderer/connector/background.pyw": {
    "sha256": "b1388944f34d7504a75970a0104ccada105dbba5bde0a32c4a55e737d0df9ba2",
@@ -80,8 +80,8 @@
    "size": 1714
   },
   "renderer/index.html": {
-   "sha256": "c914475d9e26fa30256783cf67d705d532326382ba464cc8da105c69af060e57",
-   "size": 39514
+   "sha256": "3129ae52c14e09b81e5518f2eb6dfa191235a945a6941b022789574f51c7a5de",
+   "size": 39889
   },
   "renderer/job-extra.js": {
    "sha256": "4a67b7944407b4c387eb52a9eb4badf42eae43c3811fcf83503a1046e12932d6",
@@ -107,9 +107,13 @@
    "sha256": "ced64b626ecda6c0b645b46dbfec1a1b6db8f26bd4bd58d9c24a44bf659aa00d",
    "size": 29908
   },
+  "renderer/materials-look.js": {
+   "sha256": "f723fae619d6e7d517fbb7fc330357e9ace2372aa285e3322841b45a7a0ddaa7",
+   "size": 3984
+  },
   "renderer/modern.css": {
-   "sha256": "e61303021ce41cdec50bf963bf938919068e6b85278a20e7b929a6d89f2212b4",
-   "size": 8322
+   "sha256": "9663d5e3e7ad90be4e3a82de4f578e8981bbb541c7afb3a5c1569ef862fda430",
+   "size": 9630
   },
   "renderer/nest-core.js": {
    "sha256": "c1a407e744d0dd7dd1d9fc6df31d7e5ad9ca0545a0f87cc28f4c4c5791b07ef8",
@@ -216,6 +220,6 @@
    "size": 51907
   }
  },
- "notes": "Color de acento para que no se vea todo oscuro: lima de la marca LZ por defecto (también dorado, cian, rosa o sin color en Ajustes). Se usa en líneas, pestañas activas, interruptores y avance. También en el celular.",
- "published": "2026-12-17T09:49:39.198Z"
+ "notes": "Vista del material: la hoja se ve como madera, piel, acrílico negro o cartón y el grabado como sale de verdad (solo en pantalla). Modo taller con botones grandes y el panel de diseños oculto.",
+ "published": "2026-12-17T09:53:04.352Z"
 }

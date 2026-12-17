@@ -5,6 +5,7 @@
 import {instanceMatrix} from './parts.js';
 import {drawWarped} from './camera.js';
 import {colorRole} from './job-extra.js';
+import {texturePattern, LOOKS} from './materials-look.js';
 
 // La hoja se dibuja clara (como el material) para que negro = grabado, azul = marcado y rojo = corte se vean como en el archivo.
 const DARK = {bg: '#101318', bed: '#171c23', grid: '#1d242d', grid10: '#242c37', sheet: '#f2f1ed', sheetLine: '#a88a5c', margin: '#bfae8c', text: '#b6c1ce', sheetGrid: '#dadcd8'};
@@ -12,6 +13,7 @@ const LIGHT = {bg: '#dde1e6', bed: '#c9cfd7', grid: '#bdc4cd', grid10: '#aeb6c0'
 let COLORS = DARK;
 const SHOW = {'#000000': '#0a0a0a'};
 const showColor = (c) => SHOW[c] || c;
+const luma = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || '')); if (!m) return 0; const n = parseInt(m[1], 16); return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255); };
 
 export function createView(canvas, host) {
   const ctx = canvas.getContext('2d');
@@ -94,9 +96,12 @@ export function createView(canvas, host) {
     for (let y = 50; y <= bed.height + 1e-6; y += 50) ctx.fillText(String(y), -6 * px, y);
     ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('Home', 3 * px, 3 * px);
     // Hoja de material.
+    const look = cam ? 'plano' : (host.look?.() || 'plano'), lk = LOOKS[look] || LOOKS.plano;
     ctx.fillStyle = COLORS.sheet; ctx.globalAlpha = cam ? 0.15 : 1; ctx.fillRect(sheet.x, sheet.y, sheet.width, sheet.height); ctx.globalAlpha = 1;
+    // Vista del material: la hoja con la textura del material elegido.
+    if (look !== 'plano') { const pat = texturePattern(ctx, look); if (pat) { ctx.save(); ctx.translate(sheet.x, sheet.y); ctx.fillStyle = pat; ctx.fillRect(0, 0, sheet.width, sheet.height); ctx.restore(); } }
     // Cuadrícula de 10 mm sobre la hoja (opcional, menú Ver).
-    if (!cam && host.sheetGrid?.() !== false) {
+    if (!cam && look === 'plano' && host.sheetGrid?.() !== false) {
       ctx.strokeStyle = COLORS.sheetGrid; ctx.lineWidth = px; ctx.beginPath();
       for (let x = 10; x < sheet.width; x += 10) { ctx.moveTo(sheet.x + x, sheet.y); ctx.lineTo(sheet.x + x, sheet.y + sheet.height); }
       for (let y = 10; y < sheet.height; y += 10) { ctx.moveTo(sheet.x, sheet.y + y); ctx.lineTo(sheet.x + sheet.width, sheet.y + y); }
@@ -116,14 +121,21 @@ export function createView(canvas, host) {
       if (preview && sel.has(inst.id)) { ctx.translate(preview.ax, preview.ay); ctx.scale(preview.sx, preview.sy); ctx.translate(-preview.ax, -preview.ay); }
       ctx.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
       const P = partPaths(part);
-      ctx.fillStyle = bad.has(inst.id) ? 'rgba(255,40,60,.22)' : sel.has(inst.id) ? 'rgba(226,88,44,.14)' : hover === inst.id ? 'rgba(0,0,0,.08)' : 'rgba(120,90,50,.07)';
+      ctx.fillStyle = bad.has(inst.id) ? 'rgba(255,40,60,.22)' : sel.has(inst.id) ? 'rgba(226,88,44,.14)' : hover === inst.id ? 'rgba(0,0,0,.08)' : look !== 'plano' ? 'rgba(0,0,0,0)' : 'rgba(120,90,50,.07)';
       ctx.fill(P.material, 'evenodd');
       const hid = host.hiddenRoles?.() || new Set();
-      for (const f of P.fills) { if (hid.has(f.role)) continue; ctx.fillStyle = showColor(f.color); ctx.globalAlpha = cam ? 0.75 : 0.95; ctx.fill(f.p, f.rule); ctx.globalAlpha = 1; }
+      // En la vista del material, lo que se graba (negro) se ve quemado / grabado en el tono del material.
+      for (const f of P.fills) {
+        if (hid.has(f.role)) continue;
+        const burn = lk.burn && f.role === 'raster', light = burn && luma(f.color) > 128;
+        // Blanco dentro del grabado = material sin quemar: se pinta con la misma textura.
+        ctx.fillStyle = light ? (texturePattern(ctx, look) || COLORS.sheet) : burn ? lk.burn : showColor(f.color);
+        ctx.globalAlpha = cam ? 0.75 : burn && !light ? lk.burnAlpha : light ? 1 : 0.95; ctx.fill(f.p, f.rule); ctx.globalAlpha = 1;
+      }
       for (const im of hid.has('raster') ? [] : part.images) {
         const img = imageOf(im.href);
         if (!img) continue;
-        ctx.save(); ctx.transform(...im.matrix); ctx.globalAlpha = 0.85; ctx.drawImage(img, im.x, im.y, im.width, im.height); ctx.restore();
+        ctx.save(); ctx.transform(...im.matrix); ctx.globalAlpha = 0.85; if (lk.imgMode) { ctx.globalCompositeOperation = lk.dark ? 'difference' : 'multiply'; ctx.globalAlpha = 0.9; } ctx.drawImage(img, im.x, im.y, im.width, im.height); ctx.restore();
       }
       // Trazos gruesos y saturados: rojo y azul se distinguen a cualquier zoom.
       ctx.lineWidth = 1.8 * px;
