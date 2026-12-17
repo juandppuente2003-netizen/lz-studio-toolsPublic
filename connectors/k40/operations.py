@@ -185,6 +185,17 @@ def validate_job_v2(raw, bed):
         if anchor[0] > x0 + 1e-6 or anchor[1] > y0 + 1e-6:
             raise ValueError('El ancla debe estar en la esquina del trabajo completo.')
         job['anchor'] = anchor
+    # Punto de referencia opcional (como K40 Whisperer): el punto del trabajo que queda donde está el
+    # cabezal, p. ej. su centro. Debe estar dentro del trabajo.
+    reference = raw.get('reference')
+    if reference is not None:
+        if not isinstance(reference, list) or len(reference) != 2:
+            raise ValueError('Punto de referencia inválido.')
+        reference = [_numeric(reference[0], 0, bed['width'], 'Referencia X'), _numeric(reference[1], 0, bed['height'], 'Referencia Y')]
+        x0, y0, x1, y1 = bounds_v2(job)
+        if not (x0 - 1e-6 <= reference[0] <= x1 + 1e-6 and y0 - 1e-6 <= reference[1] <= y1 + 1e-6):
+            raise ValueError('El punto de referencia debe estar dentro del trabajo.')
+        job['reference'] = reference
     return job
 
 
@@ -203,13 +214,21 @@ def bounds_v2(job):
     return min(xs), min(ys), max(xs), max(ys)
 
 
-def place_v2(job, start, bed):
-    """Current origin: the job's upper-left bound goes to the head position."""
-    x0, y0, x1, y1 = bounds_v2(job)
+def place_v2(job, start, bed, manual=False):
+    """Current origin: the job's upper-left bound (or its reference point) goes to the head position.
+
+    manual=True: the head was placed by hand (rail unlocked), so coordinates are relative to it and may
+    be negative (the design extends up/left of the head, as in K40 Whisperer)."""
+    bx0, by0, x1, y1 = bounds_v2(job)
+    x0, y0 = bx0, by0
     if job.get('anchor'):
         x0, y0 = job['anchor']
+    if job.get('reference'):
+        x0, y0 = job['reference']
     dx, dy = start[0] - x0, start[1] - y0
-    if x1 + dx > bed['width'] + 1e-6 or y1 + dy > bed['height'] + 1e-6:
+    if not manual and (bx0 + dx < -1e-6 or by0 + dy < -1e-6):
+        raise ValueError('El diseño sale de la cama por arriba o por la izquierda desde esta posición. Mueve el cabezal o cambia el punto de referencia.')
+    if not manual and (x1 + dx > bed['width'] + 1e-6 or y1 + dy > bed['height'] + 1e-6):
         raise ValueError('El diseño excede la cama desde esta posición. Mueve el cabezal o reduce el diseño.')
     placed = {**job, 'operations': []}
     for op in job['operations']:

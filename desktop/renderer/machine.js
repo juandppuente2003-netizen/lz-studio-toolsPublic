@@ -6,7 +6,7 @@
 const PENDING = ['pulsing', 'sending', 'sent', 'pausing', 'paused', 'resuming', 'cancelling', 'recovering', 'error', 'awaiting', 'continuing'];
 const REQUIRED = ['persistent-pairing', 'disconnect', 'priority-stop', 'jog', 'current-origin', 'automatic-completion', 'pause-resume', 'automatic-cancel-recovery', 'cancel-keeps-usb', 'operations-v2', 'raster-1bit', 'operation-pauses', 'unlock-rail', 'engrave-500'];
 
-export function createMachine({api, $, buildJob, describeJob, confirm, onChange, toast, rotary = () => false, registro = null, onJobDone = null, timeFactor = () => 1, startPoint = null}) {
+export function createMachine({api, $, buildJob, describeJob, confirm, onChange, toast, rotary = () => false, registro = null, onJobDone = null, timeFactor = () => 1, startPoint = null, manualRef = null}) {
   let machine = null, health = null, info = null, active = false, requesting = false, controlBusy = false, lastState = null, timer = null, epoch = 0, polling = false;
   let clock = {start: 0, spent: 0, total: 0}, jobMeta = null, liveJob = null;
 
@@ -43,7 +43,7 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
   function versionProblem() {
     const f = features();
     const missing = REQUIRED.filter((x) => !f.includes(x));
-    return missing.length ? `Actualiza el conector a 0.7.4 (responde ${health?.bridgeVersion || machine?.bridgeVersion || 'una versión anterior'}).` : '';
+    return missing.length ? `Actualiza el conector a 0.7.5 (responde ${health?.bridgeVersion || machine?.bridgeVersion || 'una versión anterior'}).` : '';
   }
 
   async function connect() {
@@ -51,7 +51,7 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
     requesting = true; paint(); setMsg('Conectando…');
     try {
       const s = await call('/status');
-      if (!REQUIRED.every((x) => s.features?.includes(x))) throw Error(`Actualiza el conector a 0.7.4. Está respondiendo ${s.bridgeVersion || 'una versión anterior'}.`);
+      if (!REQUIRED.every((x) => s.features?.includes(x))) throw Error(`Actualiza el conector a 0.7.5. Está respondiendo ${s.bridgeVersion || 'una versión anterior'}.`);
       if (PENDING.includes(s.state)) { adopt(s); setMsg(s.message + ' Se recuperó la operación pendiente; no se reenvió.'); }
       else { machine = await call('/connect', {}); lastState = 'idle'; setMsg(machine.simulation ? 'Conectado en SIMULACIÓN: no se abre el USB.' : 'K40 conectada. Haz Home una vez para habilitar las flechas.'); }
     } catch (e) { machine = null; setMsg(e.message, true); }
@@ -131,12 +131,12 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
   function origin() { return $('origin').value; }
   /** Esquina superior izquierda del trabajo (mm de la cama), igual que la calcula el conector. */
   function jobBounds(job) {
-    let x0 = Infinity, y0 = Infinity;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const op of job.operations || []) {
-      if (op.type === 'vector') for (const p of op.paths || []) for (const [x, y] of p.points || []) { if (x < x0) x0 = x; if (y < y0) y0 = y; }
-      else if (op.raster) { x0 = Math.min(x0, op.raster.x); y0 = Math.min(y0, op.raster.y); }
+      if (op.type === 'vector') for (const p of op.paths || []) for (const [x, y] of p.points || []) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      else if (op.raster) { const r = op.raster, sz = r.sizeMm || [0, 0]; x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + sz[0]); y1 = Math.max(y1, r.y + sz[1]); }
     }
-    return Number.isFinite(x0) && Number.isFinite(y0) ? [x0, y0] : null;
+    return Number.isFinite(x0) && Number.isFinite(y0) ? [x0, y0, x1, y1] : null;
   }
   function profile() { return {board: $('board').value, maxPower: Number($('maxPower').value) || 100}; }
 
@@ -196,6 +196,16 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
           }
           wire.anchor = [Math.min(h[0], b[0]), Math.min(h[1], b[1])].map((v) => Math.max(0, Math.round(v * 1e6) / 1e6));
           wireOrigin = 'current';
+        }
+      }
+      // Riel desbloqueado (sin posición): como K40 Whisperer, el punto elegido del diseño (centro, esquina…)
+      // queda donde dejaste el cabezal. Lo hace el conector 0.7.5 con coordenadas relativas al cabezal.
+      if (wireOrigin === 'current' && !hasPosition() && manualOrigin()) {
+        const r = manualRef?.();
+        if (r && (r[0] || r[1])) {
+          if (!machine.features?.includes('reference-point')) throw Error('Para usar el centro u otra esquina con el riel desbloqueado, actualiza el conector a 0.7.5 (Láser › Detalles de conexión). Con el conector actual solo funciona la esquina superior izquierda.');
+          const b = jobBounds(wire);
+          if (b) wire.reference = [b[0] + r[0] * (b[2] - b[0]), b[1] + r[1] * (b[3] - b[1])].map((v) => Math.round(v * 1e6) / 1e6);
         }
       }
       const prepared = await call('/prepare', {job: wire, mode, origin: wireOrigin});
