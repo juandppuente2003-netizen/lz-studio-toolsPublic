@@ -261,8 +261,8 @@ class UnlockRailTests(unittest.TestCase):
         self.assertEqual(status['state'], 'idle')
         self.assertIsNone(status['position'])           # posición desconocida: Home obligatorio
         self.assertTrue(status['railUnlocked'])
-        with self.assertRaises(ValueError):
-            b.motion('jog', 5, 0, confirmed=True)
+        with self.assertRaises(ValueError):                 # sin Home no hay coordenadas absolutas
+            b.motion('goto', 5, 0, confirmed=True)
         with self.assertRaises(ValueError):
             b.motion('unlock', confirmed=False)
 
@@ -407,8 +407,14 @@ class FieldFixes073Tests(unittest.TestCase):
         self.assertEqual(done['state'], 'idle')
         self.assertIsNone(done['position'])               # sigue sin coordenadas absolutas
         self.assertTrue(done['manualOrigin'])             # se puede repetir desde el mismo punto
+        self.assertEqual(done['manualHead'], [0.0, 0.0])  # el marco terminó en la esquina del diseño
+        # 0.7.6: con el riel suelto se recorren puntos del diseño (relativos a la esquina) sin Home
+        b.engine.left = 10; b.motion('visit', 60, 40, confirmed=True); b.engine.left = 0
+        self.assertEqual([round(v) for v in b.status()['manualHead']], [60, 40])
+        b.engine.left = 10; b.motion('jog', 5, 0, confirmed=True); b.engine.left = 0
+        self.assertEqual([round(v) for v in b.status()['manualHead']], [60, 40])   # las flechas mueven el inicio también
         with self.assertRaises(ValueError):
-            b.motion('jog', 5, 0, confirmed=True)
+            b.motion('goto', 5, 0, confirmed=True)
         b.engine.left = 10; b.motion('home', confirmed=True); b.engine.left = 0
         homed = b.status()
         self.assertEqual(homed['position'], [0, 0]); self.assertFalse(homed['manualOrigin'])

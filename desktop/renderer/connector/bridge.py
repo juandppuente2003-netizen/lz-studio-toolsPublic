@@ -21,7 +21,7 @@ from registration import register_job
 from operations import PROTOCOL_V2, validate_job_v2, bounds_v2, place_v2, summary_v2
 
 PROTOCOL = 'lz-k40-m2/v1'
-BRIDGE_VERSION = '0.7.5'
+BRIDGE_VERSION = '0.7.6'
 ENGINE_VERSION = '0.9.9100'
 MAX_BODY = 6_000_000
 DEFAULT_ORIGINS = {'https://www.lzstudiotools.com', 'https://lzstudiotools.com',
@@ -246,7 +246,9 @@ class M2Engine:
         if job.get('_home', True):
             driver.home()
         else:
-            native = self.device.view.position(origin[0] * UNITS_PER_MM, origin[1] * UNITS_PER_MM)
+            # _from: dónde está el cabezal si no es el origen (riel suelto, recorriendo puntos del diseño).
+            here = job.get('_from', origin)
+            native = self.device.view.position(here[0] * UNITS_PER_MM, here[1] * UNITS_PER_MM)
             driver.native_x, driver.native_y = map(lambda n: int(round(n)), native)
         if mode == 'frame':
             if job.get('protocol') == PROTOCOL_V2:
@@ -307,6 +309,7 @@ class M2Engine:
             part = dict(job, operations=ops)
             if index:
                 part['_home'] = False   # empieza donde terminó la anterior: en el origen del trabajo
+                part.pop('_from', None)
             segments.append(self.compile(part, 'cut'))
         return segments
 
@@ -563,18 +566,21 @@ class Bridge:
         # Tras desbloquear el riel y mover el cabezal a mano: el punto físico sirve de origen
         # (sin coordenadas absolutas) hasta hacer Home, cancelar o perder USB.
         self.manual_origin = False
+        # Con el riel suelto: dónde está el cabezal respecto al punto manual (0,0 = esquina del diseño).
+        self.manual_head, self.pending_manual = [0.0, 0.0], None
         self.sent_since = 0
 
     def info(self):
         return {'protocol': PROTOCOL, 'board': 'M2', 'bed': self.bed,
                 'simulation': self.simulation, 'powerControl': 'manual',
-                'bridgeVersion': BRIDGE_VERSION, 'features': ['persistent-pairing', 'disconnect', 'priority-stop', 'jog', 'current-origin', 'automatic-completion', 'pause-resume', 'automatic-cancel-recovery', 'rigid-registration', 'rapid-command-acceptance', 'rapid-frame-acceptance', 'timed-pulse', 'cancel-keeps-usb', 'operations-v2', 'raster-1bit', 'job-outcome', 'unlock-rail', 'operation-pauses', 'm3-pwm', 'manual-origin', 'continue-when-sent', 'engrave-500', 'reference-point'],
+                'bridgeVersion': BRIDGE_VERSION, 'features': ['persistent-pairing', 'disconnect', 'priority-stop', 'jog', 'current-origin', 'automatic-completion', 'pause-resume', 'automatic-cancel-recovery', 'rigid-registration', 'rapid-command-acceptance', 'rapid-frame-acceptance', 'timed-pulse', 'cancel-keeps-usb', 'operations-v2', 'raster-1bit', 'job-outcome', 'unlock-rail', 'operation-pauses', 'm3-pwm', 'manual-origin', 'continue-when-sent', 'engrave-500', 'reference-point', 'manual-visit'],
                 'jobProtocols': [PROTOCOL, PROTOCOL_V2], 'rasterPower': 'on-off', 'boards': ['M2', 'M3'],
                 'parts': {'index': self.segment, 'count': len(self.segments), 'names': self.segment_names} if len(self.segments) > 1 else None,
                 'outcome': self.outcome,
                 'operationAccepted': self.state == 'idle' and self.operation in ('home', 'jog', 'goto', 'frame') and self.position is not None,
                 'railUnlocked': self.manual_origin and self.position is None,
                 'manualOrigin': self.manual_origin and self.position is None,
+                'manualHead': self.manual_head if self.manual_origin and self.position is None else None,
                 'canContinue': self.state == 'awaiting' or (self.state == 'sent' and self.operation == 'cut' and self.segment + 1 < len(self.segments)),
                 'sessionId': self.session_id,
                 'position': self.position, 'positionEstimated': True, 'operation': self.operation,
@@ -634,8 +640,11 @@ class Bridge:
                     path['points'] = [[round(p[axis] - minimum[axis] + start[axis], 6) for axis in (0, 1)] for p in path['points']]
                 job = validate_job(placed, self.bed)
             job['_start'], job['_home'] = start, origin == 'home'
-            # Con punto manual la posición sigue sin coordenadas absolutas al terminar.
+            if manual and any(abs(v) > 1e-9 for v in self.manual_head):
+                job['_from'] = list(self.manual_head)
+            # Con punto manual la posición sigue sin coordenadas absolutas al terminar (vuelve al punto manual).
             self.pending_position, self.operation = (None if manual else start), mode
+            self.pending_manual = [0.0, 0.0] if manual else None
             segments = self.get_engine().compile_segments(job, mode)
             if not segments or not all(segments):
                 raise ValueError('El motor no generó instrucciones.')
@@ -701,6 +710,7 @@ class Bridge:
             if self.simulation:
                 if last:
                     self.state, self.position, self.pending_position = 'idle', self.pending_position, None
+                    self._settle_manual()
                     self.outcome = {'operation': 'cut', 'result': 'simulated'}
                     self.message = 'Simulación completada: todas las partes calculadas, sin USB ni movimiento.'
                 else:
@@ -760,6 +770,7 @@ class Bridge:
                 # Al soltar los motores la posición deja de ser conocida: hay que hacer Home después.
                 self.operation, self.pending_position, self.position = 'unlock', None, None
                 self.manual_origin = True
+                self.manual_head, self.pending_manual = [0.0, 0.0], None
                 self.state = 'sending'
                 if self.simulation:
                     self.state = 'idle'
@@ -783,6 +794,42 @@ class Bridge:
                 target = [numeric(dx, 0, self.bed['width'], 'Destino X'), numeric(dy, 0, self.bed['height'], 'Destino Y')]
                 target = [round(round(v / 0.0254) * 0.0254, 6) for v in target]
                 target = [min(v, size) for v, size in zip(target, (self.bed['width'], self.bed['height']))]
+            elif action in ('jog', 'visit') and self.position is None and self.manual_origin:
+                # Riel suelto (sin Home): movimientos relativos al punto donde dejaste el cabezal.
+                # jog: el inicio del diseño se recorre junto con el cabezal (misma distancia).
+                # visit: va a un punto del diseño (dx, dy desde su esquina) sin cambiar el inicio.
+                W, H = self.bed['width'], self.bed['height']
+                start = list(self.manual_head)
+                if action == 'jog':
+                    dx, dy = numeric(dx, -50, 50, 'Movimiento X'), numeric(dy, -50, 50, 'Movimiento Y')
+                    if (dx == 0) == (dy == 0) or max(abs(dx), abs(dy)) < 0.1:
+                        raise ValueError('Mueve solo un eje por pulsación, entre 0.1 y 50 mm.')
+                    target = [start[0] + dx, start[1] + dy]
+                else:
+                    target = [numeric(dx, -W, W, 'Punto X'), numeric(dy, -H, H, 'Punto Y')]
+                target = [round(round(v / 0.0254) * 0.0254, 6) for v in target]
+                if target == start:
+                    self.state, self.message = 'idle', 'El cabezal ya está en el punto indicado.'
+                    return {'state': self.state, 'message': self.message, **self.info()}
+                payload = self.engine.compile_motion(start, target)
+                if not payload or b'D' in payload:
+                    raise ValueError('El movimiento no produjo instrucciones válidas sin láser.')
+                self.payload, self.id, self.job = payload, None, None
+                self.operation, self.pending_position = action, None
+                self.pending_manual = start if action == 'jog' else target
+                if self.simulation:
+                    self._settle_manual(); self.state = 'idle'
+                    self.message = 'Simulación: movimiento calculado, sin USB ni movimiento físico.'
+                else:
+                    self.state = 'sending'
+                    try:
+                        self.engine.send(payload)
+                        self.message = 'Movimiento enviado. Esperando que la controladora indique fin.'
+                    except Exception:
+                        self.state, self.pending_manual, self.manual_origin = 'error', None, False
+                        self.message = 'No se pudo mover el cabezal. Verifica el USB.'
+                        raise
+                return self.status()
             elif action == 'jog':
                 if self.position is None:
                     raise ValueError('Haz Home una vez para establecer la posición.')
@@ -837,19 +884,22 @@ class Bridge:
                         self.message = 'Datos enviados. Esperando fin de la controladora; el panel quedará listo automáticamente.'
             if self.state == 'error':
                 self.position, self.pending_position, self.manual_origin = None, None, False
-            if self.state == 'sent' and self.operation in ('home', 'jog', 'goto', 'frame', 'cut', 'unlock'):
+            if self.state == 'sent' and self.operation in ('home', 'jog', 'goto', 'visit', 'frame', 'cut', 'unlock'):
                 probe = self.engine
         if probe is not None:
             try:
-                rapid = self.operation in ('home', 'jog', 'goto', 'frame', 'unlock')
+                rapid = self.operation in ('home', 'jog', 'goto', 'visit', 'frame', 'unlock')
                 finished = probe.rapid_ready() if rapid else probe.finished()
                 with self.lock:
                     if finished and self.engine is probe and self.state == 'sent' and self.operation == 'cut' and self.segment + 1 < len(self.segments):
                         # Parte terminada: el cabezal volvió al origen y espera Continuar.
                         self.position, self.state = self.pending_position, 'awaiting'
+                        if self.pending_manual is not None and self.manual_origin:
+                            self.manual_head = list(self.pending_manual)
                         self.message = self._awaiting_message()
                     elif finished and self.engine is probe and self.state == 'sent':
                         self.position, self.pending_position, self.state = self.pending_position, None, 'idle'
+                        self._settle_manual()
                         self.outcome = {'operation': self.operation, 'result': 'finished'}
                         self.message = ('Orden de movimiento aceptada. Posición estimada por instrucciones; puedes enviar la siguiente orden. No es una medición de parada física.' if rapid else 'Operación terminada según la controladora. Lista para continuar.')
                         self.id, self.payload = None, b''
@@ -981,6 +1031,11 @@ class Bridge:
             self.id = None
             return self.status()
 
+    def _settle_manual(self):
+        if self.pending_manual is not None and self.manual_origin:
+            self.manual_head = list(self.pending_manual)
+        self.pending_manual = None
+
     def acknowledge(self, confirmed):
         with self.lock:
             if confirmed is not True or self.state not in ('sent', 'simulated', 'cancelled', 'error'):
@@ -988,6 +1043,7 @@ class Bridge:
             if self.state in ('sent', 'simulated'):
                 self.outcome = {'operation': self.operation, 'result': 'simulated' if self.state == 'simulated' else 'acknowledged'}
                 self.position = self.pending_position
+                self._settle_manual()
             else:
                 self.position = None
                 if self.engine:

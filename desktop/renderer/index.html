@@ -285,10 +285,11 @@
               <button class="btn" data-f="0,1" title="Esquina inferior izquierda"><i class="pp bl"></i></button><button class="btn" data-f="0.5,1" title="Centro de abajo"><i class="pp b"></i></button><button class="btn" data-f="1,1" title="Esquina inferior derecha"><i class="pp br"></i></button>
             </div>
             <div class="stack place-side">
-              <label>El cabezal marca<select id="refPoint"><option value="0,0">Superior izquierda</option><option value="0.5,0.5">Centro</option><option value="0.5,0">Centro arriba</option><option value="0.5,1">Centro abajo</option><option value="1,0">Superior derecha</option><option value="0,1">Inferior izquierda</option><option value="1,1">Inferior derecha</option><option value="0,0.5">Centro izquierda</option><option value="1,0.5">Centro derecha</option></select></label>
+              <p class="place-hint"><b>Ir a un punto</b>La esquina de arriba a la izquierda es donde está el inicio. Pica otro punto y el cabezal va ahí; el diseño no se mueve.</p>
+              <select id="refPoint" hidden aria-hidden="true"><option value="0,0">Superior izquierda</option></select>
             </div>
           </div>
-          <button class="btn wide" id="placeHere" data-icon="crosshair" title="El punto marcado del diseño queda donde está ahora el cabezal">Fijar inicio aquí</button>
+          <button class="btn wide" id="placeHere" data-icon="crosshair" title="La esquina superior izquierda del diseño queda donde está ahora el cabezal">Fijar inicio aquí</button>
           <p class="note" id="placeNote"></p>
         </div>
       </details>

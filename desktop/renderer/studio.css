@@ -358,3 +358,6 @@ details.sec.card .btn:not(.primary):hover:not(:disabled) { background: var(--pan
   #secPlace .place-side { padding-left: 0; border-left: 0; }
   .op3-fields > label { font-size: 11.5px; }
 }
+#secPlace .place-hint { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+#secPlace .place-hint b { display: block; color: var(--text); font-size: 13px; margin-bottom: 4px; }
+#secPlace .place-pad .btn[data-f="0,0"] { border-color: var(--accent); }

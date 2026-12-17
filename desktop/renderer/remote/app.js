@@ -89,7 +89,7 @@ function render(s) {
   const pl = s.place || {};
   if (document.activeElement !== $('origin')) $('origin').value = pl.origin === 'current' ? 'current' : 'home';
   if (document.activeElement !== $('ref')) $('ref').value = pl.ref || '0,0';
-  $('refWrap').hidden = pl.origin !== 'current';
+  $('refWrap').hidden = true; // el cabezal marca siempre la esquina superior izquierda; el pad lleva el cabezal a otros puntos
   for (const b of document.querySelectorAll('#ppad .b')) b.disabled = !c.placePad;
   $('bPlaceHere').hidden = pl.origin !== 'current'; $('bPlaceHere').disabled = !c.placeHere;
   $('placeNote').textContent = pl.note || '';

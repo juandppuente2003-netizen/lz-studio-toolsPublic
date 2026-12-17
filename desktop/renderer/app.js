@@ -2088,10 +2088,10 @@ const machine = createMachine({
   api: lz.k40, $, buildJob, describeJob, toast, rotary: rotaryOn, registro, onJobDone: (d) => onJobDone(d),
   // Factor real/estimado: mediana de los últimos trabajos reales terminados.
   startPoint: () => placeStart(),
-  manualRef: () => ($('origin').value === 'current' ? refF() : null),
+  manualRef: () => null, // el inicio es siempre la esquina superior izquierda
   timeFactor: () => { const r = loadHistory().filter((h) => !h.simulation && h.result !== 'cancelled' && h.seconds > 20 && h.estimated > 0).slice(0, 12).map((h) => h.seconds / h.estimated).sort((a, b) => a - b); return r.length >= 2 ? r[Math.floor(r.length / 2)] : 1.15; },
   confirm: async ({title, body, yes = 'Iniciar', no = 'No enviar'}) => (await modal(title, body, [{label: no, value: 'no'}, {label: yes, value: 'yes', kind: 'primary'}])) === 'yes',
-  onChange: () => { view.redraw(); paintPlace(); paintLink?.(); linkAfterHome(); },
+  onChange: () => { placeFollowJog(); view.redraw(); paintPlace(); paintLink?.(); linkAfterHome(); },
 });
 
 /* ------------------------------------------------------------ avance en vivo sobre la mesa */
@@ -2431,7 +2431,7 @@ function paintLink() {
   $('linkHead').checked = linkOn;
   const n = $('linkNote');
   n.hidden = !linkOn;
-  if (linkOn) n.textContent = $('origin').value !== 'home' ? 'Solo funciona con «Iniciar desde: Home». Con «Posición actual» el diseño ya empieza donde está el láser.' : !machine.head() ? 'Conecta la máquina y haz Home una vez para usarlo.' : `El láser marca ${REF_NAMES[S.settings.refPoint || '0,0']} ${S.selection.size ? 'de la selección' : 'de lo que hay en la hoja'}. Las flechas mueven los dos.`;
+  if (linkOn) n.textContent = $('origin').value !== 'home' ? 'Solo funciona con «Iniciar desde: Home». Con «Posición actual» el diseño ya empieza donde está el láser.' : !machine.head() ? 'Conecta la máquina y haz Home una vez para usarlo.' : `El láser marca la esquina superior izquierda ${S.selection.size ? 'de la selección' : 'de lo que hay en la hoja'}. Las flechas mueven los dos.`;
 }
 /** Después de mover el diseño (arrastrar, flechas del teclado, medidas): el láser va a su punto. */
 function linkFollow() {
@@ -2477,68 +2477,75 @@ function initLink() {
 // Con «Posición actual»: el inicio guardado es el punto de la cama donde queda el punto de referencia del
 // diseño (esquina o centro). Mover el cabezal a las esquinas para revisar no cambia ese inicio.
 var place = {origin: null}; // var: la máquina puede pintar antes de que se lea esta línea
-const refF = () => String(S.settings.refPoint || '0,0').split(',').map(Number);
+const refF = () => [0, 0]; // el cabezal marca siempre la esquina superior izquierda del diseño
 const REF_NAMES = {'0,0': 'la esquina superior izquierda', '0.5,0.5': 'el centro', '0.5,0': 'el centro de arriba', '0.5,1': 'el centro de abajo', '1,0': 'la esquina superior derecha', '0,1': 'la esquina inferior izquierda', '1,1': 'la esquina inferior derecha', '0,0.5': 'el centro de la izquierda', '1,0.5': 'el centro de la derecha'};
-function placeBox() { const d = currentBedDesign(); return d ? d.bbox : null; }
-function placeTopLeft(b, o) {
-  const [fx, fy] = refF(), x = o[0] - fx * b.width, y = o[1] - fy * b.height, bed = machine.machine?.bed || S.settings.bed;
-  if (x < -1e-6 || y < -1e-6 || x + b.width > bed.width + 1e-6 || y + b.height > bed.height + 1e-6) throw Error(rotaryOn() && (y < -1e-6 || y + b.height > bed.height + 1e-6) ? `Al rodillo no le alcanza el giro desde ahí (el diseño mide ${fmt(b.height)} mm de motor). Pulsa Home otra vez para dejarlo a la mitad, o gira el objeto a mano y fija el inicio de nuevo.` : `Desde ese inicio el diseño (${fmt(b.width)} × ${fmt(b.height)} mm) sale de la cama. Mueve el cabezal o cambia el punto de referencia.`);
-  return [x, y];
+function placeFollowJog() {
+  if (!place?.jogFrom || !machine.idle) return;
+  const from = place.jogFrom, h = machine.head(); place.jogFrom = null;
+  if (from !== 'manual' && h && place.origin) place.origin = [place.origin[0] + h[0] - from[0], place.origin[1] + h[1] - from[1]];
 }
+function placeBox() { const d = currentBedDesign(); return d ? d.bbox : null; }
 /** Para Marco e Iniciar: esquina donde debe estar el cabezal (o null si empieza justo donde está). */
+/* Colocar diseño (como K40 Whisperer): con «Posición actual» la ESQUINA SUPERIOR IZQUIERDA del diseño queda
+ * donde pusiste el cabezal (con las flechas o a mano con el riel suelto). Los botones de la cuadrícula
+ * llevan el cabezal a ese punto del diseño (derecha arriba, centro…) para ver dónde cae en el material;
+ * el diseño no se mueve. Las flechas recorren el diseño junto con el cabezal. Marco e Iniciar siempre
+ * salen desde esa esquina. */
 function placeStart() {
   if ($('origin').value !== 'current') return null;
   const b = placeBox(); if (!b) return null;
-  // Riel desbloqueado: como en K40 Whisperer, la esquina superior izquierda del diseño queda donde está el cabezal.
-  if (!machine.head()) return null;
-  const [fx, fy] = refF();
-  if (!place.origin && fx === 0 && fy === 0) return null;
-  const o = place.origin || machine.head();
-  const tl = placeTopLeft(b, o);
-  place.origin ||= o.slice(); paintPlace();
-  // Al terminar el marco o el trabajo, el cabezal regresa al punto de referencia.
-  return Object.assign(tl, {back: fx === 0 && fy === 0 ? null : place.origin.slice()});
+  const h = machine.head();
+  if (!h) return null;                         // riel suelto: el conector sabe dónde quedó la esquina
+  if (!place.origin) { place.origin = h.slice(); paintPlace(); return null; }
+  if (Math.hypot(h[0] - place.origin[0], h[1] - place.origin[1]) < 0.05) return null;
+  const tl = placeTopLeft(b, place.origin);    // el cabezal está en otro punto: primero vuelve a la esquina
+  return tl;
 }
+function placeTopLeft(b, o) {
+  const bed = machine.machine?.bed || S.settings.bed, [x, y] = o;
+  if (x < -1e-6 || y < -1e-6 || x + b.width > bed.width + 1e-6 || y + b.height > bed.height + 1e-6) throw Error(rotaryOn() && (y < -1e-6 || y + b.height > bed.height + 1e-6) ? `Al rodillo no le alcanza el giro desde ahí (el diseño mide ${fmt(b.height)} mm de motor). Pulsa Home otra vez para dejarlo a la mitad, o mueve el inicio con las flechas.` : `Desde esa esquina el diseño (${fmt(b.width)} × ${fmt(b.height)} mm) sale de la cama. Mueve el cabezal con las flechas.`);
+  return [x, y];
+}
+const manualRail = () => !machine.head() && machine.manual && $('origin').value === 'current';
+const canVisit = () => !!machine.machine?.features?.includes('manual-visit');
 function placeGo(fx, fy) {
   if (!machine.idle) { toast('Conecta la máquina y espera a que esté libre.', 'info'); return; }
-  const h = machine.head(); if (!h) { toast('Haz Home una vez para que la app sepa dónde está el cabezal.', 'warn'); return; }
   const b = placeBox(); if (!b) { toast('La hoja actual está vacía.', 'info'); return; }
   const org = $('origin').value;
   if (org === 'registro') { toast('Con corte a registro usa los puntos de registro.', 'info'); return; }
+  if (manualRail()) {
+    if (!canVisit()) { toast('Para recorrer el diseño con el riel suelto, pulsa Conectar otra vez (actualiza el conector).', 'warn', 7000); return; }
+    machine.visit(fx * b.width, fy * b.height); return;
+  }
+  const h = machine.head(); if (!h) { toast('Haz Home o desbloquea el riel y pon el cabezal donde empieza el diseño.', 'warn'); return; }
   let x0 = b.x, y0 = b.y;
-  try { if (org === 'current') { place.origin ||= h.slice(); [x0, y0] = placeTopLeft(b, place.origin); } } catch (e) { toast(e.message, 'warn', 7000); return; }
+  if (org === 'current') { place.origin ||= h.slice(); x0 = place.origin[0]; y0 = place.origin[1]; }
   const bed = machine.machine?.bed || S.settings.bed, tx = x0 + fx * b.width, ty = y0 + fy * b.height;
   if (tx < 0 || ty < 0 || tx > bed.width || ty > bed.height) { toast('Ese punto queda fuera de la cama.', 'warn'); return; }
   machine.goto(tx, ty); paintPlace();
 }
 function paintPlace() {
   if (!place || !$('placeBox')) return;
-  const org = $('origin').value, ok = machine.idle && !!machine.head() && org !== 'registro', manual = !machine.head() && machine.manual && org === 'current';
-  const refOk = manual && !!machine.machine?.features?.includes('reference-point'), ref = manual && !refOk ? '0,0' : S.settings.refPoint || '0,0';
-  // Riel desbloqueado: el pad elige qué punto del diseño queda en el cabezal (no mueve nada).
-  for (const b of $('placePad').querySelectorAll('button')) { b.disabled = manual ? !(machine.idle && (refOk || b.dataset.f === '0,0')) : !ok; b.classList.toggle('ref', org === 'current' && b.dataset.f === ref); b.title = manual ? 'Este punto del diseño queda donde está el cabezal' : 'Lleva el cabezal a este punto del diseño para revisarlo'; }
+  const org = $('origin').value, manual = manualRail(), ok = machine.idle && org !== 'registro' && (!!machine.head() || (manual && canVisit()));
+  for (const b of $('placePad').querySelectorAll('button')) { b.disabled = !ok; b.classList.remove('ref'); b.title = 'Lleva el cabezal a este punto del diseño para ver dónde cae (el diseño no se mueve)'; }
   $('placeHere').disabled = !(machine.idle && machine.head()) || org !== 'current';
-  $('refPoint').disabled = org !== 'current';
-  $('refPoint').value = S.settings.refPoint || '0,0';
-  const name = REF_NAMES[S.settings.refPoint || '0,0'];
+  const at = manual ? machine.machine?.manualHead : null;
   $('placeNote').textContent = org === 'registro' ? 'Con corte a registro el diseño se ubica con los puntos medidos.'
-    : org === 'home' ? 'Los botones llevan el cabezal a las esquinas y al centro del diseño, tal como está en la hoja. No dispara el láser.'
-    : place.origin ? `Inicio guardado en X ${fmt(place.origin[0])} · Y ${fmt(place.origin[1])} mm: ahí queda ${name} del diseño. Revisar las esquinas no cambia el inicio; al pulsar Marco o Iniciar el cabezal vuelve solo a la esquina donde empieza.`
-    : machine.head() ? `El cabezal marca ${name} del diseño. Muévelo con las flechas y pulsa Marco; los botones de la cuadrícula solo revisan las esquinas. Nada dispara el láser.`
-    : manual ? (refOk ? `Riel desbloqueado: ${name} del diseño queda donde pusiste el cabezal con la mano. Elige el punto en la cuadrícula, pulsa Marco para revisar y luego Iniciar. Al terminar, el cabezal regresa a ese punto.` : 'Riel desbloqueado: la esquina superior izquierda del diseño queda donde pusiste el cabezal. Para usar el centro u otra esquina sin Home, actualiza el conector a 0.7.5.')
-    : manualHint();
-  view.redraw();
+    : org === 'home' ? 'Con «Home» el diseño se corta donde está en la hoja. Los botones llevan el cabezal a ese punto para revisarlo.'
+    : manual ? (canVisit() ? `Riel desbloqueado: la esquina superior izquierda del diseño es donde dejaste el cabezal. Pica un punto para que el cabezal vaya ahí${at && (at[0] || at[1]) ? ` (ahora está a ${fmt(at[0])}, ${fmt(at[1])} mm de la esquina)` : ''}. Las flechas recorren el diseño. Marco e Iniciar salen de la esquina.` : 'Riel desbloqueado: la esquina superior izquierda del diseño queda donde pusiste el cabezal. Pulsa Conectar otra vez para poder recorrer sus puntos.')
+    : machine.head() ? 'La esquina superior izquierda del diseño es donde estaba el cabezal. Pica un punto para que el cabezal vaya ahí; las flechas recorren el diseño junto con el cabezal. Marco e Iniciar salen de la esquina.'
+    : 'Haz Home, o desbloquea el riel y pon el cabezal a mano donde empieza el diseño.';
 }
 const manualHint = () => rotaryOn() ? (machine.manual ? 'Riel desbloqueado: el cabezal marca la esquina superior izquierda del diseño. Para centrarlo o usar otra esquina haz Home (con el puente arriba).' : 'Con rotativo: deja el puente arriba en su tope y haz Home. El rodillo queda a la mitad para centrar el diseño o ponerlo en una esquina.') : machine.manual ? 'Riel desbloqueado: el cabezal marca la esquina superior izquierda. Para usar el centro u otro punto haz Home una vez.' : 'Conecta y haz Home para ubicar el diseño con estos botones.';
 for (const b of $('placePad').querySelectorAll('button')) b.onclick = () => {
-  if (!machine.head() && machine.manual && $('origin').value === 'current') { S.settings.refPoint = b.dataset.f; saveSettings(); paintPlace(); paintLink(); return; }
   const [fx, fy] = b.dataset.f.split(',').map(Number); placeGo(fx, fy);
 };
-$('placeHere').onclick = () => { const h = machine.head(); if (!h) return; place.origin = h.slice(); paintPlace(); toast(`Inicio fijado: ahí queda ${REF_NAMES[S.settings.refPoint || '0,0']} del diseño.`, 'ok'); };
+$('placeHere').onclick = () => { const h = machine.head(); if (!h) return; place.origin = h.slice(); paintPlace(); toast('Inicio fijado: aquí queda la esquina superior izquierda del diseño.', 'ok'); };
 $('refPoint').onchange = () => { S.settings.refPoint = $('refPoint').value; saveSettings(); paintPlace(); };
 $('origin').addEventListener('change', () => { place.origin = null; paintPlace(); });
 // Mover el cabezal con las flechas (sin vínculo), Home o desbloquear: el nuevo punto del cabezal es el inicio.
-$('secMove').querySelector('.jog .pad').addEventListener('click', (e) => { if (e.target.closest('button')) { place.origin = null; paintPlace(); } });
+// Flechas: el diseño se recorre junto con el cabezal (el inicio se mueve lo mismo que el cabezal).
+$('secMove').querySelector('.jog .pad').addEventListener('click', (e) => { if (e.target.closest('button') && !linkOn) place.jogFrom = machine.head()?.slice() || 'manual'; });
 $('btnUnlock').addEventListener('click', () => {
   place.origin = null;
   // Con el riel suelto la posición se pierde: el trabajo sale desde donde dejes el cabezal (Posición actual).
@@ -2686,7 +2693,7 @@ async function openSettings() {
   const lRef = el('label', '', 'Con «Posición actual», el cabezal marca'); lRef.append(ref);
   const openSel = el('select'); openSel.append(new Option('Abrir el último trabajo automáticamente', 'auto'), new Option('Preguntar si lo abro', 'ask'), new Option('Empezar siempre en blanco', 'never')); openSel.value = s.openLast || 'auto';
   const lOpen = el('label', '', 'Al abrir LZ Nest'); lOpen.append(openSel);
-  adv.append(el('h4', '', 'Avanzado'), lOpen, lUnlock, lParts, lSmart, lRef, el('p', 'note', 'Recargar diseño: Ctrl+R (o clic derecho) vuelve a leer el archivo después de editarlo en Inkscape o Illustrator, sin perder el acomodo. El Home de la K40 es la esquina superior izquierda (lo fija el conector).'));
+  adv.append(el('h4', '', 'Avanzado'), lOpen, lUnlock, lParts, lSmart, el('p', 'note', 'Recargar diseño: Ctrl+R (o clic derecho) vuelve a leer el archivo después de editarlo en Inkscape o Illustrator, sin perder el acomodo. El Home de la K40 es la esquina superior izquierda (lo fija el conector).'));
   const tools = el('div', 'row gap wrap settings-tools');
   const bk = el('button', 'btn', 'Respaldar ajustes…'), rs = el('button', 'btn', 'Restaurar respaldo…'), lg = el('button', 'btn', 'Ver registro de errores');
   for (const b of [bk, rs, lg]) b.type = 'button';
@@ -2704,7 +2711,7 @@ async function openSettings() {
   s.bed = {width: W, height: H};
   s.rate = Math.max(0, Number(rate.value) || 0); s.currency = cur.value.trim() || '$';
   s.svgScale = svgSel.value === 'ask' ? {upi: ss.upi || 72, ask: true} : {upi: Number(svgSel.value), ask: false};
-  s.unlockAfterJob = iUnlock.checked; s.engraveParts = iParts.checked; s.smartOrder = iSmart.checked; s.refPoint = ref.value; s.openLast = openSel.value;
+  s.unlockAfterJob = iUnlock.checked; s.engraveParts = iParts.checked; s.smartOrder = iSmart.checked; s.refPoint = '0,0'; s.openLast = openSel.value;
   paintFields(); paintPlace();
   s.imgSize = imgSel.value === 'ask' ? {dpi: is.dpi || 254, ask: true} : {dpi: Number(imgSel.value), ask: false};
   if (s.sheet.x + s.sheet.width > W || s.sheet.y + s.sheet.height > H) toast('La hoja sale de la nueva área de trabajo: ajústala en Acomodo.', 'warn', 6000);
