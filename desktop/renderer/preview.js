@@ -15,8 +15,11 @@ export function buildTimeline(job, analysis) {
       if (op.type === 'raster') {
         const r = op.raster, w = r.width * r.step * 0.0254, h = r.height * r.step * 0.0254;
         const src = raw.find((o) => o.op.type === 'raster');
+        // Un grabado grande viaja en franjas: a cada franja le toca la parte de tiempo de sus líneas.
+        const sib = job.operations.filter((x) => x.type === 'raster' && (op.sourceOp ? x.sourceOp === op.sourceOp : !x.sourceOp));
+        const share = op.estSeconds !== undefined ? 1 : r.height / Math.max(1, sib.reduce((a, x) => a + x.raster.height * x.raster.step, 0) / r.step);
         // Tiempo de una pasada según la estimación de la operación (incluye las ida y vuelta de cada línea).
-        const dur = Math.max(1, op.estSeconds ?? (src?.seconds || (w * h / (r.step * 0.0254) / op.speed)) / Math.max(1, src?.op.passes || 1));
+        const dur = Math.max(0.2, op.estSeconds ?? share * (src?.seconds || (w * h / (r.step * 0.0254) / op.speed)) / Math.max(1, src?.op.passes || 1));
         const travel = dist(at, [r.x, r.y]) / TRAVEL;
         if (travel > 0.01) { segs.push({kind: 'travel', from: at, to: [r.x, r.y], t0: t, t1: t + travel}); t += travel; }
         segs.push({kind, op: k, name: op.name, raster: {x: r.x, y: r.y, w, h, png: r.png}, t0: t, t1: t + dur, pass}); t += dur; at = [r.x, r.y + h];
