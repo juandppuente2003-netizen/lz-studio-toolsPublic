@@ -8,12 +8,15 @@
 <link rel="stylesheet" href="pro.css">
 <link rel="stylesheet" href="studio.css">
 <link rel="stylesheet" href="studio/studio.css">
+<link rel="stylesheet" href="modern.css">
 <link rel="icon" href="data:,">
 </head>
 <body data-view="nest">
 <header class="top">
   <div class="brand"><img class="logo" src="icon.png" alt=""><span>LZ Nest</span><small id="projectName">Proyecto sin guardar</small></div>
   <nav class="menubar" id="menubar" aria-label="Menú"></nav>
+  <span class="grow"></span>
+  <button class="cmdk-btn" id="btnCmdk" type="button" title="Buscar cualquier función (Ctrl+K)"><span data-icon="search"></span><span>Buscar función…</span><kbd>Ctrl K</kbd></button>
   <span class="grow"></span>
   <button class="btn update" id="btnUpdate" hidden></button>
   <div class="machine-pill" id="machinePill" title="Estado del conector K40"><i></i><span>K40 · sin conectar</span></div>
@@ -371,6 +374,7 @@
       <p class="note safe-note">Nada se mueve ni dispara al abrir, importar o acomodar. Solo estos botones envían órdenes y el corte pide confirmación.</p>
     </section>
     <footer class="rfoot">
+      <div class="issue-card" id="issueCard" hidden></div>
       <div class="job-summary" id="jobSummary"></div>
       <div class="resume-box" id="resumeBox" hidden><b>Trabajo sin terminar</b><span id="resumeText"></span>
         <div class="row"><button class="btn primary" id="btnResumeJob" data-icon="play">Continuar…</button><button class="btn" id="btnResumeDrop">Descartar</button></div></div>

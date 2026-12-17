@@ -102,7 +102,12 @@ export function createLiveSim({host, build, settings, save, canRun = () => true,
   function schedule(delay = DEBOUNCE) {
     clearTimeout(timer);
     if (following) return; // mientras trabaja la máquina no se cambia lo que se muestra
-    if (cfg().open === false || !canRun()) { paintOpen(); return; }
+    if (cfg().open === false || !canRun()) {
+      paintOpen();
+      // Aunque la ventanita esté oculta, se arma el trabajo (sin dibujarlo) para corregir el tiempo estimado.
+      if (canRun()) timer = setTimeout(() => { build().catch(() => {}); }, delay);
+      return;
+    }
     timer = setTimeout(regen, delay);
   }
   async function regen() {

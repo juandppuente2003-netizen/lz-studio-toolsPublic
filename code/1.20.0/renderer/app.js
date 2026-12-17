@@ -3,7 +3,7 @@
  * Importa diseños, los separa en piezas, los acomoda en la hoja y prepara el trabajo para la K40.
  */
 import {importSVG, imageDesign, layersOf} from './lib/svg-import.js';
-import {OP_TYPES, makeOperation, analyzePlan, buildJobV2, pausesBefore, rasterSVG, rasterPixels, sweepStats, rasterTiles, encodePNG1, base64} from './lib/job-ops.js';
+import {OP_TYPES, makeOperation, analyzePlan, buildJobV2, pausesBefore, rasterSVG, rasterPixels, sweepStats, rasterTiles, encodePNG1, base64, RESOLUTIONS} from './lib/job-ops.js';
 import {splitDesign, makePart, bedDesign, identityPlacement, instanceBounds, instanceMatrix, pointInRing} from './parts.js';
 import {rasterize, Sheet, dilation} from './nest-core.js';
 import {interleave, FIXED, fixedAssignment, renderEngrave, ENGRAVE_MAX_PIXELS, halftoneCurve, DEFAULT_ENGRAVE, fitRegistration, referencePoints} from './job-extra.js';
@@ -1554,7 +1554,8 @@ function analyzeSheet() {
   const box = $('estimate'), summary = $('jobSummary');
   box.replaceChildren(); summary.replaceChildren();
   const design = currentBedDesign();
-  if (!design) { box.append(el('div', 'muted', 'La hoja actual está vacía.')); summary.append(el('div', '', 'La hoja actual está vacía.')); lastAnalysis = null; return; }
+  if (!design) { box.append(el('div', 'muted', 'La hoja actual está vacía.')); summary.append(el('div', '', 'La hoja actual está vacía.')); lastAnalysis = null; paintIssues([]); return; }
+  paintIssues([]);
   let a;
   try { a = analyzePlan(design, identityPlacement(design), S.plan, S.settings.bed, BIG); }
   catch (e) { box.append(el('div', 'bad', e.message)); return; }
@@ -1571,19 +1572,55 @@ function analyzeSheet() {
   const short = [['Tiempo estimado', fmtTime(a.seconds)], ...(c.total > 0 ? [['Costo estimado', money(c.total)]] : [])];
   for (const [k, v] of short) { const d = el('div'); d.append(document.createTextNode(k + ': '), el('b', '', v)); summary.append(d); }
   summary.title = lines.map(([k, v]) => `${k}: ${v}`).join('\n');
-  if (bad.size) { const d = el('div', 'warn', `${bad.size} pieza${bad.size === 1 ? '' : 's'} encimada${bad.size === 1 ? '' : 's'} o fuera de la hoja (en rojo).`); box.append(d); summary.append(d.cloneNode(true)); }
-  for (const p of a.problems) { box.append(el('div', 'bad', p)); summary.append(el('div', 'bad', p)); }
+  if (bad.size) { const t = `${bad.size} pieza${bad.size === 1 ? '' : 's'} encimada${bad.size === 1 ? '' : 's'} o fuera de la hoja (en rojo).`; box.append(el('div', 'warn', t)); }
+  for (const p of a.problems) box.append(el('div', 'bad', p));
+  paintIssues(bad.size ? [...a.problems, `${bad.size} pieza${bad.size === 1 ? '' : 's'} encimada${bad.size === 1 ? '' : 's'} o fuera de la hoja (en rojo).`] : a.problems);
   const eng = opById(FIXED.raster);
   if (eng.enabled && !eng.engrave?.halftone && design.images.length) box.append(el('div', 'warn', 'Hay fotos en la hoja: activa «Medio tono» en Configuración de grabado para que salgan con sombras.'));
   for (const w of a.warnings) box.append(el('div', 'warn', w));
 }
 
+/**
+ * Avisos del pie del panel: uno solo por problema, con botón para arreglarlo cuando hay una salida clara.
+ * (Antes el mismo error salía repetido en el resumen y en el mensaje de la máquina.)
+ */
+function issueFix(text) {
+  if (/demasiado grande para esa resolución/i.test(text)) return {label: 'Bajar resolución', run: () => {
+    const op = S.plan.operations.find((o) => o.type === 'raster'); if (!op) return;
+    const steps = RESOLUTIONS.map((r) => r.step), next = steps.find((x) => x > op.step);
+    if (!next) { toast('Ya está en la resolución más baja: reduce el área del grabado.', 'warn'); return; }
+    op.step = next; markDirty(); paintPlan(); scheduleAnalysis(); toast(`Resolución del grabado: ${RESOLUTIONS.find((r) => r.step === next).dpi} DPI.`, 'ok');
+  }};
+  if (/encimad|fuera de la hoja/i.test(text)) return {label: 'Acomodar', run: () => startNesting()};
+  if (/no hay nada que grabar|ninguna operación/i.test(text)) return {label: 'Ver capas', run: () => rightTab('blkLayers')};
+  return null;
+}
+let issueList = [];
+function paintIssues(list) {
+  issueList = [...new Set(list)];
+  const card = $('issueCard'); card.replaceChildren();
+  card.hidden = !issueList.length;
+  for (const t of issueList) {
+    const row = el('div', 'issue'), fix = issueFix(t);
+    row.append(el('span', 'issue-ic', '!'), el('span', 'issue-tx', t));
+    if (fix) { const b = el('button', 'btn small', fix.label); b.type = 'button'; b.onclick = fix.run; row.append(b); }
+    card.append(row);
+  }
+  dedupeMachineMsg();
+}
+/** Si el mensaje de la máquina repite un aviso que ya está en la tarjeta, no se muestra dos veces. */
+new MutationObserver(() => dedupeMachineMsg()).observe(document.getElementById('machineMsg'), {childList: true, characterData: true, subtree: true});
+function dedupeMachineMsg() {
+  const m = $('machineMsg'), t = m.textContent.trim();
+  m.classList.toggle('dup', !!t && issueList.some((x) => x.trim() === t || t.includes(x.trim())));
+}
+
 /** Con grabado por zonas el tiempo real baja: se corrige el estimado del pie del panel (lo calcula la simulación). */
-function paintZoneSaving(seconds, saved) {
+function paintZoneSaving(seconds, saved, zonesOn = false) {
   const sum = $('jobSummary'), rows = [...sum.children];
   const t = rows.find((d) => /^Tiempo estimado/.test(d.textContent)), c = rows.find((d) => /^Costo estimado/.test(d.textContent));
   if (!t) return;
-  t.replaceChildren(document.createTextNode('Tiempo estimado: '), el('b', '', fmtTime(seconds)), ...(saved > 20 ? [el('small', 'zone-save', ` · por zonas ahorra ${fmtTime(saved)}`)] : []));
+  t.replaceChildren(document.createTextNode('Tiempo estimado: '), el('b', '', fmtTime(seconds)), ...(saved > 20 ? [el('small', 'zone-save', ` · por zonas ahorra ${fmtTime(saved)}`)] : zonesOn ? [el('small', 'zone-none', ' · por zonas: en esta hoja no ahorra (las figuras van muy juntas)')] : []));
   if (c) { const k = sheetCost(seconds); c.replaceChildren(document.createTextNode('Costo estimado: '), el('b', '', money(k.total))); }
 }
 
@@ -2472,6 +2509,53 @@ function menus() {
       M('Buscar actualizaciones', () => lz.update?.check?.().then(() => toast('Buscando actualizaciones…', 'info'))), '-', M('Acerca de LZ Nest', aboutDialog)]],
   ];
 }
+/* ------------------------------------------------------------ buscador de funciones (Ctrl+K) */
+const fold = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function commandList() {
+  const out = [];
+  for (const [group, items] of menus()) for (const it of items) if (it !== '-') out.push({label: it.label, group, key: it.key || '', run: it.run, off: it.off});
+  for (const b of document.querySelectorAll('.rail-btn[data-view]')) out.push({label: `Ir a ${b.textContent.trim()}`, group: 'Secciones', key: '', run: () => b.click()});
+  const extra = [['Simulación: mostrar u ocultar', 'Ver', () => document.querySelector('.lsim:not([hidden]) [data-a=min]')?.click() || document.querySelector('.lsim-pill')?.click()],
+    ['Continuar trabajo sin terminar…', 'Máquina', () => { rightTab('blkLaser'); $('btnResumeJob').click(); }, () => $('resumeBox').hidden],
+    ['Grabar por zonas (activar / desactivar)', 'Grabado', () => { const c = $('engraveZones'); c.checked = !c.checked; c.dispatchEvent(new Event('change')); toast(`Grabar por zonas: ${c.checked ? 'activado' : 'desactivado'}.`, 'info'); }],
+    ['Panel de capas', 'Ver', () => rightTab('blkLayers')], ['Panel del láser', 'Ver', () => rightTab('blkLaser')]];
+  for (const [label, group, run, off] of extra) out.push({label, group, key: '', run, off});
+  return out;
+}
+function openCommands() {
+  if (document.querySelector('.cmdk')) return;
+  const all = commandList(), wrap = el('div', 'cmdk'), box = el('div', 'cmdk-box'), input = document.createElement('input'), list = el('div', 'cmdk-list');
+  input.placeholder = 'Escribe lo que quieres hacer: «girar», «probeta», «exportar», «conectar»…'; input.setAttribute('aria-label', 'Buscar función');
+  box.append(input, list, el('div', 'cmdk-foot', '↑ ↓ para elegir · Enter para usar · Esc para cerrar'));
+  wrap.append(box); document.body.append(wrap);
+  let shown = [], idx = 0;
+  const paint = () => {
+    const q = fold(input.value).split(/\s+/).filter(Boolean);
+    shown = all.filter((c) => { const h = fold(c.group + ' ' + c.label); return q.every((w) => h.includes(w)); }).slice(0, 60);
+    idx = Math.min(idx, Math.max(0, shown.length - 1));
+    list.replaceChildren(...(shown.length ? shown.map((c, i) => {
+      const b = el('button', 'cmdk-item' + (i === idx ? ' on' : '')); b.type = 'button'; b.disabled = !!c.off?.();
+      b.append(el('span', 'cmdk-g', c.group), el('span', 'cmdk-l', c.label), el('kbd', '', c.key));
+      b.onmouseenter = () => { idx = i; for (const [j, x] of [...list.children].entries()) x.classList.toggle('on', j === idx); };
+      b.onclick = () => run(c); return b;
+    }) : [el('div', 'cmdk-empty', 'No encontré esa función. Prueba con otra palabra.')]));
+    list.children[idx]?.scrollIntoView?.({block: 'nearest'});
+  };
+  const close = () => { wrap.remove(); };
+  const run = (c) => { if (!c || c.off?.()) return; close(); setTimeout(() => c.run(), 0); };
+  input.oninput = () => { idx = 0; paint(); };
+  input.onkeydown = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); idx = Math.min(shown.length - 1, idx + 1); paint(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); idx = Math.max(0, idx - 1); paint(); }
+    else if (e.key === 'Enter') { e.preventDefault(); run(shown[idx]); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+  };
+  wrap.addEventListener('pointerdown', (e) => { if (e.target === wrap) close(); });
+  paint(); input.focus();
+}
+window.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); e.stopPropagation(); openCommands(); } }, true);
+document.getElementById('btnCmdk').onclick = () => openCommands();
+
 let openBarMenu = null;
 function closeMenuBar() { openBarMenu?.pop.remove(); openBarMenu?.btn.classList.remove('open'); openBarMenu = null; }
 function showMenu(btn, items) {
@@ -2961,7 +3045,7 @@ async function boot() {
         const rs = base.ops.find((o) => o.op.type === 'raster' && !o.empty);
         if (rs) analysis = {...base, seconds: base.seconds - rs.seconds * (1 - ratio), ops: base.ops.map((o) => (o === rs ? {...o, seconds: o.seconds * ratio} : o))};
       }
-      paintZoneSaving(analysis.seconds, base.seconds - analysis.seconds);
+      paintZoneSaving(analysis.seconds, base.seconds - analysis.seconds, !!base.ops.find((o) => o.op.type === 'raster' && !o.empty && o.op.enabled) && S.settings.engraveZones !== false);
       return {job, analysis, bed};
     },
     onExpand: (job, analysis, bed) => openPreview({job, analysis, bed}),

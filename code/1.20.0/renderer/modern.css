@@ -1,0 +1,73 @@
+/* LZ Nest · capa visual moderna (1.20). Va al final: solo afina lo que ya existe. */
+
+/* ------------------------------------------------------------ barra superior */
+.top { background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 92%, #fff 2%), var(--panel)); }
+.cmdk-btn { display: inline-flex; align-items: center; gap: 9px; height: 32px; width: min(340px, 28vw); padding: 0 8px 0 12px; border-radius: 10px;
+  background: var(--panel2); border: 1px solid var(--line2); color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; transition: border-color .15s, background .15s, color .15s; }
+.cmdk-btn:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line2)); color: var(--text); }
+.cmdk-btn > span:nth-child(2) { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmdk-btn svg { width: 15px; height: 15px; }
+.cmdk-btn kbd, .cmdk-item kbd { font: 600 10.5px/1 Inter LZ, Segoe UI, sans-serif; padding: 4px 6px; border-radius: 6px; background: var(--panel3); color: var(--muted); border: 1px solid var(--line2); white-space: nowrap; }
+.cmdk-item kbd:empty { display: none; }
+@media (max-width: 1250px) { .cmdk-btn { width: 40px; padding: 0; justify-content: center; } .cmdk-btn > span:nth-child(2), .cmdk-btn kbd { display: none; } }
+
+/* ------------------------------------------------------------ buscador de funciones */
+.cmdk { position: fixed; inset: 0; z-index: 60; display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; background: rgba(6, 8, 11, .45); backdrop-filter: blur(3px); animation: fade .15s var(--ease); }
+.cmdk-box { width: min(640px, 92vw); max-height: 66vh; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line2); border-radius: 16px; overflow: hidden;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .03) inset; animation: rise .2s var(--ease); }
+.cmdk-box input { height: 54px; padding: 0 18px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; font-size: 16px; outline: none; border-radius: 0; }
+.cmdk-list { overflow: auto; padding: 6px; }
+.cmdk-item { width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 0; border-radius: 9px; background: transparent; color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.cmdk-item.on { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.cmdk-item:disabled { opacity: .4; cursor: default; }
+.cmdk-g { min-width: 96px; font-size: 11.5px; color: var(--muted); }
+.cmdk-l { flex: 1; }
+.cmdk-empty { padding: 26px; text-align: center; color: var(--muted); }
+.cmdk-foot { padding: 8px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11.5px; }
+
+/* ------------------------------------------------------------ barra lateral */
+.rail-btn { position: relative; }
+.rail-btn.active::before { content: ''; position: absolute; left: -8px; top: 14px; bottom: 26px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
+.rail-btn .ri { transition: background .15s var(--ease), transform .15s var(--ease); }
+.rail-btn:hover .ri { transform: translateY(-1px); }
+
+/* ------------------------------------------------------------ botones */
+.btn { transition: background .14s var(--ease), border-color .14s var(--ease), box-shadow .18s var(--ease), transform .08s var(--ease); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn.primary:hover:not(:disabled) { box-shadow: 0 4px 12px rgba(0, 0, 0, .28); }
+.btn.small { height: 28px; padding: 0 10px; font-size: 12.5px; }
+:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 75%, transparent); outline-offset: 2px; }
+
+/* ------------------------------------------------------------ pestañas del panel derecho */
+.rtab { transition: color .15s, border-color .2s var(--ease), background .15s; }
+.rtab:hover { background: color-mix(in srgb, var(--panel2) 60%, transparent); }
+
+/* ------------------------------------------------------------ pie del panel: tiempo y costo */
+.rfoot { background: linear-gradient(180deg, var(--panel), color-mix(in srgb, var(--panel) 85%, #000 15%)); }
+.rfoot .job-summary { align-items: baseline; }
+.rfoot .job-summary > div:first-child { font-size: 13px; }
+.rfoot .job-summary > div:first-child b { font-size: 18px; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.zone-save { display: inline-block; margin-left: 2px; }
+
+/* ------------------------------------------------------------ avisos con botón para arreglar */
+.issue-card { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 11px; border: 1px solid color-mix(in srgb, var(--bad) 45%, transparent);
+  background: color-mix(in srgb, var(--bad) 9%, transparent); animation: rise .2s var(--ease); }
+.issue-card[hidden] { display: none; }
+.issue { display: flex; align-items: center; gap: 9px; font-size: 12.5px; line-height: 1.35; }
+.issue-ic { flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: var(--bad); color: #fff; font-weight: 800; font-size: 11px; }
+.issue-tx { flex: 1; color: var(--text); }
+.issue .btn { flex: none; }
+.machine-msg.dup { display: none; }
+
+/* ------------------------------------------------------------ tarjetas y paneles */
+.blk details, .op-card, .start-proj, .start-act { transition: border-color .15s var(--ease), box-shadow .18s var(--ease), transform .15s var(--ease); }
+.start-proj:hover, .start-act:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(0, 0, 0, .3); }
+
+:root[data-theme=light] .cmdk { background: rgba(30, 40, 55, .25); }
+:root[data-theme=light] .top { background: var(--panel); }
+:root[data-theme=light] .rfoot { background: var(--panel); }
+.cmdk-box input:focus { box-shadow: none; border-color: var(--line); outline: none; }
+:root[data-theme=light] details.sec.card, :root[data-theme=light] .op3 { background: var(--panel2); }
+.machine-pill, .machine-pill span { white-space: nowrap; }
+.cmdk-btn { width: min(300px, 22vw); }
+.zone-none { color: var(--muted); font-weight: 500; }

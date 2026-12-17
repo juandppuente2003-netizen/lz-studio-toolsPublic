@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.19.0",
+ "version": "1.20.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 4241
   },
   "package.json": {
-   "sha256": "43bd059a0791c10f230215811792361c25bda73c62a8e728ff47e23a63eb0e08",
+   "sha256": "88c617bae41ef49664200c2fc090558438d3fd3918fd0db51e2a351bbff0209f",
    "size": 1990
   },
   "build/icon.png": {
@@ -20,12 +20,12 @@
    "size": 30423
   },
   "renderer/.impeccable/hook.cache.json": {
-   "sha256": "d9f4c7a027da1525263f448d0c78f3850722eafa481955ac8e2d22ff4bd67bfb",
-   "size": 986
+   "sha256": "932e135bfda633bb5029156fdeab39f36046372931b96dc87b505c5764db6791",
+   "size": 1140
   },
   "renderer/app.js": {
-   "sha256": "3143c1d8453ede6d1da6bed4c335e00cda4fe6a6f4c2adb30218c1eb8323ac8c",
-   "size": 245934
+   "sha256": "184afe0b485fab38e4c37aab0f1776605ed9020ccd7cb6d4599ff7c624d89db1",
+   "size": 252082
   },
   "renderer/camera.js": {
    "sha256": "e6e6d70bac987891a4dee30f761f410c8875695aaba8feebe50a94079ab94715",
@@ -72,12 +72,12 @@
    "size": 1714
   },
   "renderer/index.html": {
-   "sha256": "998bc56f59255996a50d1abe6be653ac041834b8a8916f5239b53aef5e6b2294",
-   "size": 38962
+   "sha256": "4afc302d70fe36a04968dc4473cd206c5089d47aa048c889edcb9017441d34fd",
+   "size": 39279
   },
   "renderer/job-extra.js": {
-   "sha256": "0cc01c4856e0b69a4c3d29d0ccf3d7b5dbc3035933b9e544d3be7c425df28954",
-   "size": 23936
+   "sha256": "4a67b7944407b4c387eb52a9eb4badf42eae43c3811fcf83503a1046e12932d6",
+   "size": 23957
   },
   "renderer/lib/cut-optimizer.js": {
    "sha256": "97aa03cc16a30e1091c057da8e08def41e1d14e86127249947d7a2092abba0bd",
@@ -92,12 +92,16 @@
    "size": 35108
   },
   "renderer/livesim.js": {
-   "sha256": "124572efc909a19c7e17ef6ac13205d8c91d1ea96116d7fbe6fbbd17daa08953",
-   "size": 19384
+   "sha256": "5366cea4eb095ab18c42a03183efa35c5c7a0d084b9465a2fd4e6bb34f738207",
+   "size": 19595
   },
   "renderer/machine.js": {
    "sha256": "ced64b626ecda6c0b645b46dbfec1a1b6db8f26bd4bd58d9c24a44bf659aa00d",
    "size": 29908
+  },
+  "renderer/modern.css": {
+   "sha256": "c964ddc315b5b36944d158f4370bf3584d489baeb338c084a635d11a1de02300",
+   "size": 6238
   },
   "renderer/nest-core.js": {
    "sha256": "c1a407e744d0dd7dd1d9fc6df31d7e5ad9ca0545a0f87cc28f4c4c5791b07ef8",
@@ -168,8 +172,8 @@
    "size": 130288
   },
   "renderer/studio.css": {
-   "sha256": "2277a13d8df669c88a8584ba124f96fb117eabe9a0ae15cdf1d279aa83610802",
-   "size": 31069
+   "sha256": "a554af58531c8aadd243ea5d06ba6576bf73f9555272c30a2a291f25eb7c811e",
+   "size": 30976
   },
   "renderer/styles.css": {
    "sha256": "17359692c25195259234a3370f36272809a4e4e2f27abe0a6202909059734aed",
@@ -200,6 +204,6 @@
    "size": 51907
   }
  },
- "notes": "Grabado por zonas: el grabado se parte en columnas para no barrer los huecos entre figuras (solo si ahorra tiempo). El pie del panel muestra cuánto ahorra.",
- "published": "2026-12-17T09:12:35.320Z"
+ "notes": "Vista moderna: buscador de funciones (Ctrl+K), avisos con botón para arreglar (Acomodar, Bajar resolución), tiempo estimado más claro, tema claro corregido. El tiempo con grabado por zonas se corrige aunque la simulación esté oculta, y avisa si en esa hoja no ahorra.",
+ "published": "2026-12-17T09:23:06.976Z"
 }
