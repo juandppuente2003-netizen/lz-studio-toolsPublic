@@ -6,7 +6,7 @@
 const PENDING = ['pulsing', 'sending', 'sent', 'pausing', 'paused', 'resuming', 'cancelling', 'recovering', 'error', 'awaiting', 'continuing'];
 const REQUIRED = ['persistent-pairing', 'disconnect', 'priority-stop', 'jog', 'current-origin', 'automatic-completion', 'pause-resume', 'automatic-cancel-recovery', 'cancel-keeps-usb', 'operations-v2', 'raster-1bit', 'operation-pauses', 'unlock-rail', 'engrave-500'];
 
-export function createMachine({api, $, buildJob, describeJob, confirm, onChange, toast, rotary = () => false, registro = null, onJobDone = null, timeFactor = () => 1, startPoint = null, manualRef = null}) {
+export function createMachine({api, $, buildJob, describeJob, confirm, onChange, toast, rotary = () => false, registro = null, onJobDone = null, homeOnConnect = () => true, timeFactor = () => 1, startPoint = null, manualRef = null}) {
   let machine = null, health = null, info = null, active = false, requesting = false, controlBusy = false, lastState = null, timer = null, epoch = 0, polling = false;
   let clock = {start: 0, spent: 0, total: 0}, jobMeta = null, liveJob = null;
 
@@ -29,7 +29,9 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
     health = r.ok ? r.data : null;
     if (r.ok) {
       // /status también es solo lectura: da la versión, las funciones y la cama del conector.
-      try { const s = await call('/status'); health = {...health, ...s}; if (!machine && (s.connected || PENDING.includes(s.state))) adopt(s); } catch {}
+      // Solo se retoma un trabajo en curso. Una conexión inactiva que quedó de antes (la app se cerró o se
+      // apagó la máquina) no se da por buena: Conectar abre el USB desde cero, como K40 Whisperer.
+      try { const s = await call('/status'); health = {...health, ...s}; if (!machine && PENDING.includes(s.state) && s.state !== 'error') adopt(s); } catch {}
     }
     paint();
     return health;
@@ -68,10 +70,40 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
         for (let i = 0; i < 60 && !['idle', 'prepared'].includes(s.state); i++) { await new Promise((r) => setTimeout(r, 250)); s = await call('/status'); }
       }
       if (!REQUIRED.every((x) => s.features?.includes(x))) throw Error(`Actualiza el conector a 0.7.5. Está respondiendo ${s.bridgeVersion || 'una versión anterior'}.`);
-      if (PENDING.includes(s.state)) { adopt(s); setMsg(s.message + ' Se recuperó la operación pendiente; no se reenvió.'); }
-      else { machine = await call('/connect', {}); lastState = 'idle'; setMsg(machine.simulation ? 'Conectado en SIMULACIÓN: no se abre el USB.' : 'K40 conectada. Haz Home una vez para habilitar las flechas.'); }
+      if (PENDING.includes(s.state)) { adopt(s); setMsg(s.message + ' Se recuperó la operación pendiente; no se reenvió.'); return; }
+      // Sesión nueva siempre: si quedó un USB abierto de antes (p. ej. la máquina se apagó y prendió), se libera
+      // y se vuelve a abrir. Así no queda una conexión «muerta» que falla en la primera orden.
+      if (s.connected) { setMsg('Abriendo el USB desde cero…'); await call('/disconnect', {}).catch(() => {}); }
+      let tries = 0;
+      for (;;) {
+        try { machine = await call('/connect', {}); break; }
+        catch (e) { if (++tries >= 3) throw e; setMsg('La K40 aún no responde por USB (¿recién prendida?). Reintentando…'); await new Promise((r) => setTimeout(r, 1500)); }
+      }
+      lastState = 'idle';
+      const who = machine.simulation ? 'Conectado en SIMULACIÓN (no se abre el USB).' : 'K40 conectada.';
+      if (homeOnConnect() && !rotary()) { setMsg(who + ' Haciendo Home…'); autoHome = true; }
+      else if (machine.simulation) setMsg(who);
+      else setMsg(rotary() ? 'K40 conectada. Con rotativo no se hace Home automático: usa Desbloquear riel o Home con el puente arriba.' : 'K40 conectada. Haz Home una vez para habilitar las flechas.');
     } catch (e) { machine = null; setMsg(e.message, true); }
-    finally { requesting = false; paint(); }
+    finally {
+      requesting = false; paint();
+      if (autoHome) { autoHome = false; await motion('home'); }
+    }
+  }
+  let autoHome = false;
+  /** Reconectar tras un error: restablece la sesión (no reenvía nada), libera el USB y conecta de nuevo. */
+  async function reconnect() {
+    if (controlBusy) return;
+    controlBusy = true; ++epoch; stopPolling(); paint();
+    try {
+      setMsg('Restableciendo la sesión (no se reenvía nada)…');
+      let s = await call('/status');
+      if (s.state === 'error') { await call('/recover', {}); for (let i = 0; i < 60 && !['idle', 'prepared'].includes(s.state); i++) { await new Promise((r) => setTimeout(r, 250)); s = await call('/status'); } }
+      if (!['idle', 'prepared'].includes(s.state)) { consume(s); if (active) startPolling(); return; }
+      active = false; lastState = 'idle'; machine = null; $('jobProgress').hidden = true;
+    } catch (e) { setMsg(e.message + ' Usa el paro físico si la máquina sigue trabajando.', true); return; }
+    finally { controlBusy = false; paint(); }
+    await connect();
   }
   async function disconnect() {
     if (active || requesting) return;
@@ -244,6 +276,7 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
   }
   async function control(action) {
     if (!active || controlBusy) return;
+    if (action === 'recover' && lastState === 'error') return reconnect();
     if (action === 'recover' && lastState === 'unknown') {
       controlBusy = true; ++epoch; paint();
       try { consume(await call('/status')); if (active) startPolling(); } catch (e) { setMsg(e.message, true); } finally { controlBusy = false; paint(); }

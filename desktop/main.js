@@ -165,7 +165,12 @@ async function startEmbedded() {
     return {ok: false, error: e.message, code: e.code};
   } finally { sendPrep(''); }
 }
+/** Al cerrar o reiniciar la app se libera el USB si la máquina está quieta (no si hay un trabajo en curso). */
+async function releaseUsb() {
+  try { const st = await bridge('/status', undefined, 1500); if (st.ok && st.data.connected && ['idle', 'prepared'].includes(st.data.state)) await bridge('/disconnect', {}, 2500); } catch {}
+}
 async function stopEmbedded() {
+  await releaseUsb();
   if (!embedded) return;
   try { const st = await bridge('/status', undefined, 1500); if (st.ok && ['idle', 'prepared'].includes(st.data.state)) await bridge('/shutdown', {}, 1500); } catch {}
   embedded = null;
@@ -401,7 +406,7 @@ function installUpdate() {
   if (update.kind === 'code') {
     // Sin instalador: la app se reinicia y arranca con el código nuevo.
     if (win) win.__closing = true;
-    app.relaunch(); app.exit(0);
+    releaseUsb().finally(() => { app.relaunch(); app.exit(0); });
     return true;
   }
   if (!fs.existsSync(update.file)) return false;

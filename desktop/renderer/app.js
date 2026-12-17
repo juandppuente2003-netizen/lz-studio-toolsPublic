@@ -1407,6 +1407,8 @@ function initFields() {
   const th = $('threads'); th.replaceChildren(new Option(`Auto (${autoThreads()})`, '0'), ...Array.from({length: 8}, (_, i) => new Option(String(i + 1), String(i + 1))));
   $('optSplit').onchange = () => { S.settings.split = $('optSplit').checked; saveSettings(); };
   $('board').addEventListener('change', () => { S.settings.board = $('board').value; saveSettings(); paintPlan(); scheduleAnalysis(); });
+  $('homeOnConnect').checked = S.settings.homeOnConnect !== false;
+  $('homeOnConnect').addEventListener('change', () => { S.settings.homeOnConnect = $('homeOnConnect').checked; saveSettings(); });
   initPlanFields(); initEngraveDialog(); initPanels();
   for (const id of ['btnRotarySettings', 'btnRotarySettings2']) $(id).onclick = () => $('rotaryDlg').showModal();
   for (const id of ['rotation', 'precision', 'threads', 'earlyStop', 'useHoles', 'multiSheet']) $(id).addEventListener('change', readNestFields);
@@ -2088,7 +2090,7 @@ function paintOrders() {
 
 /* ------------------------------------------------------------ máquina */
 const machine = createMachine({
-  api: lz.k40, $, buildJob, describeJob, toast, rotary: rotaryOn, registro, onJobDone: (d) => onJobDone(d),
+  api: lz.k40, $, buildJob, describeJob, toast, rotary: rotaryOn, registro, onJobDone: (d) => onJobDone(d), homeOnConnect: () => S.settings.homeOnConnect !== false,
   // Factor real/estimado: mediana de los últimos trabajos reales terminados.
   startPoint: () => placeStart(),
   manualRef: () => null, // el inicio es siempre la esquina superior izquierda
