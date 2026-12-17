@@ -2195,8 +2195,16 @@ const machine = createMachine({
   manualRef: () => null, // el inicio es siempre la esquina superior izquierda
   timeFactor: () => { const r = loadHistory().filter((h) => !h.simulation && h.result !== 'cancelled' && h.seconds > 20 && h.estimated > 0).slice(0, 12).map((h) => h.seconds / h.estimated).sort((a, b) => a - b); return r.length >= 2 ? r[Math.floor(r.length / 2)] : 1.15; },
   confirm: async ({title, body, yes = 'Iniciar', no = 'No enviar'}) => (await modal(title, body, [{label: no, value: 'no'}, {label: yes, value: 'yes', kind: 'primary'}])) === 'yes',
-  onChange: () => { placeFollowJog(); view.redraw(); paintPlace(); paintLink?.(); linkAfterHome(); },
+  onChange: () => { placeFollowJog(); view.redraw(); paintPlace(); paintLink?.(); linkAfterHome(); foldMachineSections(); },
 });
+
+/** Sin máquina conectada, «Mover cabezal» y «Colocar diseño» se pliegan (no sirven); al conectar se abren. */
+let foldedFor = null;
+function foldMachineSections() {
+  let c = false; try { c = !!machine?.machine?.connected; } catch { return; }
+  if (c === foldedFor) return;
+  foldedFor = c; for (const id of ['secMove', 'secPlace']) { const d = document.getElementById(id); if (d) d.open = c; }
+}
 
 /* ------------------------------------------------------------ continuar un trabajo interrumpido */
 // Se guarda el trabajo al enviarlo y su avance cada pocos segundos. Si se corta la luz, se cancela, falla el USB

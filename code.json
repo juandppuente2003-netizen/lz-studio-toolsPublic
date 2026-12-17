@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.21.0",
+ "version": "1.22.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 4241
   },
   "package.json": {
-   "sha256": "1cb25fafa6e496c6941f98e4e538a1e537d39c9ef2c9b8609c147a93818cac75",
+   "sha256": "19ab79bf1ede0906cf3b08e4d09915f5df57882ddea78c7db0ef795a94eb8671",
    "size": 1990
   },
   "build/icon.png": {
@@ -20,12 +20,12 @@
    "size": 30423
   },
   "renderer/.impeccable/hook.cache.json": {
-   "sha256": "0dc92a619008957fa6248098c61ebc61722e759fc69ec02325d8baff45637d93",
+   "sha256": "2c003baa53fee1dc6bf2983add6fc7b8a47c51c5548061fba262a90dc8f49c84",
    "size": 1140
   },
   "renderer/app.js": {
-   "sha256": "58d25e49778905b0fd36e986f4ba005ff8a70f9c56dc335c24fbf3e9111cfb21",
-   "size": 252894
+   "sha256": "4c45310043527ecbba036b00722b6404c07b2f878884d4306218cf0aaa46cc59",
+   "size": 253322
   },
   "renderer/brand/lz-studio.svg": {
    "sha256": "ae7b4256b163afaff63aef727f1db07126f9e11e025518d3164e2bc723e720d4",
@@ -80,8 +80,8 @@
    "size": 1714
   },
   "renderer/index.html": {
-   "sha256": "3d261c16d39646c999638306d3129cca02120f1dddc6619cfe61b24b294feded",
-   "size": 39516
+   "sha256": "c914475d9e26fa30256783cf67d705d532326382ba464cc8da105c69af060e57",
+   "size": 39514
   },
   "renderer/job-extra.js": {
    "sha256": "4a67b7944407b4c387eb52a9eb4badf42eae43c3811fcf83503a1046e12932d6",
@@ -108,8 +108,8 @@
    "size": 29908
   },
   "renderer/modern.css": {
-   "sha256": "c964ddc315b5b36944d158f4370bf3584d489baeb338c084a635d11a1de02300",
-   "size": 6238
+   "sha256": "b0d4c489308bd135a4323be69b3583c45740ecf371fa6808808c3079fecec49a",
+   "size": 8326
   },
   "renderer/nest-core.js": {
    "sha256": "c1a407e744d0dd7dd1d9fc6df31d7e5ad9ca0545a0f87cc28f4c4c5791b07ef8",
@@ -216,6 +216,6 @@
    "size": 51907
   }
  },
- "notes": "Nuevo estilo LZ Studio: negro y blanco con tu logo, pantalla de inicio, animaciones suaves al cambiar de sección y en ventanas. El control desde el celular usa el mismo estilo. El estilo naranja sigue disponible en Ajustes.",
- "published": "2026-12-17T09:41:56.233Z"
+ "notes": "Interfaz más limpia: una sola barra arriba (más espacio para la hoja), medidas de la selección flotando sobre la mesa, una sola acción principal (Conectar o Iniciar) y el panel del láser se pliega sin conexión.",
+ "published": "2026-12-17T09:46:24.988Z"
 }

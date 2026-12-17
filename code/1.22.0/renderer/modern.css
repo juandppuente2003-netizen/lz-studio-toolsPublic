@@ -71,3 +71,29 @@
 .machine-pill, .machine-pill span { white-space: nowrap; }
 .cmdk-btn { width: min(300px, 22vw); }
 .zone-none { color: var(--muted); font-weight: 500; }
+
+/* ------------------------------------------------------------ una sola barra arriba (1.22) */
+/* Los botones de archivo, deshacer y exportar viven en la fila de las hojas; las medidas de la selección
+   flotan sobre la mesa solo cuando hay algo seleccionado. Así la mesa gana una franja de pantalla. */
+.layout { top: 46px !important; }
+.stage-bar { display: flex; align-items: center; gap: 10px; padding-right: 8px; }
+.stage-bar .sheet-tabs { flex: none; align-self: flex-end; }
+.stage-bar .cmdbar { position: static; inset: auto; height: auto; flex: 1; min-width: 0; display: flex; justify-content: flex-end; align-items: center; gap: 6px; border: 0; background: none; padding: 0; box-shadow: none; }
+.stage-bar .cmdbar > .sep { display: none; }
+.stage-bar .cmdbar .actions .btn { height: 30px; }
+.stage-bar .cmdbar .actions .btn.icon { width: 30px; }
+.stage .propbar { position: absolute; top: 50px; left: 50%; transform: translateX(-50%); z-index: 7; display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent); backdrop-filter: blur(12px); border: 1px solid var(--line2); border-radius: 12px; box-shadow: 0 10px 28px rgba(0, 0, 0, .3);
+  max-width: calc(100% - 150px); overflow-x: auto; animation: rise .18s var(--ease); }
+.stage .propbar:has(.numbar.off) { display: none; }
+.stage .propbar .prop-empty { display: none; }
+body.left-off .stage .propbar, body.focus-mode .stage .propbar { max-width: calc(100% - 120px); }
+
+/* ------------------------------------------------------------ jerarquía: una sola acción principal */
+:root[data-brand=lz] #btnNest.primary { background: var(--panel2); border-color: var(--line2); color: var(--text); }
+:root[data-brand=lz] #btnNest.primary svg.ic { color: var(--text); }
+:root[data-brand=lz] #btnNest.primary:hover:not(:disabled) { background: var(--panel3); }
+
+/* ------------------------------------------------------------ panel del láser más limpio */
+.conn-state.ok small, .conn-state.sim small { display: none; }
+details.sec.card:not([open]) { opacity: .85; }
