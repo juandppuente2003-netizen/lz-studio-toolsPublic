@@ -383,7 +383,7 @@
         <button class="btn" id="btnResume" data-icon="play">Reanudar</button>
         <button class="btn" id="btnContinue" data-icon="play">Continuar</button>
         <button class="btn danger" id="btnCancel" data-icon="square">Cancelar</button>
-        <button class="btn" id="btnRecover" hidden>Recuperar</button>
+        <button class="btn" id="btnRecover" hidden title="Restablece la sesión (no reenvía nada) y vuelve a conectar desde cero">Reconectar</button>
       </div>
       <progress id="jobProgress" max="100" value="0" hidden></progress>
       <p class="machine-msg" id="machineMsg"></p>
@@ -401,6 +401,8 @@
         <label id="maxPowerRow" hidden>Máximo del tubo (%)<input type="number" id="maxPower" min="1" max="100" step="1"></label>
       </div>
       <p class="note" id="boardNote"></p>
+      <label class="check"><input type="checkbox" id="homeOnConnect"> Hacer Home al conectar (como K40 Whisperer)</label>
+      <p class="note">Al pulsar Conectar, la app abre el USB desde cero y lleva el cabezal a Home: si lo escuchas moverse, ya está conectada. Con el rotativo activo no se hace Home automático.</p>
       <button class="btn wide" type="button" id="btnRotarySettings2" data-icon="rotate-cw">Ajustes rotatorios…</button>
       <h3>Cámara</h3>
       <div class="stack">
