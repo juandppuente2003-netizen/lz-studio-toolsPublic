@@ -14,6 +14,7 @@ import {initShell} from './shell.js';
 import {ICONS} from './vendor/icons.js';
 import {adjustImage} from './imaging.js';
 import {openPreview, buildTimeline} from './preview.js';
+import {initStudio} from './studio/studio.js';
 import {offsetRing, ROLES, loadFont, fontName, textGeometry, shapeGeometry, maskFromImage, traceMask, ringsToImage, offsetRings, invertEngraving} from './design.js';
 import {loadImage} from './imaging.js';
 import {createCamera, homography} from './camera.js';
@@ -2742,6 +2743,9 @@ function initPanels() {
   let t = 'blkLayers'; try { t = localStorage.getItem('lznest-rtab') || t; } catch {}
   rightTab($(t) ? t : 'blkLayers');
   $('btnLeftHide').onclick = () => leftPanel(false);
+  // Pestañas para volver a mostrar los paneles ocultos (siempre visibles en la orilla).
+  $('reopenLeft').onclick = () => { if (document.body.classList.contains('focus-mode')) togglePanels(); leftPanel(true); };
+  $('reopenRight').onclick = () => { if (document.body.classList.contains('focus-mode')) togglePanels(); };
   // «Acomodo» en la barra de la izquierda: si ya estás ahí, abre o cierra el panel de diseños.
   const rail = document.querySelector('.rail-btn[data-view=nest]');
   rail.addEventListener('click', () => { if (document.body.dataset.view === 'nest' && rail.classList.contains('active') && rail.__wasActive) leftPanel(document.body.classList.contains('left-off')); else if (document.body.classList.contains('left-off')) leftPanel(true); });
@@ -2832,7 +2836,12 @@ async function boot() {
   initKerf();
   $('engraveParts').onchange = () => { S.settings.engraveParts = $('engraveParts').checked; saveSettings(); };
   $('smartOrder').onchange = () => { S.settings.smartOrder = $('smartOrder').checked; saveSettings(); };
-  const shell = initShell({lz, toast, importDesigns: importFiles, busy: () => machine.busy, onShowNest: () => view.redraw(), onShowOrders: () => paintOrders(), onFromBox: (n) => {
+  // Diseño: editor de vectores (se arma la primera vez que se abre).
+  let studio = null;
+  const getStudio = () => (studio ||= initStudio({lz, toast, modal, svgDpi: () => 96,
+    sendToNest: async (files) => { shellRef.show('nest'); await importFiles(files); toast(`Diseño en el Acomodo (${files.length} archivo${files.length === 1 ? '' : 's'}). Acomódalo y pulsa Iniciar cuando estés listo (nada se envía solo).`, 'ok', 8000); }}));
+  window.__lzstudio = () => getStudio()._();
+  const shell = initShell({lz, toast, importDesigns: importFiles, busy: () => machine.busy, onShowNest: () => view.redraw(), onShowOrders: () => paintOrders(), onShowDesign: () => getStudio().show(), onFromBox: (n) => {
     showLaser();
     toast(`Box: ${n} hoja${n === 1 ? '' : 's'} lista${n === 1 ? '' : 's'} en el Acomodo, en su misma posición. Revisa y pulsa «Iniciar trabajo» (nada se envía solo).`, 'ok', 10000);
   }});

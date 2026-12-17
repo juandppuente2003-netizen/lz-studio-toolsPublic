@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="pro.css">
 <link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="studio/studio.css">
 <link rel="icon" href="data:,">
 </head>
 <body data-view="nest">
@@ -51,6 +52,7 @@
 
 <nav class="rail" id="rail" aria-label="Apartados">
   <button class="rail-btn active" data-view="nest" title="Acomodo y corte en la K40"><span class="ri" data-icon="layout-grid"></span>Acomodo</button>
+  <button class="rail-btn" data-view="design" title="Diseño: dibujar, texto, vectorizar, vinil y exportar"><span class="ri" data-icon="pen-tool"></span>Diseño</button>
   <button class="rail-btn" data-view="orders" title="Pedidos y cotizaciones"><span class="ri" data-icon="clipboard-list"></span>Pedidos</button>
   <button class="rail-btn" data-view="box" data-url="lzweb://site/box/index.html" title="LZ Box Studio: cajas y modelos"><span class="ri" data-icon="box"></span>Box</button>
   <button class="rail-btn" data-view="gorras" data-url="lzweb://site/gorras-3d.html" title="Mockups de gorras en 3D"><span class="ri" data-icon="hard-hat"></span>Gorras 3D</button>
@@ -77,6 +79,60 @@
     <button class="btn" id="btnQuote" data-icon="ruler">Cotizar el acomodo actual…</button>
     <button class="btn primary" id="ordNew" data-icon="plus">Nuevo pedido</button></div>
   <div class="orders-wrap"><table class="hist orders" id="ordTable"></table><p class="note" id="ordEmpty">Sin pedidos todavía. Crea uno o cotiza el acomodo actual.</p></div>
+</section>
+<section class="designview" id="designview" hidden>
+  <div class="ds-top">
+    <nav class="ds-menubar menubar" id="dsMenubar" aria-label="Menú de Diseño"></nav>
+    <span class="ds-docname" id="dsDocName">Diseño sin título</span>
+    <span class="grow"></span>
+    <button class="btn icon" id="dsUndo" data-icon="undo-2" title="Deshacer (Ctrl+Z)" aria-label="Deshacer"></button>
+    <button class="btn icon" id="dsRedo" data-icon="redo-2" title="Rehacer (Ctrl+Y)" aria-label="Rehacer"></button>
+    <span class="sep"></span>
+    <button class="btn icon" id="dsZoomOut" data-icon="zoom-out" title="Alejar (Ctrl −)" aria-label="Alejar"></button>
+    <span class="ds-zoom" id="dsZoom">100%</span>
+    <button class="btn icon" id="dsZoomIn" data-icon="zoom-in" title="Acercar (Ctrl +)" aria-label="Acercar"></button>
+    <button class="btn icon" id="dsFit" data-icon="maximize" title="Ajustar a la ventana (Ctrl+0)" aria-label="Ajustar a la ventana"></button>
+    <button class="btn icon ds-toggle" id="dsGrid" data-icon="grid-3x3" title="Cuadrícula (')" aria-label="Cuadrícula"></button>
+    <button class="btn icon ds-toggle" id="dsSnap" data-icon="magnet" title="Imanes: se pega a puntos, centros y mitades" aria-label="Imanes"></button>
+    <span class="sep"></span>
+    <button class="btn" id="dsImport" data-icon="file-up" title="Importar SVG o imagen (Ctrl+I)">Importar</button>
+    <button class="btn" id="dsNames" data-icon="type-outline" title="Nombres en dos capas para vinil / flock">Nombres</button>
+    <button class="btn" id="dsExport" data-icon="download" title="Exportar SVG, PNG, JPG, PDF o DXF (Ctrl+E)">Exportar</button>
+    <button class="btn primary" id="dsSend" data-icon="send" title="Mandar al Acomodo para cortar o grabar con la K40 (Ctrl+Enter)">Al Acomodo</button>
+  </div>
+  <div class="ds-props" id="dsProps" aria-label="Propiedades"></div>
+  <datalist id="dsFonts"></datalist>
+  <div class="ds-body">
+    <div class="ds-tools" id="dsTools" role="toolbar" aria-label="Herramientas"></div>
+    <div class="ds-stage" id="dsStage">
+      <div class="ds-corner"></div><canvas class="ds-ruler-x" id="dsRulerX"></canvas><canvas class="ds-ruler-y" id="dsRulerY"></canvas>
+      <canvas id="dsCanvas" class="ds-canvas" tabindex="0" aria-label="Lienzo de diseño"></canvas>
+      <div class="ds-status"><span id="dsPos">X 0 Y 0 mm</span><span id="dsBoardSize"></span><span id="dsSelInfo"></span><span class="ds-hint" id="dsHint"></span></div>
+      <button class="ds-reopen" id="dsReopen" hidden title="Mostrar el panel (F7)"><span data-icon="panel-right-open"></span>Panel</button>
+    </div>
+    <aside class="ds-panel" id="dsPanel">
+      <div class="ds-phead"><b>Panel</b><span class="grow"></span><button class="btn icon ghost" id="dsPanelHide" data-icon="panel-right-close" title="Ocultar panel (F7). Vuelve con el botón «Panel» a la derecha." aria-label="Ocultar panel"></button></div>
+      <div class="ds-pscroll">
+        <section class="ds-sec"><h3>Color</h3>
+          <div class="ds-colors">
+            <div class="ds-fsbox"><button class="ds-big" id="dsFillSw" title="Relleno"></button><small>Relleno</small><button class="btn small ghost" id="dsFillNone" title="Sin relleno">Sin</button></div>
+            <button class="ds-ib" id="dsSwap" data-icon="repeat" title="Intercambiar relleno y contorno (X)" aria-label="Intercambiar"></button>
+            <div class="ds-fsbox"><button class="ds-big stroke" id="dsStrokeSw" title="Contorno"></button><small>Contorno</small><button class="btn small ghost" id="dsStrokeNone" title="Sin contorno">Sin</button></div>
+            <label class="ds-num"><span>Grosor</span><input type="number" id="dsSW" step="0.05" min="0" value="0.3"><small>mm</small></label>
+          </div>
+          <div id="dsSwatches"></div>
+          <div class="ds-coloracts" id="dsColorActs"></div>
+        </section>
+        <section class="ds-sec"><h3>Alinear</h3><div class="ds-grid8" id="dsAlign"></div></section>
+        <section class="ds-sec"><h3>Buscatrazos</h3><div class="ds-grid8" id="dsPath"></div><div class="ds-ops" id="dsPathOps"></div></section>
+        <section class="ds-sec ds-layers-sec"><h3>Capas</h3>
+          <div class="ds-lbar"><button class="ds-ib small" id="dsLayerAdd" data-icon="plus" title="Capa nueva" aria-label="Capa nueva"></button><button class="ds-ib small" id="dsLayerDup" data-icon="copy" title="Duplicar capa" aria-label="Duplicar capa"></button><button class="ds-ib small" id="dsLayerUp" data-icon="chevron-up" title="Subir capa" aria-label="Subir capa"></button><button class="ds-ib small" id="dsLayerDown" data-icon="chevron-down" title="Bajar capa" aria-label="Bajar capa"></button><span class="grow"></span><button class="ds-ib small" id="dsLayerDel" data-icon="trash-2" title="Borrar capa" aria-label="Borrar capa"></button></div>
+          <div class="ds-layers" id="dsLayers"></div>
+          <select class="ds-mini" id="dsMoveTo" hidden></select>
+        </section>
+      </div>
+    </aside>
+  </div>
 </section>
 <main class="layout">
   <aside class="panel left">
@@ -141,6 +197,8 @@
   </aside>
 
   <section class="stage">
+    <button class="reopen-tab left" id="reopenLeft" title="Mostrar el panel de diseños"><span data-icon="panel-left-open"></span>Diseños</button>
+    <button class="reopen-tab right" id="reopenRight" title="Mostrar Capas y Láser (Tab)"><span data-icon="panel-right-open"></span>Capas y láser</button>
     <div class="stage-bar">
       <div class="sheet-tabs" id="sheetTabs"></div>
     </div>
@@ -400,6 +458,7 @@
 <div class="ctxmenu" id="ctxmenu" hidden role="menu"></div>
 <input type="file" id="devFile" accept=".svg,.png,.jpg,.jpeg" multiple hidden>
 <script src="vendor/clipper.js"></script>
+<script src="vendor/paper-core.min.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

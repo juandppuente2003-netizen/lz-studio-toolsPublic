@@ -60,7 +60,7 @@ const INJECT_BOX = `(() => {
   };
   document.body.append(b);
 })();`;
-export function initShell({lz, toast, importDesigns, busy, onShowNest, onFromBox, onShowOrders}) {
+export function initShell({lz, toast, importDesigns, busy, onShowNest, onFromBox, onShowOrders, onShowDesign}) {
   const frames = new Map();
   let webInfo = {state: 'idle'};
   let current = 'nest';
@@ -76,13 +76,15 @@ export function initShell({lz, toast, importDesigns, busy, onShowNest, onFromBox
   function show(view, url, label) {
     current = view; document.body.dataset.view = view;
     for (const b of document.querySelectorAll('.rail-btn')) b.classList.toggle('active', b.dataset.view === view);
-    const nest = view === 'nest', orders = view === 'orders';
+    const nest = view === 'nest', orders = view === 'orders', design = view === 'design';
     document.querySelector('main.layout').hidden = !nest;
     $('ordersview').hidden = !orders;
-    $('siteview').hidden = nest || orders;
-    if (nest || orders) syncFrames(view);
+    $('designview').hidden = !design;
+    $('siteview').hidden = nest || orders || design;
+    if (nest || orders || design) syncFrames(view);
     if (nest) { onShowNest?.(); return; }
     if (orders) { onShowOrders?.(); return; }
+    if (design) { onShowDesign?.(); return; }
     $('siteTitle').textContent = label;
     let wv = frames.get(view);
     if (!wv) {
@@ -120,7 +122,7 @@ export function initShell({lz, toast, importDesigns, busy, onShowNest, onFromBox
     btn.textContent = webInfo.state === 'checking' ? 'Buscando…' : webInfo.state === 'downloading' ? `Bajando ${mb(webInfo.bytes)}/${mb(webInfo.total)} MB` : 'Buscar cambios';
     note.textContent = webInfo.state === 'offline' ? 'Sin internet: usando la copia guardada' : installed() ? `Funciona sin internet · versión ${String(webInfo.commit).slice(0, 7)} · lo que descargues va a Descargas` : 'Primera descarga de las herramientas…';
     // Sin copia todavía: se muestra el avance en vez de la página.
-    const first = !installed() && current !== 'nest';
+    const first = !installed() && !['nest', 'orders', 'design'].includes(current);
     $('siteOffline').hidden = !first;
     if (first) {
       $('siteOfflineText').innerHTML = webInfo.state === 'missing'

@@ -361,3 +361,12 @@ details.sec.card .btn:not(.primary):hover:not(:disabled) { background: var(--pan
 #secPlace .place-hint { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
 #secPlace .place-hint b { display: block; color: var(--text); font-size: 13px; margin-bottom: 4px; }
 #secPlace .place-pad .btn[data-f="0,0"] { border-color: var(--accent); }
+
+/* Pestañas para volver a abrir paneles ocultos */
+.stage { position: relative; }
+.reopen-tab { display: none; position: absolute; top: 50%; transform: translateY(-50%); z-index: 6; writing-mode: vertical-rl; align-items: center; gap: 6px; padding: 14px 6px; border: 1px solid var(--line2); background: var(--panel); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; box-shadow: 0 4px 14px rgba(0, 0, 0, .3); }
+.reopen-tab:hover { color: var(--accent); border-color: var(--accent); }
+.reopen-tab svg { width: 16px; height: 16px; transform: rotate(90deg); }
+.reopen-tab.left { left: 0; top: auto; bottom: 70px; transform: none; border-left: 0; border-radius: 0 8px 8px 0; }
+.reopen-tab.right { right: 0; border-right: 0; border-radius: 8px 0 0 8px; }
+body.left-off .reopen-tab.left, body.focus-mode .reopen-tab.left, body.focus-mode .reopen-tab.right { display: flex; }

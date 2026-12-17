@@ -627,6 +627,51 @@ app.whenReady().then(() => {
     fs.writeFileSync(r.filePath, text, 'utf8');
     return r.filePath;
   });
+  /* ---------------------------------------------------------- Diseño (editor de vectores) */
+  const toBuf = (d) => (typeof d === 'string' ? Buffer.from(d, 'utf8') : Buffer.from(d));
+  const studioDir = () => { try { return JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'diseno-carpeta.json'), 'utf8')).dir; } catch { return app.getPath('documents'); } };
+  const rememberDir = (p) => { try { fs.writeFileSync(path.join(app.getPath('userData'), 'diseno-carpeta.json'), JSON.stringify({dir: path.dirname(p)})); } catch {} };
+  ipcMain.handle('studio:saveFile', async (_e, data, name, filters, current) => {
+    let target = current && fs.existsSync(path.dirname(current)) ? current : null;
+    if (!target) {
+      const r = await dialog.showSaveDialog(win, {title: 'Guardar', defaultPath: path.join(studioDir(), name || 'diseno'), filters: filters || []});
+      if (r.canceled) return null; target = r.filePath;
+    }
+    const tmp = target + '.tmp'; fs.writeFileSync(tmp, toBuf(data)); fs.renameSync(tmp, target); rememberDir(target);
+    return target;
+  });
+  ipcMain.handle('studio:saveMany', async (_e, files) => {
+    const r = await dialog.showOpenDialog(win, {title: 'Elige la carpeta donde guardar los archivos', defaultPath: studioDir(), properties: ['openDirectory', 'createDirectory']});
+    if (r.canceled || !r.filePaths[0]) return null;
+    const dir = r.filePaths[0];
+    for (const f of files) { const safe = String(f.name).replace(/[\\/:*?"<>|]+/g, '-').slice(0, 120); fs.writeFileSync(path.join(dir, safe), toBuf(f.data)); }
+    try { fs.writeFileSync(path.join(app.getPath('userData'), 'diseno-carpeta.json'), JSON.stringify({dir})); } catch {}
+    return dir;
+  });
+  ipcMain.handle('studio:open', async (_e, filters, multi) => {
+    const r = await dialog.showOpenDialog(win, {title: 'Abrir', defaultPath: studioDir(), filters, properties: multi ? ['openFile', 'multiSelections'] : ['openFile']});
+    if (r.canceled) return [];
+    return r.filePaths.slice(0, 40).map((p) => {
+      const ext = path.extname(p).toLowerCase(), buf = fs.readFileSync(p);
+      if (buf.length > 60e6) return {name: path.basename(p), path: p, error: 'Archivo demasiado grande'};
+      rememberDir(p);
+      return /\.(png|jpe?g|webp|bmp|gif)$/.test(ext) ? {name: path.basename(p), path: p, dataUrl: `data:image/${ext === '.jpg' ? 'jpeg' : ext.slice(1)};base64,${buf.toString('base64')}`} : {name: path.basename(p), path: p, text: buf.toString('utf8')};
+    });
+  });
+  const studioAuto = path.join(app.getPath('userData'), 'diseno-actual.lzdiseno');
+  ipcMain.handle('studio:autosave', (_e, text) => { if (typeof text !== 'string' || text.length > 80e6) return false; const tmp = studioAuto + '.tmp'; fs.writeFileSync(tmp, text, 'utf8'); fs.renameSync(tmp, studioAuto); return true; });
+  ipcMain.handle('studio:loadAutosave', () => { try { return fs.readFileSync(studioAuto, 'utf8'); } catch { return null; } });
+  // PDF: se dibuja el SVG en una ventana oculta y Chromium lo imprime a PDF del tamaño exacto (vectorial).
+  ipcMain.handle('studio:pdf', async (_e, svg, wmm, hmm) => {
+    const w = new BrowserWindow({show: false, webPreferences: {offscreen: true, javascript: false}});
+    try {
+      const html = `<!doctype html><html><head><style>@page{size:${wmm}mm ${hmm}mm;margin:0}html,body{margin:0;padding:0}svg{display:block;width:${wmm}mm;height:${hmm}mm}</style></head><body>${svg}</body></html>`;
+      await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+      const pdf = await w.webContents.printToPDF({pageSize: {width: wmm / 25.4, height: hmm / 25.4}, margins: {marginType: 'none'}, printBackground: true, preferCSSPageSize: true});
+      return new Uint8Array(pdf);
+    } finally { w.destroy(); }
+  });
+
   // Copia de seguridad automática (local, en esta computadora).
   const autosave = path.join(app.getPath('userData'), 'sesion.lznest');
   ipcMain.handle('session:save', (_e, text) => { const tmp = autosave + '.tmp'; fs.writeFileSync(tmp, text, 'utf8'); fs.renameSync(tmp, autosave); return true; });
