@@ -258,6 +258,7 @@
     <nav class="rtabs" role="tablist" aria-label="Panel derecho">
       <button class="rtab on" role="tab" id="rtLayers" data-tab="blkLayers" aria-selected="true"><span data-icon="layers"></span>Capas</button>
       <button class="rtab" role="tab" id="rtLaser" data-tab="blkLaser" aria-selected="false"><span data-icon="zap"></span>Láser<i class="rt-dot" id="rtDot"></i></button>
+      <button class="rtab" role="tab" id="rtBox" data-tab="blkBox" aria-selected="false" hidden title="Ajustar la caja que mandaste desde Box"><span data-icon="box"></span>Caja</button>
     </nav>
     <section class="blk" id="blkLayers">
       <header class="blk-head tools-row"><span class="grow"></span>
@@ -308,6 +309,7 @@
       <div class="estimate" id="estimate"></div>
     </section>
 
+    <section class="blk" id="blkBox" hidden><div class="blk-scroll"><div id="secBox"><h3 class="box-title">Caja de Box · medidas y holguras</h3><div id="boxPanel" class="box-panel"></div></div></div></section>
     <section class="blk" id="blkLaser" hidden>
       <header class="blk-head tools-row"><span class="grow"></span>
         <button class="btn icon" id="btnRemote" data-icon="smartphone" title="Control desde el celular (misma red Wi-Fi)" aria-label="Control desde el celular"></button>

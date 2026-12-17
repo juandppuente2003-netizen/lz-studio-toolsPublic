@@ -8,6 +8,18 @@ for (const f of ['svg-import.js', 'job-ops.js', 'cut-optimizer.js']) {
   // Las rutas «?v=» de la web no hacen falta en la app.
   writeFileSync(join(dst, f), readFileSync(join(src, f), 'utf8').replace(/(from '\.\/[a-z0-9-]+\.js)\?v=[0-9.]+'/g, "$1'"));
 }
+// Generador de cajas de Box (para ajustar la caja desde el Acomodo): módulos puros, sin interfaz.
+{
+  const bg = join(root, 'renderer', 'boxgen'); mkdirSync(join(bg, 'vendor'), {recursive: true});
+  const seen = new Set(), todo = ['geometry.js', 'layout-plus.js', 'cut-optimizer.js'];
+  while (todo.length) {
+    const f = todo.pop(); if (seen.has(f)) continue; seen.add(f);
+    const text = readFileSync(join(src, f), 'utf8');
+    for (const m of text.matchAll(/(?:import|export)[^'"]*?from\s*['"]\.\/([a-z0-9-]+\.(?:js|mjs))(?:\?[^'"]*)?['"]/g)) todo.push(m[1]);
+    for (const m of text.matchAll(/from\s*['"]\.\/vendor\/([a-z0-9-]+\.mjs)['"]/g)) copyFileSync(join(src, 'vendor', m[1]), join(bg, 'vendor', m[1]));
+    writeFileSync(join(bg, f), text);
+  }
+}
 // Bibliotecas de terceros (fuentes y desplazamiento de contornos), copiadas de node_modules.
 const vend = join(root, 'renderer', 'vendor'); mkdirSync(vend, {recursive: true});
 for (const [from, to] of [['opentype.js/dist/opentype.module.js', 'opentype.module.js'], ['clipper-lib/clipper.js', 'clipper.js'], ['qrcode-generator/dist/qrcode.mjs', 'qrcode.mjs'], ['paper/dist/paper-core.min.js', 'paper-core.min.js']]) copyFileSync(join(root, 'node_modules', from), join(vend, to));

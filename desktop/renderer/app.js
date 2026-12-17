@@ -149,6 +149,7 @@ function placedRings(inst) {
 }
 /** Piezas encimadas o fuera de la hoja (en la hoja visible). */
 let problemCache = {key: '', set: new Set()};
+const atBoxPos = (i) => !!i.boxPos && i.sheet === i.boxPos[3] && i.rot === i.boxPos[2] && Math.abs(i.x - i.boxPos[0]) < 1e-6 && Math.abs(i.y - i.boxPos[1]) < 1e-6;
 function problems() {
   const list = sheetInstances();
   const key = JSON.stringify([list.map((i) => [i.id, i.x, i.y, i.rot]), sheetBox().width, sheetBox().height]);
@@ -160,6 +161,8 @@ function problems() {
   const cross = (a, b, c, d) => { const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); return o(a, b, c) * o(a, b, d) < -1e-9 && o(c, d, a) * o(c, d, b) < -1e-9; };
   for (let a = 0; a < data.length; a++) for (let b = a + 1; b < data.length; b++) {
     const A = data[a], B = data[b];
+    // Piezas de la misma caja que Box acomodó (cortes compartidos): Box ya cuidó que no se encimen.
+    if (A.i.boxGroup && A.i.boxGroup === B.i.boxGroup && atBoxPos(A.i) && atBoxPos(B.i)) continue;
     if (A.box.x1 < B.box.x0 || B.box.x1 < A.box.x0 || A.box.y1 < B.box.y0 || B.box.y1 < A.box.y0) continue;
     let hitAB = A.rings.some((r) => r.some((p) => inMat(p, B.rings))) || B.rings.some((r) => r.some((p) => inMat(p, A.rings)));
     if (!hitAB) outer: for (const ra of A.rings) for (let i = 0; i < ra.length; i++) for (const rb of B.rings) for (let j = 0; j < rb.length; j++) if (cross(ra[i], ra[(i + 1) % ra.length], rb[j], rb[(j + 1) % rb.length])) { hitAB = true; break outer; }
@@ -212,7 +215,7 @@ const view = createView($('view'), {
 });
 
 /* ------------------------------------------------------------ importación */
-async function importFiles(files, {fromBox = false} = {}) {
+async function importFiles(files, {fromBox = false, boxInfo = null, noCommit = false} = {}) {
   if (S.nesting) return;
   const added = [];
   const keepLayout = sheetInstances(0).length === 0 && S.instances.length === 0;
@@ -245,8 +248,10 @@ async function importFiles(files, {fromBox = false} = {}) {
     } catch (e) { toast(`${f.name}: ${e.message}`, 'err', 7000); }
   }
   if (!added.length) return;
-  commit();
+  if (!noCommit) commit();
   let placed = 0, tray = 0;
+  // Una caja de Box: sus piezas quedan agrupadas para poder ajustarla aquí (medidas, holgura, kerf…).
+  const boxGroup = fromBox && boxInfo?.state ? uid('bx') : null;
   // Desde Box: cada hoja exportada va a su propia hoja, tal cual la acomodó Box.
   let nextSheet = Math.max(-1, ...S.instances.map((i) => i.sheet)) + 1, firstBoxSheet = null;
   if (fromBox) added.sort((x, y) => x.file.localeCompare(y.file, 'es', {numeric: true}));
@@ -256,17 +261,18 @@ async function importFiles(files, {fromBox = false} = {}) {
     // Las piezas conservan la posición del archivo si es lo primero que entra y cabe en la hoja.
     const fits = keepLayout && added.length === 1 && a.design.bbox.x >= -0.01 && a.design.bbox.y >= -0.01 && a.design.bbox.x + a.design.bbox.width <= sheetBox().width + 0.01 && a.design.bbox.y + a.design.bbox.height <= sheetBox().height + 0.01;
     for (const geom of a.pieces) {
-      const part = {id: uid('p'), name: geom.name, file: a.file, rotate: true, geom, ...(a.source ? {source: a.source} : {})};
+      const part = {id: uid('p'), name: geom.name, file: a.file, rotate: true, geom, ...(a.source ? {source: a.source} : {}), ...(boxGroup ? {box: {group: boxGroup, info: boxInfo}} : {})};
       S.parts.push(part); partById.set(part.id, part);
       const inst = {id: uid('i'), part: part.id, sheet: -1, x: 0, y: 0, rot: 0};
-      if (boxSheet !== null) { inst.sheet = boxSheet; inst.x = geom.center[0]; inst.y = geom.center[1]; placed++; }
+      if (boxGroup) inst.boxGroup = boxGroup;
+      if (boxSheet !== null) { inst.sheet = boxSheet; inst.x = geom.center[0]; inst.y = geom.center[1]; placed++; if (boxGroup) inst.boxPos = [inst.x, inst.y, 0, boxSheet]; }
       else if (fits) { inst.sheet = 0; inst.x = geom.center[0]; inst.y = geom.center[1]; placed++; } else tray++;
       S.instances.push(inst);
     }
   }
   syncPlan();
   if (firstBoxSheet !== null) S.sheet = firstBoxSheet;
-  refreshAll();
+  refreshAll(); paintBoxPanel();
   const n = added.reduce((s, a) => s + a.pieces.length, 0);
   status(`${n} pieza${n === 1 ? '' : 's'} importada${n === 1 ? '' : 's'}${placed ? ' en su posición del archivo' : ''}.`);
   if (tray) toast(`${tray} pieza${tray === 1 ? '' : 's'} en la bandeja. Pulsa Acomodar para colocarlas.`, 'info');
@@ -495,7 +501,7 @@ function keepInBed() {
   }
 }
 function afterLayoutChange() { keepInBed(); problemCache.key = ''; markDirty(); paintSheets(); paintSelection(); scheduleAnalysis(); }
-function refreshAll() { keepInBed(); problemCache.key = ''; paintParts(); paintSheets(); paintSelection(); paintPlan(); scheduleAnalysis(); paintTitle(); paintUndo(); }
+function refreshAll() { keepInBed(); problemCache.key = ''; paintParts(); paintSheets(); paintSelection(); paintPlan(); scheduleAnalysis(); paintTitle(); paintUndo(); paintBoxPanel(); }
 
 /* ------------------------------------------------------------ edición con teclado */
 function rotateSelection(deg) {
@@ -2410,6 +2416,79 @@ const machine = createMachine({
   onChange: () => { placeFollowJog(); view.redraw(); paintPlace(); paintLink?.(); linkAfterHome(); foldMachineSections(); },
 });
 
+/* ------------------------------------------------------------ caja de Box en el Acomodo */
+// Una caja mandada desde Box guarda sus medidas y ajustes. Aquí se cambian (medidas, interior/exterior, grosor,
+// kerf, holguras, diente) y la caja se vuelve a generar con el mismo generador de Box, en las mismas hojas.
+const BOX_FIELDS = [
+  ['width', 'Ancho (X)', 12, 2400, 1], ['depth', 'Fondo (Y)', 12, 2400, 1], ['height', 'Alto (Z)', 12, 2400, 1],
+  ['thickness', 'Grosor del material', 1, 20, 0.1], ['kerf', 'Kerf (ancho del corte)', 0, 1, 0.01],
+  ['clearance', 'Holgura de unión (dientes)', 0, 0.5, 0.05], ['slotFit', 'Holgura de ranuras (base, rieles)', 0, 1, 0.05], ['finger', 'Largo del diente', 2, 150, 1],
+];
+let boxSel = null, boxEdit = null;
+function boxGroups() { const m = new Map(); for (const p of S.parts) if (p.box?.group && S.instances.some((i) => i.part === p.id)) if (!m.has(p.box.group)) m.set(p.box.group, p.box.info); return m; }
+async function paintBoxPanel() {
+  const groups = boxGroups(), had = !$('rtBox').hidden;
+  $('rtBox').hidden = !groups.size;
+  if (!groups.size) { boxSel = null; boxEdit = null; if ($('rtBox').classList.contains('on')) rightTab('blkLayers'); return; }
+  // Al llegar una caja nueva se abre su pestaña.
+  if (!had) rightTab('blkBox');
+  if (!groups.has(boxSel)) { boxSel = [...groups.keys()].at(-1); boxEdit = null; }
+  const info = groups.get(boxSel); boxEdit ||= {...info.state};
+  const G = await import('./boxgen/geometry.js');
+  const body = $('boxPanel'); body.replaceChildren();
+  if (groups.size > 1) { const sel = el('select'); [...groups.entries()].forEach(([g, i], k) => sel.append(new Option(`${k + 1}. ${i.state.name || 'Caja'}`, g))); sel.value = boxSel; sel.onchange = () => { boxSel = sel.value; boxEdit = null; paintBoxPanel(); }; body.append(labeled('Caja', sel)); }
+  else body.append(el('div', 'box-name', `${info.state.name || 'Caja'} · ${info.state.model === 'box' || !info.state.model ? 'caja' : info.state.model}`));
+  // Exterior / interior: las medidas que escribes son por fuera o el espacio útil de adentro.
+  const seg = el('div', 'seg box-seg');
+  for (const [v, t] of [['outer', 'Exteriores'], ['inner', 'Interiores']]) { const b = el('button', 'btn small' + ((boxEdit.measure || 'outer') === v ? ' on' : ''), t); b.type = 'button'; b.onclick = () => { boxEdit.measure = v; paintBoxPanel(); }; seg.append(b); }
+  body.append(labeled('Las medidas son', seg));
+  const grid = el('div', 'grid2 box-grid'), info2 = el('p', 'note box-dims');
+  const recompute = () => {
+    try { const s = {...G.defaults, ...boxEdit}, o = G.dimensions(s), i = G.innerDimensions(s), f = (n) => fmt(n, 1);
+      info2.textContent = `Por fuera ${f(o.W)} × ${f(o.D)} × ${f(o.H)} mm · por dentro ${f(i.W ?? i.w ?? 0)} × ${f(i.D ?? i.d ?? 0)} × ${f(i.H ?? i.h ?? 0)} mm`;
+      const errs = G.validate(s); apply.disabled = !!errs.length; if (errs.length) info2.textContent = errs[0];
+    } catch (e) { info2.textContent = e.message; }
+    const changed = JSON.stringify(boxEdit) !== JSON.stringify(info.state); apply.classList.toggle('primary', changed); reset.disabled = !changed;
+  };
+  for (const [k, label, mn, mx, st] of BOX_FIELDS) {
+    if (boxEdit[k] === undefined || (k === 'finger' && boxEdit.jointMode && boxEdit.jointMode !== 'finger')) continue;
+    const inp = numIn(Number(boxEdit[k]), mn, mx, st); inp.oninput = () => { if (inp.value !== '' && Number.isFinite(Number(inp.value))) { boxEdit[k] = Number(inp.value); recompute(); } };
+    grid.append(labeled(`${label}${['width', 'depth', 'height', 'thickness', 'finger', 'kerf', 'clearance', 'slotFit'].includes(k) ? ' (mm)' : ''}`, inp));
+  }
+  const row = el('div', 'row gap box-actions'), apply = el('button', 'btn', 'Aplicar a la caja'), reset = el('button', 'btn', 'Deshacer cambios');
+  apply.type = reset.type = 'button';
+  apply.onclick = () => regenerateBox(boxSel, {...boxEdit});
+  reset.onclick = () => { boxEdit = null; paintBoxPanel(); };
+  row.append(reset, apply);
+  body.append(grid, info2, row, el('p', 'note', 'Se vuelve a generar con el mismo generador de Box y reemplaza las piezas de esta caja en sus hojas. Ctrl+Z regresa.'));
+  recompute();
+}
+async function regenerateBox(group, state) {
+  const parts = S.parts.filter((p) => p.box?.group === group); if (!parts.length) return;
+  const info = parts[0].box.info;
+  try {
+    const [G, L, O] = await Promise.all([import('./boxgen/geometry.js'), import('./boxgen/layout-plus.js'), import('./boxgen/cut-optimizer.js')]);
+    const s = {...G.defaults, ...state}, errs = G.validate(s);
+    if (errs.length) throw Error(errs[0]);
+    const panels = G.generate(s), kerfOn = info.kerf !== false, packed = L.arrange(panels, kerfOn ? s : {...s, kerf: 0});
+    if (packed.unplaced?.length) throw Error(`${packed.unplaced.length} pieza(s) no caben en el área de corte de Box (${s.sheetW} × ${s.sheetH} mm).`);
+    const optimize = !!info.optimize || s.layoutMode === 'shared', base = (s.name || 'caja').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 40) || 'caja';
+    const files = [];
+    for (let i = 0; i < packed.count; i++) {
+      const items = packed.panels.filter((p) => p.sheet === i); if (!items.length) continue;
+      const text = optimize ? G.svgPathsExport(O.optimizeSheet(items, info.tol || undefined).paths, s, items) : G.svgExport(items, {...s, kerf: kerfOn ? s.kerf : 0});
+      files.push({kind: 'svg', name: `${base}-${s.thickness}mm-hoja-${i + 1}.svg`, text});
+    }
+    commit();
+    const ids = new Set(parts.map((p) => p.id));
+    S.instances = S.instances.filter((i) => !ids.has(i.part)); S.parts = S.parts.filter((p) => !ids.has(p.id)); for (const id of ids) partById.delete(id);
+    S.selection = new Set();
+    await importFiles(files, {fromBox: true, boxInfo: {...info, state: s}, noCommit: true});
+    boxSel = [...boxGroups().keys()].at(-1); boxEdit = null; paintBoxPanel();
+    toast(`Caja actualizada: ${files.length} hoja${files.length === 1 ? '' : 's'}.`, 'ok');
+  } catch (e) { toast(`No se pudo generar la caja: ${e.message}`, 'warn', 8000); }
+}
+
 /** Vista del material: «auto» sigue el material de la biblioteca; también se puede elegir a mano. */
 function currentLook() {
   const v = S.settings.look || 'auto';
@@ -3248,6 +3327,7 @@ function leftPanel(open) {
 function initPanels() {
   for (const b of document.querySelectorAll('.rtab')) b.onclick = () => rightTab(b.dataset.tab);
   let t = 'blkLayers'; try { t = localStorage.getItem('lznest-rtab') || t; } catch {}
+  if (t === 'blkBox') t = 'blkLayers'; // la pestaña Caja solo existe si hay una caja de Box
   rightTab($(t) ? t : 'blkLayers');
   $('btnLeftHide').onclick = () => leftPanel(false);
   // Pestañas para volver a mostrar los paneles ocultos (siempre visibles en la orilla).

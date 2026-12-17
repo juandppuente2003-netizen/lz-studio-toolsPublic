@@ -147,7 +147,15 @@ export function initShell({lz, toast, importDesigns, busy, onShowNest, onFromBox
       sendArmed = 0;
       const files = await lz.site.readDownload(d.path);
       if (!files?.length) { toast('Box no entregó un SVG que se pueda cortar (si exportaste DXF o PDF, elige SVG).', 'warn', 8000); return; }
-      show('nest'); await importDesigns(files, {fromBox: true}); onFromBox?.(files.length);
+      // Se guardan también las medidas y ajustes de la caja (para poder cambiar holgura, kerf, medidas… en el Acomodo).
+      let boxInfo = null;
+      try {
+        const wv = frames.get('box') || [...frames.values()].find((w) => /\/box\//.test(w.getURL?.() || ''));
+        const raw = wv ? await wv.executeJavaScript(`(()=>{try{const g=(i)=>document.getElementById(i);return JSON.stringify({state:JSON.parse(localStorage.getItem('lzbox-current')||'null'),kerf:g('exportKerf')?g('exportKerf').checked:true,optimize:!!(g('exportOptimize')&&g('exportOptimize').checked),tol:g('optTolerance')?+g('optTolerance').value:null})}catch(e){return null}})()`) : null;
+        boxInfo = raw ? JSON.parse(raw) : null;
+        if (!boxInfo?.state || files.some((f) => /probeta/i.test(f.name))) boxInfo = null;
+      } catch {}
+      show('nest'); await importDesigns(files, {fromBox: true, boxInfo}); onFromBox?.(files.length);
       return;
     }
     const design = /\.(svg|png|jpe?g|zip)$/i.test(d.name);
