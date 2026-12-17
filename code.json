@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.26.0",
+ "version": "1.27.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 4241
   },
   "package.json": {
-   "sha256": "7cedb54b6a84a02599ebbd6e47a6c79b7c70caceece722c59c441f8fce67ce3b",
+   "sha256": "32db1df269b86dea94519e59a328f988a1b8be17fdd3b2a3ab0911edd08a4692",
    "size": 1990
   },
   "build/icon.png": {
@@ -24,8 +24,8 @@
    "size": 1140
   },
   "renderer/app.js": {
-   "sha256": "740a60b5976d577fdd3437d2d73ce0f2464eb9da1a892ac594e51c0a210326c1",
-   "size": 277718
+   "sha256": "4f128d76b7b6c06cc13a49e294dc08818390c665a96ed4a049468f0b64ecb99b",
+   "size": 279070
   },
   "renderer/brand/lz-studio.svg": {
    "sha256": "ae7b4256b163afaff63aef727f1db07126f9e11e025518d3164e2bc723e720d4",
@@ -42,6 +42,10 @@
   "renderer/canvas.js": {
    "sha256": "055b0464c89877fb7218bf8db91d68fbe184d3c0d4b8be5d906bd619681b7dda",
    "size": 24146
+  },
+  "renderer/changelog.js": {
+   "sha256": "41a32b8fae9f51719ef5bcef106831024ef25a9bec2eeda2fcd9b3abcc001d4a",
+   "size": 1474
   },
   "renderer/connector/background.pyw": {
    "sha256": "b1388944f34d7504a75970a0104ccada105dbba5bde0a32c4a55e737d0df9ba2",
@@ -112,8 +116,8 @@
    "size": 5779
   },
   "renderer/modern.css": {
-   "sha256": "9aabdca2a5cd9cbeb709d1e788595ffddc40951b6de523855d1b02d63bddcaba",
-   "size": 13136
+   "sha256": "622e158c9c1c2abc0883104de73bb9417519c062189430255fb6c82938211493",
+   "size": 13603
   },
   "renderer/nest-core.js": {
    "sha256": "c1a407e744d0dd7dd1d9fc6df31d7e5ad9ca0545a0f87cc28f4c4c5791b07ef8",
@@ -220,6 +224,6 @@
    "size": 51907
   }
  },
- "notes": "Plantillas de parche para gorra: 6 formas con medidas típicas (frente, lateral, trasero), borde marcado opcional y varias copias acomodadas solas.",
- "published": "2026-12-17T10:07:39.397Z"
+ "notes": "Novedades: al actualizar, una ventana te cuenta qué cambió (también en Ayuda › Novedades).",
+ "published": "2026-12-17T10:09:20.565Z"
 }
