@@ -573,10 +573,20 @@ export function initStudio(ctx) {
     st.lastFont = spec.file;
     return path;
   }
-  async function updateText(it, patch) {
-    const spec = {...it.data.text, ...patch};
-    const nu = await makeText(spec, it.bounds.topLeft, it); if (!nu) return;
-    sel = sel.map((x) => (x === it ? nu : x)); commit('Texto cambiado');
+  // Los cambios de texto van en fila (uno tras otro) y mientras escribes no se rehace la barra de arriba,
+  // para que el cuadro de texto no pierda el cursor.
+  let textQueue = Promise.resolve(), keepProps = false;
+  function updateText(it, patch) {
+    textQueue = textQueue.then(async () => {
+      const cur = it.parent ? it : sel.find((x) => x.data?.text) || null; if (!cur) return;
+      const spec = {...cur.data.text, ...patch};
+      const nu = await makeText(spec, cur.bounds.topLeft, cur); if (!nu) return;
+      it = nu;
+      sel = sel.map((x) => (x === cur ? nu : x)); if (!sel.includes(nu)) sel = [nu];
+      keepProps = $('dsProps').contains(document.activeElement);
+      try { commit('Texto cambiado'); } finally { keepProps = false; }
+    }).catch((e) => toast('No se pudo cambiar el texto: ' + e.message, 'warn'));
+    return textQueue;
   }
   function focusText(selectAll) { setTimeout(() => { const ta = $('dsProps').querySelector('textarea'); if (ta) { ta.focus(); if (selectAll) ta.select(); } }, 30); }
 
@@ -1330,26 +1340,26 @@ export function initStudio(ctx) {
   function textFields(it) {
     const t = it.data.text; const out = [];
     const ta = el('textarea', 'ds-ta'); ta.value = t.text; ta.rows = 1; ta.title = 'Texto (Enter = nuevo renglón)';
-    let tt = 0; ta.oninput = () => { clearTimeout(tt); tt = setTimeout(() => updateText(sel[0] || it, {text: ta.value}), 350); };
+    let tt = 0; ta.oninput = () => { clearTimeout(tt); tt = setTimeout(() => updateText(sel.find((x) => x.data?.text) || it, {text: ta.value}), 350); };
     ta.onkeydown = (e) => e.stopPropagation();
     const fam = el('input', 'ds-fam'); fam.setAttribute('list', 'dsFonts'); fam.value = t.family || ''; fam.placeholder = 'Fuente…'; fam.title = 'Escribe para buscar entre tus fuentes';
     const sty = el('select', 'ds-mini');
     const fillSty = () => { const opts = (fonts || []).filter((f) => f.family === fam.value); sty.replaceChildren(...opts.map((f) => new Option(f.style, f.file))); if (opts.some((o) => o.file === t.file)) sty.value = t.file; };
     loadFonts().then((list) => { const dl = $('dsFonts'); if (!dl.childElementCount) dl.append(...[...new Set(list.map((f) => f.family))].map((f) => new Option(f))); fillSty(); });
     fam.onkeydown = (e) => e.stopPropagation();
-    fam.onchange = () => { fillSty(); if (sty.value) updateText(sel[0] || it, {file: sty.value, family: fam.value}); };
-    sty.onchange = () => updateText(sel[0] || it, {file: sty.value, family: fam.value});
+    fam.onchange = () => { fillSty(); if (sty.value) updateText(sel.find((x) => x.data?.text) || it, {file: sty.value, family: fam.value}); };
+    sty.onchange = () => updateText(sel.find((x) => x.data?.text) || it, {file: sty.value, family: fam.value});
     out.push(ta, fam, sty,
-      numField('Alto', t.size, (v) => updateText(sel[0] || it, {size: Math.max(0.5, v)}), {unit: 'mm', title: 'Alto de las mayúsculas'}),
-      numField('Espacio', t.spacing || 0, (v) => updateText(sel[0] || it, {spacing: v}), {w: 52, title: 'Espacio entre letras (mm)'}),
-      numField('Arco', t.arc || 0, (v) => updateText(sel[0] || it, {arc: v}), {w: 58, unit: 'mm', title: 'Radio del arco: 0 = recto, positivo = hacia arriba, negativo = hacia abajo (gorras, sellos, logos redondos)'}));
-    const al = el('select', 'ds-mini'); al.append(new Option('Izquierda', 'left'), new Option('Centro', 'center'), new Option('Derecha', 'right')); al.value = t.align || 'left'; al.onchange = () => updateText(sel[0] || it, {align: al.value});
-    const wl = el('label', 'check small'); const wc = el('input'); wc.type = 'checkbox'; wc.checked = !!t.weld; wc.onchange = () => updateText(sel[0] || it, {weld: wc.checked}); wl.append(wc, document.createTextNode(' Soldar')); wl.title = 'Une las letras que se tocan (letra cursiva)';
+      numField('Alto', t.size, (v) => updateText(sel.find((x) => x.data?.text) || it, {size: Math.max(0.5, v)}), {unit: 'mm', title: 'Alto de las mayúsculas'}),
+      numField('Espacio', t.spacing || 0, (v) => updateText(sel.find((x) => x.data?.text) || it, {spacing: v}), {w: 52, title: 'Espacio entre letras (mm)'}),
+      numField('Arco', t.arc || 0, (v) => updateText(sel.find((x) => x.data?.text) || it, {arc: v}), {w: 58, unit: 'mm', title: 'Radio del arco: 0 = recto, positivo = hacia arriba, negativo = hacia abajo (gorras, sellos, logos redondos)'}));
+    const al = el('select', 'ds-mini'); al.append(new Option('Izquierda', 'left'), new Option('Centro', 'center'), new Option('Derecha', 'right')); al.value = t.align || 'left'; al.onchange = () => updateText(sel.find((x) => x.data?.text) || it, {align: al.value});
+    const wl = el('label', 'check small'); const wc = el('input'); wc.type = 'checkbox'; wc.checked = !!t.weld; wc.onchange = () => updateText(sel.find((x) => x.data?.text) || it, {weld: wc.checked}); wl.append(wc, document.createTextNode(' Soldar')); wl.title = 'Une las letras que se tocan (letra cursiva)';
     out.push(al, wl, btn('A curvas', toCurves, 'Convertir el texto en trazos editables (Ctrl+Mayús+O)'));
     return out;
   }
 
-  function paintAll() { if (!ready) return; redraw(); paintProps(); paintColors(); paintLayers(); $('dsUndo').disabled = !undo.length; $('dsRedo').disabled = !redo.length; $('dsSelInfo').textContent = sel.length ? `${sel.length} seleccionado(s)` : ''; }
+  function paintAll() { if (!ready) return; redraw(); if (!keepProps) paintProps(); paintColors(); paintLayers(); $('dsUndo').disabled = !undo.length; $('dsRedo').disabled = !redo.length; $('dsSelInfo').textContent = sel.length ? `${sel.length} seleccionado(s)` : ''; }
 
   /* ---------- menús y barra superior */
   const MENUS = () => [
