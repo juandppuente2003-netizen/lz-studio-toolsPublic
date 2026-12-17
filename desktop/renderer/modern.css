@@ -111,3 +111,29 @@ body.shop .machine-msg { font-size: 14px; }
 body.shop .run-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 body.shop .run-controls .btn:disabled { display: none; }
 body.shop .run-controls .btn.danger:not(:disabled) { grid-column: 1 / -1; }
+
+/* ------------------------------------------------------------ comparar tramados */
+.dith-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 8px; }
+.dith-tile { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 12px; border: 1px solid var(--line2); background: var(--panel2); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; text-align: left; }
+.dith-tile canvas { width: 100%; aspect-ratio: 1; object-fit: cover; image-rendering: pixelated; border-radius: 8px; }
+.dith-tile.on { border-color: var(--hi, var(--accent)); box-shadow: 0 0 0 1px var(--hi, var(--accent)) inset; }
+dialog:has(.dith-grid) > .modal, dialog:has(.dith-grid) form { width: min(860px, 94vw); }
+#modal:has(.dith-grid) { width: min(900px, 94vw); max-width: 94vw; }
+#modal:has(.dith-grid) > form.modal { width: auto; max-width: none; }
+
+/* ------------------------------------------------------------ materiales rápidos */
+.mat-quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+.mq { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px 0 5px; border-radius: 999px; border: 1px solid var(--line2); background: var(--panel2); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; transition: border-color .15s, background .15s, transform .12s; }
+.mq i { width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25), 0 0 0 1px rgba(255, 255, 255, .08); }
+.mq:hover { border-color: color-mix(in srgb, var(--hi, var(--accent)) 55%, var(--line2)); }
+.mq.on { border-color: var(--hi, var(--accent)); background: color-mix(in srgb, var(--hi, var(--accent)) 12%, var(--panel2)); }
+.mq.add { width: 30px; padding: 0; justify-content: center; font-size: 16px; color: var(--muted); }
+/* ------------------------------------------------------------ ajustes: color de acento */
+.acc-box { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 4px; }
+.acc-lbl { color: var(--muted); font-size: 13px; font-weight: 500; }
+.acc-sw { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.acc-sw button, .acc-sw input[type=color] { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--line2); cursor: pointer; padding: 0; }
+.acc-sw input[type=color] { background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); -webkit-appearance: none; appearance: none; overflow: hidden; }
+.acc-sw input[type=color]::-webkit-color-swatch-wrapper { padding: 0; opacity: 0; }
+.acc-sw button.on, .acc-sw input.on { box-shadow: 0 0 0 2px var(--text); }
+:root[data-brand=lz] dialog { background: var(--panel); }

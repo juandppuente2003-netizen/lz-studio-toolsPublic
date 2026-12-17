@@ -247,7 +247,7 @@
         <button class="btn icon" id="btnFit" data-icon="maximize" title="Ver toda la cama (F)"></button>
         <button class="btn icon" id="btnCam" data-icon="camera" title="Ver la cámara sobre la cama"></button>
         <span id="zoomLabel">100%</span>
-        <select id="lookSel" class="look-sel" title="Vista del material: cómo se verá la pieza grabada (solo en pantalla)"><option value="auto">Material: auto</option><option value="plano">Plano</option><option value="madera">Madera</option><option value="piel">Piel</option><option value="acrilico">Acrílico negro</option><option value="carton">Cartón</option></select>
+        <select id="lookSel" class="look-sel" title="Vista del material: cómo se verá la pieza grabada (solo en pantalla)"><option value="auto">Vista: según material</option><option value="plano">Blanco (original)</option><option value="madera">Madera / MDF</option><option value="piel">Cuero / piel</option><option value="acrilico">Acrílico negro</option><option value="abs-plata">ABS plateado</option><option value="abs-oro">ABS dorado</option><option value="carton">Cartón</option></select>
         <b class="badge" id="rotaryBadge" hidden></b>
       </div>
     </div>
@@ -265,6 +265,7 @@
         <button class="btn icon" id="btnRotarySettings" data-icon="rotate-cw" title="Ajustes rotatorios (rodillos o mandril)" aria-label="Ajustes rotatorios"></button>
         <button class="btn icon" id="btnProbeta" data-icon="grid-3x3" title="Probeta de potencia y velocidad" aria-label="Probeta"></button>
       </header>
+      <div class="mat-quick" id="matQuick" aria-label="Materiales rápidos"></div>
       <div class="row gap mat-row"><span class="mat-lbl">Material</span><select id="matSelect" title="Carga las velocidades y potencias guardadas para este material"></select><button class="btn icon" id="matSave" data-icon="save" title="Guarda las velocidades actuales en este material" aria-label="Guardar en el material"></button><button class="btn icon" id="matNew" data-icon="library" title="Biblioteca de materiales" aria-label="Biblioteca de materiales"></button><button class="btn icon" id="matDel" data-icon="trash-2" title="Borrar este material" aria-label="Borrar material"></button></div>
       <p class="note" id="matNote"></p>
       <div class="ops3" id="opList">
@@ -454,6 +455,7 @@
       <label>Paso de línea de escaneo<span class="inline-field"><input type="number" id="engStep" min="0.001" max="0.040" step="0.001"> in <small id="engStepMm"></small></span></label>
       <label class="check"><input type="checkbox" id="engHalftone"> Medio tono (dither)</label>
       <label>Resolución de medio tono<select id="engDpi"><option>100</option><option>150</option><option>200</option><option>250</option><option>300</option><option>400</option><option>500</option><option>1000</option></select></label>
+      <label>Tramado para fotos<select id="engDither"><option value="fs">Difusión (Floyd-Steinberg)</option><option value="atkinson">Atkinson (más contraste)</option><option value="jarvis">Jarvis (suave)</option><option value="stucki">Stucki (nítido)</option><option value="bayer">Ordenado (patrón)</option><option value="lineas">Líneas (tipo grabado)</option></select></label>
       <label>Pendiente, negro <b id="engBlackV"></b><input type="range" id="engBlack" min="1" max="5" step="0.1"></label>
       <label>Pendiente, blanco <b id="engWhiteV"></b><input type="range" id="engWhite" min="0" max="1" step="0.05"></label>
       <label>Transición <b id="engTransV"></b><input type="range" id="engTrans" min="0" max="10" step="0.1"></label>
