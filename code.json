@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.16.5",
+ "version": "1.17.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 4000
   },
   "package.json": {
-   "sha256": "fd71e400b1365653b5753460ce38cd861574a76e679b5ed87cad077c9a304073",
+   "sha256": "0d10f4894f7fc100df0f49ccf95ee9eb1c1affe27ba2bc4ba7885366d1a52185",
    "size": 1990
   },
   "build/icon.png": {
@@ -20,12 +20,12 @@
    "size": 30423
   },
   "renderer/.impeccable/hook.cache.json": {
-   "sha256": "c2f3ff185d32fb51b34181a7511c9db72ad17fcafde27488cb18cf3065d23c2e",
-   "size": 679
+   "sha256": "6815a81074866616fe625d6f174b3653d169ee398c487d211a7085b415544e7f",
+   "size": 833
   },
   "renderer/app.js": {
-   "sha256": "163ecc257fe8e60373d4d614c09726c6eb09cfd75c0eafcaeb74149c283a7b8a",
-   "size": 233247
+   "sha256": "00482fd9dbe3c17f752d602b8ca8f04a2e72013fc2a78c0f753283622f059a45",
+   "size": 234876
   },
   "renderer/camera.js": {
    "sha256": "e6e6d70bac987891a4dee30f761f410c8875695aaba8feebe50a94079ab94715",
@@ -91,6 +91,10 @@
    "sha256": "b4bbcbfd77db6d63b01d564bc96fdaee0cb989ca03f0a9ce5c0803f5c87821a5",
    "size": 35108
   },
+  "renderer/livesim.js": {
+   "sha256": "8e9d99e34144b4658ac397505ce81326c9cc39a0d20aa2fbc7bc4a5006fea06b",
+   "size": 17531
+  },
   "renderer/machine.js": {
    "sha256": "6a58cb683a2bdd4e61d1449899d503a67fc5128c5350fb1d8b58e780af531696",
    "size": 29713
@@ -116,8 +120,8 @@
    "size": 9104
   },
   "renderer/preview.js": {
-   "sha256": "f6d9064b1b451b97c71fe0cd3d52a75622c4b4689a7d8fa21b71613a735d5f24",
-   "size": 12243
+   "sha256": "cd51f1ded9a0ba78ca79f4456ccda39fc1c224850282244c3dd475cb1e13d884",
+   "size": 12639
   },
   "renderer/pro.css": {
    "sha256": "a53742295723937488a9681934c716cb9d5d8f95fab2f03ba5902d2c49591327",
@@ -160,8 +164,8 @@
    "size": 130288
   },
   "renderer/studio.css": {
-   "sha256": "72b9b48ff68ce7a978bd35f21e318c0c9abb7c41492bc3078447f81242a37978",
-   "size": 26439
+   "sha256": "8a0bc10fc44e92aeb4c9dfa10f9f75d2f6d0f259d5bad0337ea434c6ac42f0cf",
+   "size": 29907
   },
   "renderer/styles.css": {
    "sha256": "17359692c25195259234a3370f36272809a4e4e2f27abe0a6202909059734aed",
@@ -172,8 +176,8 @@
    "size": 203786
   },
   "renderer/vendor/icons.js": {
-   "sha256": "5c6ff5abce9e157a53419a455a780de5a325457e2e6cac759a236c24ab6b36c4",
-   "size": 25207
+   "sha256": "745da27f6977a348f9f052a5e2c5013f4c7a96660217f05c9b29ce61be1d3c51",
+   "size": 25628
   },
   "renderer/vendor/inter.woff2": {
    "sha256": "7607354f1c7c3affaa83d5efbc70b35528d5f4a9d2976f5537c21a5ffc9caa90",
@@ -192,6 +196,6 @@
    "size": 51907
   }
  },
- "notes": "Conexión como K40 Whisperer: Conectar abre el USB desde cero y hace Home; ya no se queda una conexión vieja al reiniciar la app o apagar la máquina. 'Recuperar' ahora es 'Reconectar' (un clic).",
- "published": "2026-12-17T08:51:57.673Z"
+ "notes": "Simulación en vivo: una ventanita en el Acomodo muestra sola, en bucle, cómo el láser hará la hoja (grabado línea por línea, marcado, corte y viajes). Se regenera al cambiar algo. Nunca mueve la máquina.",
+ "published": "2026-12-17T08:58:12.811Z"
 }

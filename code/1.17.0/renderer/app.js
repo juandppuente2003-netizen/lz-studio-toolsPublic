@@ -14,6 +14,7 @@ import {initShell} from './shell.js';
 import {ICONS} from './vendor/icons.js';
 import {adjustImage} from './imaging.js';
 import {openPreview, buildTimeline} from './preview.js';
+import {createLiveSim} from './livesim.js';
 import {initStudio} from './studio/studio.js';
 import {offsetRing, ROLES, loadFont, fontName, textGeometry, shapeGeometry, maskFromImage, traceMask, ringsToImage, offsetRings, invertEngraving} from './design.js';
 import {loadImage} from './imaging.js';
@@ -1266,7 +1267,7 @@ function startNesting({fill = null} = {}) {
       $('liveMeta').append(...lines.flatMap((l, i) => i ? [document.createElement('br'), document.createTextNode(l)] : [document.createTextNode(l)]));
     },
     onDone({best: r, evaluations, reason, ms}) {
-      S.nesting = null; view.setGhost(null);
+      S.nesting = null; view.setGhost(null); liveSim?.refresh();
       $('btnNest').hidden = false; $('btnStopNest').hidden = true; $('nestLive').hidden = true;
       if (reason.startsWith('error:')) { toast('El acomodo falló: ' + reason.slice(6), 'err'); refreshAll(); return; }
       if (!r) { toast('No se encontró acomodo.', 'warn'); refreshAll(); return; }
@@ -1284,7 +1285,7 @@ function startNesting({fill = null} = {}) {
       status(`Acomodo listo: ${Math.round(r.usage * 100)}% de aprovechamiento.`);
     },
   });
-  S.nesting = run;
+  S.nesting = run; liveSim?.refresh();
   status(`Acomodando ${total} piezas en ${run.threads} hilo${run.threads === 1 ? '' : 's'}…`);
 }
 function applyNest(r, {fill}) {
@@ -1537,7 +1538,7 @@ function initEngraveDialog() {
 }
 
 /* ------------------------------------------------------------ análisis de la hoja */
-let analysisTimer = null, lastAnalysis = null;
+let analysisTimer = null, lastAnalysis = null, liveSim = null;
 function scheduleAnalysis() { clearTimeout(analysisTimer); analysisTimer = setTimeout(analyzeSheet, 350); }
 function currentBedDesign(k = S.sheet, {forMachine = true, post = null} = {}) {
   const insts = sheetInstances(k);
@@ -1547,6 +1548,7 @@ function currentBedDesign(k = S.sheet, {forMachine = true, post = null} = {}) {
 }
 function analyzeSheet() {
   syncPlan(); paintPlan();
+  liveSim?.schedule();
   const box = $('estimate'), summary = $('jobSummary');
   box.replaceChildren(); summary.replaceChildren();
   const design = currentBedDesign();
@@ -1575,7 +1577,7 @@ function analyzeSheet() {
 }
 
 /* ------------------------------------------------------------ trabajo para la máquina */
-async function buildJob({bed, mode, origin, profile}) {
+async function buildJob({bed, mode, origin, profile, preview = false}) {
   let design = currentBedDesign();
   if (!design) throw Error('La hoja actual está vacía.');
   let wireOrigin = null;
@@ -1599,6 +1601,13 @@ async function buildJob({bed, mode, origin, profile}) {
   let plan = S.plan;
   // Rotativo: el diseño va escalado en Y, así que el paso del grabado también, para no dejar rayas sobre el objeto.
   if (rotaryOn()) plan = {...plan, operations: plan.operations.map((op) => (op.type === 'raster' ? {...op, step: rotaryStep(op.step)} : op))};
+  // Simulación en vivo: el grabado se calcula a menos resolución (se ve igual en la ventanita y es mucho más rápido).
+  // Los tiempos se siguen tomando del análisis a la resolución real.
+  if (preview) plan = {...plan, operations: plan.operations.map((op) => {
+    if (op.type !== 'raster') return op;
+    const o = lastAnalysis?.ops.find((x) => x.op.id === op.id), px = o?.data?.pixels ? o.data.pixels.widthPx * o.data.pixels.heightPx : 4e6, f = Math.sqrt(px / 9e5);
+    return f > 1 ? {...op, step: Math.ceil(op.step * f)} : op;
+  })};
   // Kerf y puentes: solo en lo que se manda a la máquina (la pantalla muestra la medida real de la pieza).
   const kerf = Number(S.settings.kerf) || 0, tabs = S.settings.tabs;
   if (kerf > 0 || tabs?.enabled) {
@@ -1646,7 +1655,7 @@ async function buildJob({bed, mode, origin, profile}) {
   Object.defineProperty(job, 'analysis', {value: a, enumerable: false});
   job.summarySeconds = a.seconds;
   if (wireOrigin) job.wireOrigin = wireOrigin;
-  if (job.operations.length > 12) throw Error(`El trabajo tiene ${job.operations.length} operaciones y el conector acepta 12: baja las pasadas intercaladas.`);
+  if (!preview && job.operations.length > 12) throw Error(`El trabajo tiene ${job.operations.length} operaciones y el conector acepta 12: baja las pasadas intercaladas.`);
   job.meta = {name: `Hoja ${S.sheet + 1}`, sheet: S.sheet};
   job.summary = {pieces: sheetInstances().length, ops: active.map((o) => ({name: o.op.name, type: o.op.type, speed: o.op.speed, passes: o.op.passes, power: o.op.power, interleave: o.op.type === 'raster' && !!o.op.interleave})), bounds: a.bounds, pauses: active.filter((o, i) => pausesBefore(o.op, i, profile.board, active[i - 1]?.op)).length};
   return job;
@@ -2797,6 +2806,19 @@ function paintIcons(root = document) {
 }
 async function boot() {
   paintIcons();
+  // Simulación en vivo del trabajo (solo dibujo: nunca habla con la máquina).
+  liveSim = createLiveSim({
+    host: $('canvasWrap'), settings: () => S.settings, save: saveSettings, fmtTime,
+    icon: (n) => ICONS[n] ? `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>` : '',
+    canRun: () => !S.nesting && !!document.getElementById('canvasWrap')?.offsetParent,
+    build: async () => {
+      if (!sheetInstances().length) return null;
+      const bed = S.settings.bed;
+      const job = await buildJob({bed, mode: 'cut', origin: rotaryOn() ? 'current' : 'home', profile: {board: S.settings.board, maxPower: S.settings.maxPower}, preview: true});
+      return {job, analysis: lastAnalysis || job.analysis, bed};
+    },
+    onExpand: (job, analysis, bed) => openPreview({job, analysis, bed}),
+  });
   initFields(); initTabs(); initDrop(); initNumbar();
   $('btnImport').onclick = pickFiles;
   $('btnReload').onclick = reloadDesigns;
@@ -2845,7 +2867,7 @@ async function boot() {
   const getStudio = () => (studio ||= initStudio({lz, toast, modal, svgDpi: () => 96,
     sendToNest: async (files) => { shellRef.show('nest'); await importFiles(files); toast(`Diseño en el Acomodo (${files.length} archivo${files.length === 1 ? '' : 's'}). Acomódalo y pulsa Iniciar cuando estés listo (nada se envía solo).`, 'ok', 8000); }}));
   window.__lzstudio = () => getStudio()._();
-  const shell = initShell({lz, toast, importDesigns: importFiles, busy: () => machine.busy, onShowNest: () => view.redraw(), onShowOrders: () => paintOrders(), onShowDesign: () => getStudio().show(), onFromBox: (n) => {
+  const shell = initShell({lz, toast, importDesigns: importFiles, busy: () => machine.busy, onShowNest: () => { view.redraw(); liveSim?.refresh(); }, onShowOrders: () => paintOrders(), onShowDesign: () => getStudio().show(), onFromBox: (n) => {
     showLaser();
     toast(`Box: ${n} hoja${n === 1 ? '' : 's'} lista${n === 1 ? '' : 's'} en el Acomodo, en su misma posición. Revisa y pulsa «Iniciar trabajo» (nada se envía solo).`, 'ok', 10000);
   }});
