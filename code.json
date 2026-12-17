@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.23.0",
+ "version": "1.24.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 4241
   },
   "package.json": {
-   "sha256": "5c687ede29098a64519ea83a8dda22f55397e2b4613a20c44a15a3783bc2cff3",
+   "sha256": "ad99a22b0cebf8c9c629ab3ce2b8c6c633532eaf5d6f0a3522725d36f327240e",
    "size": 1990
   },
   "build/icon.png": {
@@ -24,8 +24,8 @@
    "size": 1140
   },
   "renderer/app.js": {
-   "sha256": "176bb19aa9c8188456d8c3e65ade620c2354c155e035ff99b8e9eec3c4e42b0f",
-   "size": 254647
+   "sha256": "978915ca093681552c1fc90c12786f23ffc343d36ffeb72ebf7f846de241f38c",
+   "size": 263200
   },
   "renderer/brand/lz-studio.svg": {
    "sha256": "ae7b4256b163afaff63aef727f1db07126f9e11e025518d3164e2bc723e720d4",
@@ -76,16 +76,16 @@
    "size": 14891
   },
   "renderer/imaging.js": {
-   "sha256": "bfb10eca16ce2a3b82f729fc38216f05dad2a017c102babf71fe45a82dd50f3d",
-   "size": 1714
+   "sha256": "d64108cbf1888d5fdfbf8e64f3fa0b097a1a1386e9a1365cd1fac54ee4004824",
+   "size": 2242
   },
   "renderer/index.html": {
-   "sha256": "3129ae52c14e09b81e5518f2eb6dfa191235a945a6941b022789574f51c7a5de",
-   "size": 39889
+   "sha256": "467e21534af79693d6964198a4f6baff54884d72ba59e661c1b36456d41da3de",
+   "size": 40479
   },
   "renderer/job-extra.js": {
-   "sha256": "4a67b7944407b4c387eb52a9eb4badf42eae43c3811fcf83503a1046e12932d6",
-   "size": 23957
+   "sha256": "5b465072fc3a78d458bed98715f442b3d9b6c02fcc1c4028cecc87dc168a3d92",
+   "size": 26143
   },
   "renderer/lib/cut-optimizer.js": {
    "sha256": "97aa03cc16a30e1091c057da8e08def41e1d14e86127249947d7a2092abba0bd",
@@ -108,12 +108,12 @@
    "size": 29908
   },
   "renderer/materials-look.js": {
-   "sha256": "f723fae619d6e7d517fbb7fc330357e9ace2372aa285e3322841b45a7a0ddaa7",
-   "size": 3984
+   "sha256": "45b965498e7b989c88377f38bf2c0a4f84686d1c2744378afca0f1349010978b",
+   "size": 5779
   },
   "renderer/modern.css": {
-   "sha256": "9663d5e3e7ad90be4e3a82de4f578e8981bbb541c7afb3a5c1569ef862fda430",
-   "size": 9630
+   "sha256": "cb09eb2165678205c1c49f31bf7d16e7c3711e2777086ebb6971ec2d5a30f802",
+   "size": 12349
   },
   "renderer/nest-core.js": {
    "sha256": "c1a407e744d0dd7dd1d9fc6df31d7e5ad9ca0545a0f87cc28f4c4c5791b07ef8",
@@ -144,12 +144,12 @@
    "size": 25243
   },
   "renderer/production.js": {
-   "sha256": "74ee4fd5b06384a00ecfb22cf322ce74b4012201dc4e8c1c120711991bdcb150",
-   "size": 10178
+   "sha256": "4a1b173419c09ee4ca8400f5592db2a9d1b3568388379f2b232cec210e3a15ad",
+   "size": 10950
   },
   "renderer/remote/app.js": {
-   "sha256": "319ac0f40e071dd839a18d72c42d470940fe90d00d5fd6c30aecbb7b39214f61",
-   "size": 21702
+   "sha256": "77d286a957ce5647632fd9a567e43082fb75613a4b562a78600722ba190d8738",
+   "size": 21746
   },
   "renderer/remote/index.html": {
    "sha256": "fab47dbd2ab159db256b3684386ac2b8382d5c6795dceda497e8de17b7017b96",
@@ -220,6 +220,6 @@
    "size": 51907
   }
  },
- "notes": "Vista del material: la hoja se ve como madera, piel, acrílico negro o cartón y el grabado como sale de verdad (solo en pantalla). Modo taller con botones grandes y el panel de diseños oculto.",
- "published": "2026-12-17T09:53:04.352Z"
+ "notes": "Materiales rápidos en Capas (cuero, MDF, acrílico negro, ABS plateado y dorado cepillado, blanco): un clic carga velocidades y la vista del material. Color de acento a tu gusto en Ajustes. Fotos: nitidez y Comparar tramados (6 estilos lado a lado).",
+ "published": "2026-12-17T10:01:06.077Z"
 }

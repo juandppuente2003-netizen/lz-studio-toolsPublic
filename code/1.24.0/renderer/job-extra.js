@@ -91,6 +91,38 @@ export function ditherFS(gray, w, h) {
   return bits;
 }
 
+/** Tramados para fotos (gris → 1 bit). Cada uno da un acabado distinto en el material. */
+export const DITHERS = {
+  fs: 'Difusión (Floyd-Steinberg)',
+  atkinson: 'Atkinson (más contraste, menos quemado)',
+  jarvis: 'Jarvis (suave, grano fino)',
+  stucki: 'Stucki (nítido)',
+  bayer: 'Ordenado (patrón regular)',
+  lineas: 'Líneas (tipo grabado)',
+};
+const KERNELS = {
+  fs: [[1, 0, 7], [-1, 1, 3], [0, 1, 5], [1, 1, 1], 16],
+  atkinson: [[1, 0, 1], [2, 0, 1], [-1, 1, 1], [0, 1, 1], [1, 1, 1], [0, 2, 1], 8],
+  jarvis: [[1, 0, 7], [2, 0, 5], [-2, 1, 3], [-1, 1, 5], [0, 1, 7], [1, 1, 5], [2, 1, 3], [-2, 2, 1], [-1, 2, 3], [0, 2, 5], [1, 2, 3], [2, 2, 1], 48],
+  stucki: [[1, 0, 8], [2, 0, 4], [-2, 1, 2], [-1, 1, 4], [0, 1, 8], [1, 1, 4], [2, 1, 2], [-2, 2, 1], [-1, 2, 2], [0, 2, 4], [1, 2, 2], [2, 2, 1], 42],
+};
+const BAYER8 = (() => { const m = [[0]]; let n = 1; let a = m; while (n < 8) { const b = []; for (let y = 0; y < n * 2; y++) { b.push([]); for (let x = 0; x < n * 2; x++) { const q = a[y % n][x % n] * 4; b[y].push(q + [[0, 2], [3, 1]][(y / n) | 0][(x / n) | 0]); } } a = b; n *= 2; } return a; })();
+export function dither(gray, w, h, method = 'fs') {
+  const bits = new Uint8Array(w * h);
+  if (method === 'bayer') { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; bits[i] = gray[i] < (BAYER8[y & 7][x & 7] + 0.5) * 4 ? 1 : 0; } return bits; }
+  if (method === 'lineas') {
+    // Líneas horizontales cuyo grueso sigue el tono (como un grabado en metal).
+    const P = 4; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, t = 1 - gray[i] / 255, ph = (y % P + 0.5) / P; bits[i] = Math.abs(ph - 0.5) * 2 < t ? 1 : 0; } return bits;
+  }
+  const k = KERNELS[method] || KERNELS.fs, div = k[k.length - 1], taps = k.slice(0, -1), buf = Float32Array.from(gray);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, old = buf[i], v = old < 128 ? 0 : 255, e = (old - v) / div;
+    bits[i] = v === 0 ? 1 : 0;
+    for (const [dx, dy, f] of taps) { const xx = x + dx, yy = y + dy; if (xx >= 0 && xx < w && yy < h) buf[yy * w + xx] += e * f; }
+  }
+  return bits;
+}
+
 /**
  * Rasteriza una operación de grabado. Sin medio tono: umbral (todo lo oscuro se graba).
  * Con medio tono: se dibuja a la resolución de medio tono, se aplica la curva, se trama y se lleva al paso de línea.
@@ -124,7 +156,7 @@ export async function renderEngrave(area, op, {rasterSVG, rasterPixels, sweepSta
     const scanDpi = 25.4 / pitch, dpi = Math.min(s.dpi, scanDpi);
     const hw = Math.max(1, Math.round(widthPx * dpi / scanDpi)), hh = Math.max(1, Math.round(heightPx * dpi / scanDpi));
     const {lut} = halftoneCurve(s.black, s.white, s.transition), small = new Uint8Array(hw * hh);
-    await bands(hw, hh, 'gray', (g, y0, rows) => { for (let i = 0; i < g.length; i++) g[i] = lut[g[i]]; small.set(ditherFS(g, hw, rows), y0 * hw); });
+    await bands(hw, hh, 'gray', (g, y0, rows) => { for (let i = 0; i < g.length; i++) g[i] = lut[g[i]]; small.set(dither(g, hw, rows, s.dither || 'fs'), y0 * hw); });
     // Puntos del medio tono llevados a la rejilla del paso de línea (vecino más cercano).
     bits = new Uint8Array(widthPx * heightPx);
     for (let y = 0; y < heightPx; y++) { const sy = Math.min(hh - 1, Math.floor(y * hh / heightPx)); for (let x = 0; x < widthPx; x++) bits[y * widthPx + x] = small[sy * hw + Math.min(hw - 1, Math.floor(x * hw / widthPx))]; }

@@ -6,7 +6,7 @@ import {importSVG, imageDesign, layersOf} from './lib/svg-import.js';
 import {OP_TYPES, makeOperation, analyzePlan, buildJobV2, pausesBefore, rasterSVG, rasterPixels, sweepStats, rasterTiles, encodePNG1, base64, RESOLUTIONS} from './lib/job-ops.js';
 import {splitDesign, makePart, bedDesign, identityPlacement, instanceBounds, instanceMatrix, pointInRing} from './parts.js';
 import {rasterize, Sheet, dilation} from './nest-core.js';
-import {interleave, FIXED, fixedAssignment, renderEngrave, ENGRAVE_MAX_PIXELS, halftoneCurve, DEFAULT_ENGRAVE, fitRegistration, referencePoints} from './job-extra.js';
+import {interleave, FIXED, fixedAssignment, renderEngrave, ENGRAVE_MAX_PIXELS, dither, DITHERS, halftoneCurve, DEFAULT_ENGRAVE, fitRegistration, referencePoints} from './job-extra.js';
 import {runNesting, autoThreads} from './nesting.js';
 import {createView} from './canvas.js';
 import {createMachine} from './machine.js';
@@ -15,7 +15,7 @@ import {ICONS} from './vendor/icons.js';
 import {adjustImage} from './imaging.js';
 import {openPreview, buildTimeline} from './preview.js';
 import {createLiveSim} from './livesim.js';
-import {LOOKS, lookForMaterial} from './materials-look.js';
+import {LOOKS, lookForMaterial, SWATCH} from './materials-look.js';
 import {packJob, unpackJob, timelineOf, remainderJob} from './resume.js';
 import {initStudio} from './studio/studio.js';
 import {offsetRing, ROLES, loadFont, fontName, textGeometry, shapeGeometry, maskFromImage, traceMask, ringsToImage, offsetRings, invertEngraving} from './design.js';
@@ -747,18 +747,58 @@ async function applyImage(adj, label) {
 }
 async function imageAdjustDialog() {
   const parts = imageParts(); if (!parts.length) return;
-  const first = parts[0].geom.images[0], base = first.origHref || first.href, a = {gray: true, invert: false, brightness: 0, contrast: 0, gamma: 1, ...(first.adjust || {})};
+  const first = parts[0].geom.images[0], base = first.origHref || first.href, a = {gray: true, invert: false, brightness: 0, contrast: 0, gamma: 1, sharpen: 0, ...(first.adjust || {})};
   const prev = el('img', 'adj-preview'); prev.src = first.href;
   const slider = (label, key, min, max, step) => { const l = el('label', '', `${label} `); const v = el('b', '', String(a[key])); const r = el('input'); r.type = 'range'; r.min = min; r.max = max; r.step = step; r.value = a[key]; r.oninput = () => { a[key] = Number(r.value); v.textContent = String(a[key]); update(); }; l.append(v, r); return l; };
   const check = (label, key) => { const l = el('label', 'check'); const c = el('input'); c.type = 'checkbox'; c.checked = !!a[key]; c.onchange = () => { a[key] = c.checked; update(); }; l.append(c, document.createTextNode(label)); return l; };
   let pending = 0;
   const update = () => { const n = ++pending; setTimeout(async () => { if (n !== pending) return; try { prev.src = await adjustImage(base, a); } catch {} }, 120); };
-  const body = [prev, check(' Escala de grises', 'gray'), check(' Invertir (para materiales oscuros, vidrio o acrílico por detrás)', 'invert'), slider('Brillo', 'brightness', -100, 100, 1), slider('Contraste', 'contrast', -100, 100, 1), slider('Gamma', 'gamma', 0.2, 3, 0.05),
+  const body = [prev, check(' Escala de grises', 'gray'), check(' Invertir (para materiales oscuros, vidrio o acrílico por detrás)', 'invert'), slider('Brillo', 'brightness', -100, 100, 1), slider('Contraste', 'contrast', -100, 100, 1), slider('Gamma', 'gamma', 0.2, 3, 0.05), slider('Nitidez', 'sharpen', 0, 100, 1),
     el('p', 'note', 'Se aplica a la imagen de la pieza y a todas sus copias. «Original» la regresa como la importaste.')];
   update();
   const r = await modal('Ajustar imagen', body, [{label: 'Original', value: 'orig'}, {label: 'Cancelar', value: 'no'}, {label: 'Aplicar', value: 'yes', kind: 'primary'}]);
   if (r === 'yes') applyImage({...a}, 'Imagen ajustada.');
   if (r === 'orig') applyImage(null, 'Imagen original restaurada.');
+}
+
+/**
+ * Fotos: compara los tramados lado a lado con la imagen ya ajustada, a la resolución real del grabado y con el
+ * tono del material (madera, piel, acrílico…). Al elegir uno se activa el medio tono con ese tramado.
+ */
+async function ditherCompareDialog() {
+  const parts = imageParts(); if (!parts.length) { toast('Selecciona una pieza con foto.', 'info'); return; }
+  const op = opById(FIXED.raster), eng = {...DEFAULT_ENGRAVE, ...(op.engrave || {})};
+  const im = parts[0].geom.images[0], src = await loadImage(im.href);
+  // Recorte del centro de la foto, al tamaño de puntos que tendrá en el material (como lo verás de cerca).
+  const pitch = op.step * 0.0254, scanDpi = 25.4 / pitch, dpi = Math.min(eng.dpi, scanDpi), mmPerDot = 25.4 / dpi;
+  const sc = im.matrix ? Math.hypot(im.matrix[0], im.matrix[1]) : 1, sy = im.matrix ? Math.hypot(im.matrix[2], im.matrix[3]) : 1;
+  const wMm = Math.abs((im.width || 50) * sc), hMm = Math.abs((im.height || 50) * sy);
+  const dotsW = Math.max(40, Math.round(wMm / mmPerDot)), dotsH = Math.max(40, Math.round(hMm / mmPerDot));
+  const CW = Math.min(220, dotsW), CH = Math.min(220, dotsH);
+  const full = document.createElement('canvas'); full.width = dotsW; full.height = dotsH;
+  const fx = full.getContext('2d', {willReadFrequently: true}); fx.fillStyle = '#fff'; fx.fillRect(0, 0, dotsW, dotsH); fx.drawImage(src, 0, 0, dotsW, dotsH);
+  const x0 = Math.max(0, ((dotsW - CW) / 2) | 0), y0 = Math.max(0, ((dotsH - CH) / 2) | 0), d = fx.getImageData(x0, y0, CW, CH).data;
+  const {lut} = halftoneCurve(eng.black, eng.white, eng.transition), gray = new Uint8ClampedArray(CW * CH);
+  for (let i = 0; i < gray.length; i++) gray[i] = lut[Math.round(0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2])];
+  const look = currentLook(), lk = LOOKS[look] || {}, bg = {madera: [216, 176, 122], piel: [139, 90, 54], acrilico: [18, 18, 20], carton: [196, 160, 114]}[look] || [242, 241, 237];
+  const ink = lk.burn ? [parseInt(lk.burn.slice(1, 3), 16), parseInt(lk.burn.slice(3, 5), 16), parseInt(lk.burn.slice(5, 7), 16)] : [10, 10, 10];
+  const grid = el('div', 'dith-grid'); let chosen = eng.halftone ? (eng.dither || 'fs') : 'fs';
+  const tiles = [];
+  for (const [k, name] of Object.entries(DITHERS)) {
+    const bits = dither(gray, CW, CH, k), c = document.createElement('canvas'); c.width = CW; c.height = CH;
+    const cx = c.getContext('2d'), out = cx.createImageData(CW, CH);
+    for (let i = 0; i < bits.length; i++) { const col = bits[i] ? ink : bg; out.data[i * 4] = col[0]; out.data[i * 4 + 1] = col[1]; out.data[i * 4 + 2] = col[2]; out.data[i * 4 + 3] = 255; }
+    cx.putImageData(out, 0, 0);
+    const b = el('button', 'dith-tile' + (k === chosen ? ' on' : '')); b.type = 'button'; b.append(c, el('span', '', name));
+    b.onclick = () => { chosen = k; for (const t of tiles) t.classList.toggle('on', t === b); };
+    tiles.push(b); grid.append(b);
+  }
+  const body = [el('p', 'note', `Recorte del centro de la foto, punto por punto como saldrá a ${Math.round(dpi)} puntos por pulgada${look !== 'plano' ? ` sobre ${lk.label.toLowerCase()}` : ''}. Ajusta brillo, contraste y nitidez antes (clic derecho › Ajustar imagen) para ver el cambio aquí.`), grid];
+  const r = await modal('Comparar tramados', body, [{label: 'Ajustar imagen…', value: 'adj'}, {label: 'Cancelar', value: 'no'}, {label: 'Usar este tramado', value: 'yes', kind: 'primary'}]);
+  if (r === 'adj') { await imageAdjustDialog(); return; }
+  if (r !== 'yes') return;
+  commit(); op.engrave = {...eng, halftone: true, dither: chosen}; markDirty(); paintPlan(); scheduleAnalysis();
+  toast(`Grabado de fotos: medio tono con «${DITHERS[chosen]}».`, 'ok');
 }
 
 function openContextMenu(ev, inst, mm = null) {
@@ -795,7 +835,8 @@ function openContextMenu(ev, inst, mm = null) {
       sep('Imagen');
       add('Escala de grises', () => applyImage((p) => ({...p, gray: true}), 'Imagen en escala de grises.'));
       add('Invertir', () => applyImage((p) => ({gray: true, ...p, invert: !p.invert}), 'Imagen invertida.'));
-      add('Ajustar brillo, contraste…', imageAdjustDialog);
+      add('Ajustar brillo, contraste, nitidez…', imageAdjustDialog);
+      add('Comparar tramados…', ditherCompareDialog);
       add('Volver al original', () => applyImage(null, 'Imagen original restaurada.'));
     }
     sep('');
@@ -1511,10 +1552,10 @@ function initEngraveDialog() {
   const paint = () => {
     const o = op(), s = e();
     $('engStep').value = (o.step / 1000).toFixed(3); $('engStepMm').textContent = `= ${(o.step * 0.0254).toFixed(4)} mm · ${Math.round(1000 / o.step)} líneas por pulgada`;
-    $('engHalftone').checked = s.halftone; $('engDpi').value = String(s.dpi);
+    $('engHalftone').checked = s.halftone; $('engDpi').value = String(s.dpi); $('engDither').value = s.dither || 'fs';
     $('engBlack').value = s.black; $('engWhite').value = s.white; $('engTrans').value = s.transition;
     $('engBlackV').textContent = `(${s.black})`; $('engWhiteV').textContent = `(${s.white})`; $('engTransV').textContent = `(${s.transition})`;
-    for (const id of ['engDpi', 'engBlack', 'engWhite', 'engTrans']) $(id).disabled = !s.halftone;
+    for (const id of ['engDpi', 'engDither', 'engBlack', 'engWhite', 'engTrans']) $(id).disabled = !s.halftone;
     $('engInterleave').checked = !!o.interleave; $('engBidir').checked = o.bidirectional !== false;
     drawCurve();
   };
@@ -1531,6 +1572,7 @@ function initEngraveDialog() {
   $('engStep').onchange = () => { const v = Math.round(Number($('engStep').value) * 1000); if (!(v >= 1 && v <= 40)) { toast('Paso entre 0.001 y 0.040 in.', 'warn'); paint(); return; } set(() => { op().step = v; }); };
   $('engHalftone').onchange = () => set(() => { e().halftone = $('engHalftone').checked; });
   $('engDpi').onchange = () => set(() => { e().dpi = Number($('engDpi').value); });
+  $('engDither').onchange = () => set(() => { e().dither = $('engDither').value; });
   for (const [id, key] of [['engBlack', 'black'], ['engWhite', 'white'], ['engTrans', 'transition']]) {
     $(id).oninput = () => { e()[key] = Number($(id).value); $(id + 'V').textContent = `(${e()[key]})`; drawCurve(); };
     $(id).onchange = () => { markDirty(); scheduleAnalysis(); };
@@ -1855,6 +1897,36 @@ function paintMaterials() {
   $('matNote').textContent = m ? `${m.notes ? m.notes + ' ' : ''}${m.price ? `Hoja de ${m.sheet?.width || '?'} × ${m.sheet?.height || '?'} mm a ${money(m.price)}. ` : ''}${m.factory ? 'Valores de fábrica: afínalos con la probeta y pulsa Guardar.' : ''}` : 'Elige un material o abre la biblioteca.';
   $('matNote').title = $('matNote').textContent;
   $('matDel').disabled = !m; $('matSave').disabled = !m;
+  paintQuickMaterials();
+}
+/* Materiales rápidos: un clic pone velocidades y potencias de la biblioteca y la vista del material. */
+const FAV_DEFAULT = ['cuero', 'mdf3', 'acrneg3', 'absplata', 'absoro'];
+const SHORT = {cuero: 'Cuero', mdf3: 'MDF 3 mm', acrneg3: 'Acrílico negro', absplata: 'ABS plata', absoro: 'ABS oro'};
+function paintQuickMaterials() {
+  ensureMaterials();
+  const box = $('matQuick'); if (!box) return;
+  const favs = (S.settings.matFavs || FAV_DEFAULT).map((id) => S.settings.materials.find((m) => m.id === id)).filter(Boolean);
+  const look = S.settings.look || 'auto', cur = S.settings.material;
+  const chip = (label, sw, on, title, run, ctx) => {
+    const b = el('button', 'mq' + (on ? ' on' : '')); b.type = 'button'; b.title = title;
+    const i = el('i'); i.style.background = sw; b.append(i, el('span', '', label)); b.onclick = run; if (ctx) b.oncontextmenu = (e) => { e.preventDefault(); ctx(); };
+    return b;
+  };
+  const kids = favs.map((m) => chip(SHORT[m.id] || m.name.replace(/\s*\d+(\.\d+)?\s*mm$/i, '').slice(0, 18), SWATCH[lookForMaterial(m)] || SWATCH.plano, cur === m.id && look !== 'plano',
+    `${m.name}: carga sus velocidades y potencias y muestra la hoja como ese material. Clic derecho: quitar de rápidos.`,
+    () => { applyMaterial(m.id); S.settings.look = 'auto'; $('lookSel').value = 'auto'; saveSettings(); view.redraw(); paintQuickMaterials(); },
+    () => { S.settings.matFavs = (S.settings.matFavs || FAV_DEFAULT).filter((x) => x !== m.id); saveSettings(); paintQuickMaterials(); toast(`«${m.name}» ya no está en rápidos.`, 'info'); }));
+  kids.push(chip('Blanco', SWATCH.plano, look === 'plano', 'Hoja blanca como antes (solo cambia la vista; las velocidades no se tocan).',
+    () => { S.settings.look = 'plano'; $('lookSel').value = 'plano'; saveSettings(); view.redraw(); paintQuickMaterials(); }));
+  const add = el('button', 'mq add', '+'); add.type = 'button'; add.title = 'Agregar un material de la biblioteca a los rápidos';
+  add.onclick = async () => {
+    const sel = el('select'); for (const m of S.settings.materials) if (!(S.settings.matFavs || FAV_DEFAULT).includes(m.id)) sel.append(new Option(m.name, m.id));
+    const lab = el('label', '', 'Material de la biblioteca'); lab.append(sel);
+    if (await modal('Agregar a materiales rápidos', [lab, el('p', 'note', 'Para quitar uno, dale clic derecho.')], [{label: 'Cancelar', value: 'no'}, {label: 'Agregar', value: 'yes', kind: 'primary'}]) !== 'yes' || !sel.value) return;
+    S.settings.matFavs = [...(S.settings.matFavs || FAV_DEFAULT), sel.value]; saveSettings(); paintQuickMaterials();
+  };
+  kids.push(add);
+  box.replaceChildren(...kids);
 }
 function applyMaterial(id) {
   S.settings.material = id; saveSettings();
@@ -2339,7 +2411,7 @@ const canPress = (id) => { const b = $(id); return !!b && !b.disabled && !b.hidd
 function remoteState() {
   const L = machine.live, d = $('modal');
   return {
-    t: Date.now(), brand: S.settings.brand === 'cobre' ? 'cobre' : 'lz', accent: S.settings.accent || 'lima', project: S.projectPath ? S.projectPath.split(/[\\/]/).pop() : 'Proyecto sin guardar',
+    t: Date.now(), brand: S.settings.brand === 'cobre' ? 'cobre' : 'lz', accent: accentHex(S.settings.accent || 'lima'), project: S.projectPath ? S.projectPath.split(/[\\/]/).pop() : 'Proyecto sin guardar',
     pill: $('machinePill').textContent.trim(), conn: $('connTitle').textContent, connDetail: $('connDetail').textContent, msg: $('machineMsg').textContent,
     head: machine.head(), board: S.settings.board, origin: $('origin').value,
     live: L ? {frac: L.frac, text: L.text, paused: L.paused} : null,
@@ -2537,6 +2609,7 @@ function commandList() {
   const extra = [['Simulación: mostrar u ocultar', 'Ver', () => document.querySelector('.lsim:not([hidden]) [data-a=min]')?.click() || document.querySelector('.lsim-pill')?.click()],
     ['Continuar trabajo sin terminar…', 'Máquina', () => { rightTab('blkLaser'); $('btnResumeJob').click(); }, () => $('resumeBox').hidden],
     ['Grabar por zonas (activar / desactivar)', 'Grabado', () => { const c = $('engraveZones'); c.checked = !c.checked; c.dispatchEvent(new Event('change')); toast(`Grabar por zonas: ${c.checked ? 'activado' : 'desactivado'}.`, 'info'); }],
+    ['Comparar tramados de una foto…', 'Imagen', () => ditherCompareDialog()], ['Ajustar imagen (brillo, contraste, nitidez)…', 'Imagen', () => imageAdjustDialog()],
     ['Panel de capas', 'Ver', () => rightTab('blkLayers')], ['Panel del láser', 'Ver', () => rightTab('blkLaser')]];
   for (const [label, group, run, off] of extra) out.push({label, group, key: '', run, off});
   return out;
@@ -2645,7 +2718,17 @@ function togglePanels() {
   $('tbPanels').title = on ? 'Mostrar los paneles (Tab)' : 'Ocultar los paneles (Tab)';
   setTimeout(() => view.fit(), 60);
 }
-function applyTheme() { document.documentElement.dataset.brand = S.settings.brand === 'cobre' ? 'cobre' : 'lz'; document.documentElement.dataset.accent = S.settings.accent || 'lima'; document.documentElement.dataset.theme = S.settings.theme === 'light' ? 'light' : 'dark'; $('btnTheme').dataset.icon = S.settings.theme === 'light' ? 'moon' : 'sun'; $('btnTheme').replaceChildren(); paintIcons($('btnTheme').parentElement); view.redraw(); }
+const ACCENTS = {lima: ['#b8ff3d', 'Lima (como la web LZ)'], verde: ['#3ddc84', 'Verde'], azul: ['#3d8bff', 'Azul'], cian: ['#4fd8ff', 'Cian'], morado: ['#a78bfa', 'Morado'], rosa: ['#ff5fa2', 'Rosa'], rojo: ['#ff5252', 'Rojo'], naranja: ['#ff8a3d', 'Naranja'], dorado: ['#e2c275', 'Dorado'], ninguno: ['#f5f5f4', 'Sin color (blanco y negro)']};
+const accentHex = (v) => ACCENTS[v]?.[0] || (/^#[0-9a-f]{6}$/i.test(v || '') ? v : ACCENTS.lima[0]);
+/** En tema claro el acento se oscurece para que se lea sobre blanco. */
+function applyAccent(v = S.settings.accent || 'lima') {
+  const light = S.settings.theme === 'light', hex = accentHex(v), root = document.documentElement;
+  const dark = (h, k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(h.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
+  if (S.settings.brand === 'cobre') { root.style.removeProperty('--hi'); delete root.dataset.accent; return; }
+  root.dataset.accent = v === 'ninguno' ? 'ninguno' : 'custom';
+  root.style.setProperty('--hi', v === 'ninguno' ? (light ? '#111111' : '#f5f5f4') : light ? dark(hex, 0.55) : hex);
+}
+function applyTheme() { document.documentElement.dataset.brand = S.settings.brand === 'cobre' ? 'cobre' : 'lz'; applyAccent(); document.documentElement.dataset.theme = S.settings.theme === 'light' ? 'light' : 'dark'; $('btnTheme').dataset.icon = S.settings.theme === 'light' ? 'moon' : 'sun'; $('btnTheme').replaceChildren(); paintIcons($('btnTheme').parentElement); view.redraw(); }
 function shortcutsSheet() {
   const groups = [
     ['Archivo', [['Ctrl+N', 'Proyecto en blanco'], ['Ctrl+O', 'Abrir proyecto'], ['Ctrl+S', 'Guardar (Ctrl+Shift+S: guardar como)'], ['Ctrl+I', 'Importar diseños'], ['Ctrl+R · F5', 'Recargar diseños desde sus archivos']]],
@@ -2943,10 +3026,16 @@ async function openSettings() {
   const styleSel = el('select'); styleSel.append(new Option('LZ Studio · negro y blanco', 'lz'), new Option('Cobre · naranja', 'cobre')); styleSel.value = s.brand === 'cobre' ? 'cobre' : 'lz';
   styleSel.onchange = () => { document.documentElement.dataset.brand = styleSel.value; }; // se ve al momento
   const lst = el('label', '', 'Estilo de la app'); lst.append(styleSel);
-  const accSel = el('select'); for (const [v, t] of [['lima', 'Lima (como la web LZ)'], ['dorado', 'Dorado'], ['cian', 'Cian'], ['rosa', 'Rosa'], ['ninguno', 'Sin color (solo blanco y negro)']]) accSel.append(new Option(t, v));
-  accSel.value = s.accent || 'lima'; accSel.onchange = () => { document.documentElement.dataset.accent = accSel.value; };
-  const lacc = el('label', '', 'Color de acento (estilo LZ Studio)'); lacc.append(accSel);
-  const grid = el('div', 'grid2'); grid.append(lw, lh, lr, lc, lsv, lim, lst, lacc);
+  // Color de acento: muestras rápidas o cualquier color con el selector. Se ve al momento.
+  let accPick = s.accent || 'lima';
+  const lacc = el('div', 'acc-box'); lacc.append(el('span', 'acc-lbl', 'Color de acento (líneas y detalles)'));
+  const sw = el('div', 'acc-sw'), custom = el('input'); custom.type = 'color'; custom.title = 'Cualquier color';
+  custom.value = /^#[0-9a-f]{6}$/i.test(accPick) ? accPick : accentHex(accPick);
+  const paintSw = () => { for (const b of sw.querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === accPick); custom.classList.toggle('on', /^#/.test(accPick) && !ACCENTS[accPick]); };
+  for (const [k, [hex, name]] of Object.entries(ACCENTS)) { const b = el('button'); b.type = 'button'; b.dataset.v = k; b.title = name; b.style.background = k === 'ninguno' ? 'linear-gradient(135deg,#f5f5f4 50%,#111 50%)' : hex; b.onclick = () => { accPick = k; applyAccent(k); paintSw(); }; sw.append(b); }
+  custom.oninput = () => { accPick = custom.value; applyAccent(accPick); paintSw(); };
+  sw.append(custom); lacc.append(sw); paintSw();
+  const grid = el('div', 'grid2'); grid.append(lw, lh, lr, lc, lsv, lim, lst);
   const adv = el('div', 'adv');
   const chk = (label, val, title = '') => { const l = el('label', 'check'); const i = el('input'); i.type = 'checkbox'; i.checked = !!val; l.title = title; l.append(i, document.createTextNode(' ' + label)); return [l, i]; };
   const [lUnlock, iUnlock] = chk('Al terminar un trabajo, desbloquear el riel (para mover el cabezal o la pieza a mano)', s.unlockAfterJob, 'Suelta los motores al terminar. Para el siguiente trabajo haz Home o usa «Posición actual».');
@@ -2964,12 +3053,12 @@ async function openSettings() {
   lg.onclick = () => lz.log ? lz.log.show() : toast('Solo en la app de escritorio.', 'info');
   tools.append(bk, rs, lg);
   const conn = machine.machine?.bed;
-  const body = [grid, adv, tools, el('p', 'note', 'El respaldo guarda materiales, velocidades, cámara, escalas, historial y pedidos en un archivo. Si algo falla, el registro de errores es el archivo que hay que mandar.'), el('p', 'note', 'Es el área que recorre tu láser desde Home (esquina superior izquierda). La K40 estándar de este taller es 400 × 400 mm.'),
+  const body = [grid, lacc, adv, tools, el('p', 'note', 'El respaldo guarda materiales, velocidades, cámara, escalas, historial y pedidos en un archivo. Si algo falla, el registro de errores es el archivo que hay que mandar.'), el('p', 'note', 'Es el área que recorre tu láser desde Home (esquina superior izquierda). La K40 estándar de este taller es 400 × 400 mm.'),
     el('p', 'note', conn ? `El conector está configurado a ${conn.width} × ${conn.height} mm: los trabajos se envían con esa medida y deben caber en ella.` : 'Al enviar, el trabajo debe caber en la cama configurada en el conector (400 × 400 mm por defecto).')];
   const r = await modal('Ajustes de la máquina', body, [{label: 'Cancelar', value: 'no'}, {label: 'Guardar', value: 'yes', kind: 'primary'}]);
   if (r === 'restore') { restoreSettings(); applyTheme(); return; }
   if (r !== 'yes') { applyTheme(); return; }
-  s.brand = styleSel.value; s.accent = accSel.value;
+  s.brand = styleSel.value; s.accent = accPick;
   const W = Number(w.value), H = Number(h.value);
   if (!(W >= 50 && W <= 2500 && H >= 50 && H <= 2500)) { toast('Medidas entre 50 y 2500 mm.', 'warn'); return; }
   s.bed = {width: W, height: H};
@@ -3122,7 +3211,7 @@ async function boot() {
   initKerf();
   $('engraveParts').onchange = () => { S.settings.engraveParts = $('engraveParts').checked; saveSettings(); };
   $('lookSel').value = S.settings.look || 'auto';
-  $('lookSel').onchange = () => { S.settings.look = $('lookSel').value; saveSettings(); view.redraw(); };
+  $('lookSel').onchange = () => { S.settings.look = $('lookSel').value; saveSettings(); view.redraw(); paintQuickMaterials(); };
   $('engraveZones').onchange = () => { S.settings.engraveZones = $('engraveZones').checked; saveSettings(); scheduleAnalysis(); };
   $('smartOrder').onchange = () => { S.settings.smartOrder = $('smartOrder').checked; saveSettings(); };
   // Diseño: editor de vectores (se arma la primera vez que se abre).

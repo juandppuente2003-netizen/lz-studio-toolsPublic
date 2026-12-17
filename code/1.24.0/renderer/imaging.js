@@ -23,6 +23,15 @@ export async function adjustImage(href, a) {
     if (d[i + 3] < 255) { const t = d[i + 3] / 255; r = r * t + 255 * (1 - t); gg = gg * t + 255 * (1 - t); bb = bb * t + 255 * (1 - t); d[i + 3] = 255; }
     d[i] = r; d[i + 1] = gg; d[i + 2] = bb;
   }
+  // Nitidez (máscara de enfoque 3×3): resalta bordes y texturas finas, que en el grabado se pierden fácil.
+  if (a.sharpen > 0) {
+    const W = c.width, H = c.height, src = Uint8ClampedArray.from(d), amt = a.sharpen / 100 * 1.5;
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) for (let ch = 0; ch < 3; ch++) {
+      const i = (y * W + x) * 4 + ch;
+      const blur = (src[i - 4] + src[i + 4] + src[i - W * 4] + src[i + W * 4] + 4 * src[i]) / 8;
+      d[i] = src[i] + (src[i] - blur) * amt * 2;
+    }
+  }
   ctx.putImageData(img, 0, 0);
   return c.toDataURL('image/png');
 }

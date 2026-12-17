@@ -7,7 +7,7 @@ import {encodePNG1, K40_PROTOCOL_V2} from './lib/job-ops.js';
 // ops: raster = grabado (negro), engrave = marcado (azul), cut = corte (rojo); off = ese material no se trabaja así.
 const M = (id, name, cat, thick, kerf, price, raster, engrave, cut, notes = '', sheet = {width: 400, height: 400}) => ({id, name, category: cat, thickness: thick, kerf, price, sheet, factory: true, notes,
   ops: {raster: {speed: raster[0], passes: raster[1], power: raster[2], ...(raster[3] ? {off: true} : {})}, engrave: {speed: engrave[0], passes: engrave[1], power: engrave[2], ...(engrave[3] ? {off: true} : {})}, cut: {speed: cut[0], passes: cut[1], power: cut[2], ...(cut[3] ? {off: true} : {})}}});
-export const MATERIAL_CATEGORIES = ['Madera', 'Acrílico', 'Papel y cartón', 'Textil y piel', 'Otros', 'Solo grabado'];
+export const MATERIAL_CATEGORIES = ['Madera', 'Acrílico', 'Placas y parches', 'Papel y cartón', 'Textil y piel', 'Otros', 'Solo grabado'];
 export const DEFAULT_MATERIALS = [
   M('mdf3', 'MDF 3 mm', 'Madera', 3, 0.15, 35, [300, 1, 25], [20, 1, 15], [8, 2, 60], 'Con aire asistido el corte sale más limpio. Si no traspasa, baja la velocidad antes de subir la potencia.'),
   M('mdf55', 'MDF 5.5 mm', 'Madera', 5.5, 0.2, 55, [300, 1, 25], [20, 1, 15], [4, 3, 70], 'Revisa el foco a media altura del material. Más pasadas lentas queman menos que una muy potente.'),
@@ -20,6 +20,9 @@ export const DEFAULT_MATERIALS = [
   M('carton', 'Cartón corrugado 3 mm', 'Papel y cartón', 3, 0.15, 10, [400, 1, 12], [40, 1, 10], [20, 1, 35], 'Vigila siempre: el cartón prende fácil.'),
   M('cartulina', 'Cartulina / papel grueso', 'Papel y cartón', 0.3, 0.1, 5, [400, 1, 8], [60, 1, 8], [30, 1, 22]),
   M('foamy', 'Foamy / goma EVA 2 mm', 'Papel y cartón', 2, 0.2, 8, [400, 1, 10], [50, 1, 10], [20, 1, 30], 'No uses PVC ni vinil: sueltan cloro y dañan la máquina.'),
+  M('acrneg3', 'Acrílico negro 3 mm', 'Acrílico', 3, 0.15, 120, [300, 1, 18], [25, 1, 14], [6, 1, 65], 'El grabado sale blanco esmerilado. Deja el papel protector para que no se manche con humo.'),
+  M('absplata', 'ABS bicapa plateado cepillado', 'Placas y parches', 1.5, 0.12, 150, [300, 1, 16], [30, 1, 14], [8, 2, 50], 'Bicapa: el láser quita la capa plateada y deja ver la de abajo. Empieza con poca potencia: si se derrite, sube la velocidad. Afínalo con la probeta.'),
+  M('absoro', 'ABS bicapa dorado cepillado', 'Placas y parches', 1.5, 0.12, 150, [300, 1, 16], [30, 1, 14], [8, 2, 50], 'Bicapa: el láser quita la capa dorada y deja ver la de abajo. Empieza con poca potencia: si se derrite, sube la velocidad. Afínalo con la probeta.'),
   M('cuero', 'Cuero / piel 2 mm', 'Textil y piel', 2, 0.15, 80, [300, 1, 15], [30, 1, 12], [10, 2, 45], 'Solo cuero curtido vegetal o sintético sin PVC.', {width: 300, height: 300}),
   M('fieltro', 'Fieltro', 'Textil y piel', 2, 0.2, 15, [400, 1, 10], [50, 1, 10], [20, 1, 35]),
   M('mezclilla', 'Tela / mezclilla', 'Textil y piel', 1, 0.15, 20, [400, 1, 10], [50, 1, 10], [25, 1, 30]),

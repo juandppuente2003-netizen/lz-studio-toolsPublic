@@ -42,7 +42,7 @@ function connect() {
 /* ------------------------------------------------------------ pintar */
 function render(s) {
   S = s;
-  document.documentElement.dataset.brand = s.brand === 'cobre' ? 'cobre' : 'lz'; document.documentElement.dataset.accent = s.accent || 'lima';
+  document.documentElement.dataset.brand = s.brand === 'cobre' ? 'cobre' : 'lz'; if (/^#[0-9a-f]{6}$/i.test(s.accent || '')) document.documentElement.style.setProperty('--hi', s.accent);
   const c = s.can || {};
   $('project').textContent = s.project || '';
   const pill = $('pill'); pill.querySelector('span').textContent = s.pill || '';
