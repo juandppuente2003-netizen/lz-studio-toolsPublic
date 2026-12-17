@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.16.0",
+ "version": "1.16.1",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 4000
   },
   "package.json": {
-   "sha256": "ce5cea4f4dd68fd7fdf25b2e6d1489f624db8d6fb4ffec83b7408dab038c8fe0",
+   "sha256": "6934ecf832434bddb8534963c41502088c752abb99c3edf37daea07463481f32",
    "size": 1990
   },
   "build/icon.png": {
@@ -20,7 +20,7 @@
    "size": 30423
   },
   "renderer/.impeccable/hook.cache.json": {
-   "sha256": "f3e5ec1ea7bbe216f1e248e73160ba2eb29f5b41c5f6e2453435e3a4e5cc5f2b",
+   "sha256": "694dd849cefe53eb6c57b938c73b662bf028b8a773e727a35d54e466c21e7909",
    "size": 679
   },
   "renderer/app.js": {
@@ -156,8 +156,8 @@
    "size": 12866
   },
   "renderer/studio/studio.js": {
-   "sha256": "1794c776187475e7bb35001ad4ace9220e6b1c59a3a6ec258d3e5d4cb2b15c1a",
-   "size": 124401
+   "sha256": "d32e91a2b873c92d2846bc314828e4d3e53ce4366921eda75d5cfafa08f82ef2",
+   "size": 125222
   },
   "renderer/studio.css": {
    "sha256": "72b9b48ff68ce7a978bd35f21e318c0c9abb7c41492bc3078447f81242a37978",
@@ -192,6 +192,6 @@
    "size": 51907
   }
  },
- "notes": "Nuevo apartado Diseño: dibuja (pluma, lápiz, líneas, figuras), edita nodos, une/resta figuras, colores y cuentagotas, texto con tus fuentes y en arco, vectoriza imágenes, separa colores para vinil/flock, nombres en dos capas, y exporta SVG, PNG, JPG, PDF y DXF o manda al Acomodo. Los paneles ocultos tienen pestaña para volver a abrirlos.",
- "published": "2026-12-17T06:14:22.829Z"
+ "notes": "Diseño: al escribir un texto el cuadro ya no se cierra; puedes escribir de corrido.",
+ "published": "2026-12-17T06:54:09.432Z"
 }
