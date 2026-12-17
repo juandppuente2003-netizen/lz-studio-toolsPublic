@@ -84,3 +84,47 @@ dialog[open] > .modal, dialog[open] > form { animation: dlgIn .2s cubic-bezier(.
 :root[data-brand=lz] .ds-ib.on { color: var(--text); border-color: var(--text); }
 :root[data-brand=lz] { --ds-out: #1b1b1e; --ds-ruler: #111113; --ds-tick: #5c5c62; --ds-ticktext: #9a9aa0; }
 :root[data-brand=lz][data-theme=light] { --ds-out: #dcdcd9; --ds-ruler: #f1f1f0; --ds-tick: #8a8a86; --ds-ticktext: #5c5c5a; }
+
+/* ------------------------------------------------------------ color de acento (líneas y detalles) */
+/* Negro y blanco para lo importante; un solo color vivo para líneas, estados activos y avance.
+   Por defecto el lima de la marca LZ (el de la web); se puede cambiar en Ajustes. */
+:root[data-brand=lz] { --hi: #b8ff3d; --hi-ink: #0b0b0c; }
+:root[data-brand=lz][data-accent=dorado] { --hi: #e2c275; }
+:root[data-brand=lz][data-accent=cian] { --hi: #4fd8ff; }
+:root[data-brand=lz][data-accent=rosa] { --hi: #ff5fa2; }
+:root[data-brand=lz][data-accent=ninguno] { --hi: #f5f5f4; }
+:root[data-brand=lz][data-theme=light] { --hi: #4f8a00; --hi-ink: #ffffff; }
+:root[data-brand=lz][data-theme=light][data-accent=dorado] { --hi: #9a7410; }
+:root[data-brand=lz][data-theme=light][data-accent=cian] { --hi: #0a7ea4; }
+:root[data-brand=lz][data-theme=light][data-accent=rosa] { --hi: #c2185b; }
+:root[data-brand=lz][data-theme=light][data-accent=ninguno] { --hi: #111111; }
+
+/* Línea fina bajo la barra de arriba. */
+:root[data-brand=lz] .top { box-shadow: inset 0 -1px 0 var(--line), 0 1px 0 0 color-mix(in srgb, var(--hi) 22%, transparent); }
+/* Sección activa de la izquierda y pestañas. */
+:root[data-brand=lz] .rail-btn.active::before { background: var(--hi); }
+:root[data-brand=lz] .rail-btn.active .ri { color: var(--hi); box-shadow: 0 0 0 1px color-mix(in srgb, var(--hi) 35%, transparent) inset; background: color-mix(in srgb, var(--hi) 9%, transparent); }
+:root[data-brand=lz] .rtab.on { border-bottom-color: var(--hi); }
+:root[data-brand=lz] .rtab.on svg { color: var(--hi); }
+:root[data-brand=lz] .tab.active { border-bottom-color: var(--hi); }
+/* Controles encendidos. */
+:root[data-brand=lz] .switch input:checked + i { background: var(--hi); border-color: var(--hi); }
+:root[data-brand=lz] .switch input:checked + i::after { background: var(--hi-ink); }
+:root[data-brand=lz] input[type=checkbox], :root[data-brand=lz] input[type=radio], :root[data-brand=lz] input[type=range], :root[data-brand=lz] .lsim-foot input[type=range] { accent-color: var(--hi); }
+:root[data-brand=lz] input:focus, :root[data-brand=lz] select:focus { border-color: var(--hi); box-shadow: 0 0 0 3px color-mix(in srgb, var(--hi) 16%, transparent); }
+:root[data-brand=lz] :focus-visible { outline-color: var(--hi); }
+/* Tarjetas: al pasar el mouse se enciende el borde. */
+:root[data-brand=lz] .op3:hover, :root[data-brand=lz] details.sec.card:hover, :root[data-brand=lz] .part:hover { border-color: color-mix(in srgb, var(--hi) 40%, var(--line2)); }
+:root[data-brand=lz] .part.sel { border-color: var(--hi); box-shadow: 0 0 0 1px color-mix(in srgb, var(--hi) 30%, transparent) inset; }
+/* Títulos de sección con una rayita de color. */
+:root[data-brand=lz] details.sec.card[open] > summary { box-shadow: inset 3px 0 0 var(--hi); }
+/* Avance, simulación y ahorro. */
+:root[data-brand=lz] .lsim-dot { background: var(--hi); }
+:root[data-brand=lz] .zone-save { color: var(--hi); }
+:root[data-brand=lz] progress::-webkit-progress-value { background: var(--hi); }
+:root[data-brand=lz] .cmdk-item.on { box-shadow: inset 2px 0 0 var(--hi); }
+:root[data-brand=lz] .cmdk-btn:hover { border-color: color-mix(in srgb, var(--hi) 50%, var(--line2)); }
+:root[data-brand=lz] .machine-pill.ok i { background: var(--hi); }
+/* Apartado Diseño */
+:root[data-brand=lz] .ds-tool.on { color: var(--hi); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hi) 45%, transparent); }
+:root[data-brand=lz] .ds-layer.on { border-color: color-mix(in srgb, var(--hi) 50%, transparent); }

@@ -76,7 +76,7 @@
 /* Los botones de archivo, deshacer y exportar viven en la fila de las hojas; las medidas de la selección
    flotan sobre la mesa solo cuando hay algo seleccionado. Así la mesa gana una franja de pantalla. */
 .layout { top: 46px !important; }
-.stage-bar { display: flex; align-items: center; gap: 10px; padding-right: 8px; }
+.stage-bar { display: flex; align-items: center; gap: 10px; padding: 0 8px; }
 .stage-bar .sheet-tabs { flex: none; align-self: flex-end; }
 .stage-bar .cmdbar { position: static; inset: auto; height: auto; flex: 1; min-width: 0; display: flex; justify-content: flex-end; align-items: center; gap: 6px; border: 0; background: none; padding: 0; box-shadow: none; }
 .stage-bar .cmdbar > .sep { display: none; }
