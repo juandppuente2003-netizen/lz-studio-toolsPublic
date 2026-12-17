@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.24.0",
+ "version": "1.25.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 4241
   },
   "package.json": {
-   "sha256": "ad99a22b0cebf8c9c629ab3ce2b8c6c633532eaf5d6f0a3522725d36f327240e",
+   "sha256": "fd9d0e215e9f9477997de383ac5e6a8aaf7e5883ac7ffeb21536752b89e4c96f",
    "size": 1990
   },
   "build/icon.png": {
@@ -24,8 +24,8 @@
    "size": 1140
   },
   "renderer/app.js": {
-   "sha256": "978915ca093681552c1fc90c12786f23ffc343d36ffeb72ebf7f846de241f38c",
-   "size": 263200
+   "sha256": "d56779ab4a695998765fc4d4197a08fcf7f5c51099f02e362145a0ca676e4c1f",
+   "size": 272104
   },
   "renderer/brand/lz-studio.svg": {
    "sha256": "ae7b4256b163afaff63aef727f1db07126f9e11e025518d3164e2bc723e720d4",
@@ -112,8 +112,8 @@
    "size": 5779
   },
   "renderer/modern.css": {
-   "sha256": "cb09eb2165678205c1c49f31bf7d16e7c3711e2777086ebb6971ec2d5a30f802",
-   "size": 12349
+   "sha256": "d2be0047413f03608767b61dffe6b733ad22320a312dcbc476d31362f537c590",
+   "size": 12571
   },
   "renderer/nest-core.js": {
    "sha256": "c1a407e744d0dd7dd1d9fc6df31d7e5ad9ca0545a0f87cc28f4c4c5791b07ef8",
@@ -220,6 +220,6 @@
    "size": 51907
   }
  },
- "notes": "Materiales rápidos en Capas (cuero, MDF, acrílico negro, ABS plateado y dorado cepillado, blanco): un clic carga velocidades y la vista del material. Color de acento a tu gusto en Ajustes. Fotos: nitidez y Comparar tramados (6 estilos lado a lado).",
- "published": "2026-12-17T10:01:06.077Z"
+ "notes": "Texto variable y numeración: pega una lista de nombres o genera folios; cada uno se vuelve una pieza (también dentro de un parche seleccionado) y se acomodan solos.",
+ "published": "2026-12-17T10:03:54.190Z"
 }

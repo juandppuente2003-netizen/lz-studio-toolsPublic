@@ -817,6 +817,7 @@ function openContextMenu(ev, inst, mm = null) {
     add('Espejo vertical', () => mirrorSelection(false));
     if (sel.length === 1 && partById.get(sel[0].part)?.text) add('Editar texto…', () => textDialog(partById.get(sel[0].part)), {key: 'Doble clic'});
     add('Repetir en matriz…', arrayDialog, {disabled: sel.length !== 1});
+    add('Nombres o números en esta pieza…', variableTextDialog, {disabled: sel.length !== 1});
     add('Contorno desplazado (offset)…', offsetDialog, {disabled: sel.length !== 1});
     if (imgs) add('Trazar imagen (a vector)…', traceDialog, {disabled: sel.length !== 1});
     if (sel.some((i) => { const p = partById.get(i.part); return p && hasVectorEngrave(p); })) add('Invertir grabado (negativo)', invertVectors);
@@ -960,6 +961,98 @@ async function textDialog(editPart = null) {
       const inst = addPart(geom, `Texto «${label.slice(0, 20)}»`);
       partById.get(inst.part).text = spec;
     }
+  } catch (e) { toast(e.message, 'warn'); }
+}
+/**
+ * Texto variable y numeración: una lista de nombres o números (o del 1 al 100) se convierte en piezas, cada una
+ * con su texto; opcionalmente dentro de la pieza seleccionada (un parche, una placa). Luego se acomodan solas.
+ */
+async function variableTextDialog() {
+  if (!lz.fonts) { toast('El texto solo está disponible en la app de escritorio.', 'warn'); return; }
+  fonts ||= await lz.fonts.list();
+  if (!fonts.length) { toast('No se encontraron fuentes instaladas.', 'warn'); return; }
+  const tplInst = selected().length === 1 ? selected()[0] : null, tpl = tplInst ? partById.get(tplInst.part) : null;
+  const ta = el('textarea'); ta.rows = 7; ta.className = 'ta'; ta.placeholder = 'Un nombre o número por línea\nLUIS\nANA\n10\n…'; ta.value = S.settings.varText || '';
+  const from = numIn(1, -99999, 99999, 1), to = numIn(20, -99999, 99999, 1), digits = numIn(0, 0, 8, 1), pre = el('input'), suf = el('input');
+  pre.type = suf.type = 'text'; pre.placeholder = 'Ej. #'; suf.placeholder = '';
+  const gen = el('button', 'btn', 'Poner números en la lista'); gen.type = 'button';
+  gen.onclick = () => { const a = Math.round(Number(from.value)), b = Math.round(Number(to.value)), d = Math.round(Number(digits.value)) || 0, st = a <= b ? 1 : -1, out = [];
+    for (let v = a; st > 0 ? v <= b : v >= b; v += st) { out.push(`${pre.value}${String(Math.abs(v)).padStart(d, '0')}${v < 0 ? '' : ''}${suf.value}`); if (out.length > 999) break; }
+    ta.value = out.join('\n'); draw(); };
+  const fontSel = el('select'); const files = [...new Map(fonts.map((f) => [f.file, f])).values()].sort((x, y) => `${x.family} ${x.style}`.localeCompare(`${y.family} ${y.style}`));
+  for (const f of files) fontSel.append(new Option(`${f.family || f.name}${f.style && f.style !== 'Regular' ? ' · ' + f.style : ''}`, f.file));
+  fontSel.value = files.some((f) => f.file === lastFont) ? lastFont : (files.find((f) => /arial|helvetica|dejavu ?sans|inter/i.test(f.family || ''))?.file || files[0].file);
+  const h = numIn(S.settings.varTextH ?? 8, 1, 200), sp = numIn(0, -20, 50), role = roleSelect('raster'), copies = numIn(1, 1, 50, 1);
+  const inside = el('input'); inside.type = 'checkbox'; inside.checked = !!tpl; inside.disabled = !tpl;
+  const fitW = numIn(80, 20, 100, 1), dy = numIn(0, -200, 200, 0.5);
+  const lin = el('label', 'check'); lin.append(inside, document.createTextNode(tpl ? ` Poner cada texto dentro de «${tpl.name}» (la pieza seleccionada)` : ' Para ponerlo dentro de un parche o placa, selecciona esa pieza antes de abrir esto'));
+  const prev = el('canvas'); prev.width = 760; prev.height = 170; prev.className = 'text-prev';
+  const count = el('small', 'muted');
+  const lines = () => ta.value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+  let busy = 0, fontObj = null, fontFile = '';
+  const getFont = async () => { if (fontFile !== fontSel.value) { fontObj = await loadFont(await lz.fonts.read(fontSel.value), fontSel.value); fontFile = fontSel.value; } return fontObj; };
+  /** Una pieza: texto (ajustado al ancho) centrado en la plantilla, o solo. */
+  const build = (font, txt) => {
+    const t = textGeometry(font, txt, {height: Math.max(0.5, Number(h.value) || 8), spacing: Number(sp.value) || 0, align: 'center', role: role.value});
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const e of t.elements) for (const sp2 of e.subpaths) for (const [x, y] of sp2.points) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    const useTpl = inside.checked && tpl, maxW = useTpl ? tpl.geom.width * (Number(fitW.value) || 80) / 100 : Infinity;
+    const k = x1 - x0 > maxW ? maxW / (x1 - x0) : 1, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, oy = useTpl ? Number(dy.value) || 0 : 0;
+    const tf = ([x, y]) => [(x - cx) * k, (y - cy) * k + oy];
+    const textEls = t.elements.map((e) => ({...e, id: uid('e'), subpaths: e.subpaths.map((q) => ({...q, points: q.points.map(tf)}))}));
+    if (!useTpl) return {elements: textEls, images: [], rings: role.value === 'cut' ? t.rings.map((r) => r.map(tf)).map((points) => ({points, depth: 0, area: Math.abs(area(points))})) : [], scaled: k < 1};
+    const g = tpl.geom;
+    return {elements: [...g.elements.map((e) => ({...e, id: uid('e')})), ...textEls], images: g.images, rings: g.rings.map((points) => ({points, depth: 0, area: Math.abs(area(points))})), scaled: k < 1};
+  };
+  const draw = async () => {
+    const n = ++busy, list = lines();
+    count.textContent = list.length ? `${list.length} pieza${list.length === 1 ? '' : 's'}${Number(copies.value) > 1 ? ` × ${copies.value} copias` : ''}.` : 'Escribe la lista o genera números.';
+    const ctx = prev.getContext('2d'); ctx.fillStyle = '#f2f1ed'; ctx.fillRect(0, 0, prev.width, prev.height);
+    if (!list.length) return;
+    try {
+      const font = await getFont(); if (n !== busy) return;
+      const show = list.slice(0, 4), cellW = prev.width / show.length;
+      show.forEach((txt, i) => {
+        const b = build(font, txt); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        const pts = [...b.elements.flatMap((e) => e.subpaths.flatMap((q) => q.points)), ...b.rings.flatMap((r) => r.points)];
+        for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+        const k = Math.min((cellW - 24) / (x1 - x0 || 1), (prev.height - 30) / (y1 - y0 || 1)), ox = i * cellW + cellW / 2, oy = prev.height / 2;
+        for (const e of b.elements) {
+          ctx.beginPath(); for (const q of e.subpaths) q.points.forEach(([x, y], j) => (j ? ctx.lineTo : ctx.moveTo).call(ctx, ox + (x - (x0 + x1) / 2) * k, oy + (y - (y0 + y1) / 2) * k));
+          if (e.fill) { ctx.fillStyle = e.fill.color; ctx.fill(e.fill.rule === 'evenodd' ? 'evenodd' : 'nonzero'); }
+          if (e.stroke) { ctx.strokeStyle = e.stroke.color; ctx.lineWidth = 1.4; ctx.stroke(); }
+        }
+        if (b.scaled) { ctx.fillStyle = '#9a5b00'; ctx.font = '11px Segoe UI, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('reducido para caber', ox, prev.height - 6); }
+      });
+    } catch { count.textContent = 'No se pudo leer esa fuente.'; }
+  };
+  for (const x of [ta, h, sp, role, inside, fitW, dy, copies]) x.addEventListener('input', draw);
+  for (const x of [fontSel, inside]) x.addEventListener('change', draw);
+  const numRow = el('div', 'grid2'); numRow.append(labeled('Desde', from), labeled('Hasta', to), labeled('Cifras (0 = sin ceros)', digits), labeled('Antes / después', (() => { const d = el('div', 'row gap'); d.append(pre, suf); return d; })()));
+  const opts = el('div', 'grid2'); opts.append(labeled('Fuente', fontSel), labeled('Alto de letra (mm)', h), labeled('Espacio entre letras (mm)', sp), labeled('Qué hacer', role), labeled('Copias de cada uno', copies), labeled('Ancho máximo dentro de la pieza (%)', fitW), labeled('Subir / bajar el texto (mm)', dy));
+  draw();
+  const numBox = el('details', 'sec card var-num'); const numSum = el('summary', '', 'Numeración automática (folios, del 1 al 100…)'); numBox.append(numSum, numRow, gen);
+  const r = await modal('Texto variable y numeración', [labeled('Lista (uno por línea)', ta), numBox, opts, lin, prev, count,
+    el('p', 'note', 'Cada texto se vuelve una pieza. Si no cabe a lo ancho, se reduce solo. Al terminar se acomodan en la hoja (Ctrl+Z regresa).')],
+    [{label: 'Cancelar', value: 'no'}, {label: 'Crear y acomodar', value: 'yes', kind: 'primary'}]);
+  if (r !== 'yes') return;
+  const list = lines(); if (!list.length) return;
+  S.settings.varText = ta.value; S.settings.varTextH = Number(h.value) || 8; lastFont = fontSel.value; saveSettings();
+  try {
+    const font = await getFont();
+    commit();
+    let made = 0;
+    for (const txt of list) {
+      const b = build(font, txt), geom = makePart(b.elements, b.images, b.rings, txt.slice(0, 30));
+      const part = {id: uid('p'), name: `${tpl && inside.checked ? tpl.name + ' · ' : 'Texto '}«${txt.slice(0, 20)}»`, file: 'creado', rotate: true, geom};
+      S.parts.push(part); partById.set(part.id, part);
+      for (let c = 0; c < Math.max(1, Number(copies.value) || 1); c++) { S.instances.push({id: uid('i'), part: part.id, sheet: -1, x: 0, y: 0, rot: 0}); made++; }
+    }
+    // La plantilla vacía se va a la bandeja: en la hoja quedan solo las piezas con nombre.
+    if (tplInst && inside.checked) tplInst.sheet = -1;
+    syncPlan(); refreshAll();
+    toast(`${made} pieza${made === 1 ? '' : 's'} creada${made === 1 ? '' : 's'}. Acomodando…`, 'ok');
+    startNesting();
   } catch (e) { toast(e.message, 'warn'); }
 }
 async function shapeDialog() {
@@ -2586,7 +2679,7 @@ function menus() {
       M('Centrar en la hoja', centerOnSheet, {off: () => !sel()}), M('Alinear a la izquierda', () => alignSelection('left'), {off: () => !sel()}), M('Alinear a la derecha', () => alignSelection('right'), {off: () => !sel()}),
       M('Alinear arriba', () => alignSelection('top'), {off: () => !sel()}), M('Alinear abajo', () => alignSelection('bottom'), {off: () => !sel()}), '-',
       M('Acomodar todo', () => startNesting()), M('Llenar la hoja con la selección', fillSheet, {off: () => !one()}), M('Mandar a la bandeja', toTray, {off: () => !sel()})]],
-    ['Herramientas', [M('Texto…', () => textDialog(), {key: 'T'}), M('Formas…', shapeDialog), M('Medir', () => setTool('measure'), {key: 'M'}), '-',
+    ['Herramientas', [M('Texto…', () => textDialog(), {key: 'T'}), M('Texto variable y numeración…', () => variableTextDialog()), M('Formas…', shapeDialog), M('Medir', () => setTool('measure'), {key: 'M'}), '-',
       M('Repetir en matriz…', arrayDialog, {off: () => !one()}), M('Contorno desplazado (offset)…', offsetDialog, {off: () => !one()}), M('Trazar imagen…', traceDialog, {off: () => !one() || !imgs()}), M('Brillo y contraste de imagen…', imageAdjustDialog, {off: () => !imgs()}), '-',
       M('Biblioteca de materiales…', materialLibrary), M('Probeta de potencia y velocidad…', probetaDialog)]],
     ['Máquina', [M('Conectar', press('btnConnect'), {off: () => $('btnConnect').hidden || $('btnConnect').disabled}), M('Home', press('btnHome'), {off: () => $('btnHome').disabled}), M('Marco', press('btnFrame'), {off: () => $('btnFrame').disabled}),
@@ -2609,7 +2702,7 @@ function commandList() {
   const extra = [['Simulación: mostrar u ocultar', 'Ver', () => document.querySelector('.lsim:not([hidden]) [data-a=min]')?.click() || document.querySelector('.lsim-pill')?.click()],
     ['Continuar trabajo sin terminar…', 'Máquina', () => { rightTab('blkLaser'); $('btnResumeJob').click(); }, () => $('resumeBox').hidden],
     ['Grabar por zonas (activar / desactivar)', 'Grabado', () => { const c = $('engraveZones'); c.checked = !c.checked; c.dispatchEvent(new Event('change')); toast(`Grabar por zonas: ${c.checked ? 'activado' : 'desactivado'}.`, 'info'); }],
-    ['Comparar tramados de una foto…', 'Imagen', () => ditherCompareDialog()], ['Ajustar imagen (brillo, contraste, nitidez)…', 'Imagen', () => imageAdjustDialog()],
+    ['Texto variable y numeración (nombres, folios)…', 'Herramientas', () => variableTextDialog()], ['Comparar tramados de una foto…', 'Imagen', () => ditherCompareDialog()], ['Ajustar imagen (brillo, contraste, nitidez)…', 'Imagen', () => imageAdjustDialog()],
     ['Panel de capas', 'Ver', () => rightTab('blkLayers')], ['Panel del láser', 'Ver', () => rightTab('blkLaser')]];
   for (const [label, group, run, off] of extra) out.push({label, group, key: '', run, off});
   return out;

@@ -137,3 +137,7 @@ dialog:has(.dith-grid) > .modal, dialog:has(.dith-grid) form { width: min(860px,
 .acc-sw input[type=color]::-webkit-color-swatch-wrapper { padding: 0; opacity: 0; }
 .acc-sw button.on, .acc-sw input.on { box-shadow: 0 0 0 2px var(--text); }
 :root[data-brand=lz] dialog { background: var(--panel); }
+.var-num { padding: 8px 12px; margin: 6px 0; }
+.var-num summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+.var-num .grid2 { margin: 8px 0; }
+#modal:has(.var-num) { width: min(860px, 94vw); max-width: 94vw; }
