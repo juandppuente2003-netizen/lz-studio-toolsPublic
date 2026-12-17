@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.25.0",
+ "version": "1.26.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 4241
   },
   "package.json": {
-   "sha256": "fd9d0e215e9f9477997de383ac5e6a8aaf7e5883ac7ffeb21536752b89e4c96f",
+   "sha256": "7cedb54b6a84a02599ebbd6e47a6c79b7c70caceece722c59c441f8fce67ce3b",
    "size": 1990
   },
   "build/icon.png": {
@@ -24,8 +24,8 @@
    "size": 1140
   },
   "renderer/app.js": {
-   "sha256": "d56779ab4a695998765fc4d4197a08fcf7f5c51099f02e362145a0ca676e4c1f",
-   "size": 272104
+   "sha256": "740a60b5976d577fdd3437d2d73ce0f2464eb9da1a892ac594e51c0a210326c1",
+   "size": 277718
   },
   "renderer/brand/lz-studio.svg": {
    "sha256": "ae7b4256b163afaff63aef727f1db07126f9e11e025518d3164e2bc723e720d4",
@@ -112,8 +112,8 @@
    "size": 5779
   },
   "renderer/modern.css": {
-   "sha256": "d2be0047413f03608767b61dffe6b733ad22320a312dcbc476d31362f537c590",
-   "size": 12571
+   "sha256": "9aabdca2a5cd9cbeb709d1e788595ffddc40951b6de523855d1b02d63bddcaba",
+   "size": 13136
   },
   "renderer/nest-core.js": {
    "sha256": "c1a407e744d0dd7dd1d9fc6df31d7e5ad9ca0545a0f87cc28f4c4c5791b07ef8",
@@ -220,6 +220,6 @@
    "size": 51907
   }
  },
- "notes": "Texto variable y numeración: pega una lista de nombres o genera folios; cada uno se vuelve una pieza (también dentro de un parche seleccionado) y se acomodan solos.",
- "published": "2026-12-17T10:03:54.190Z"
+ "notes": "Plantillas de parche para gorra: 6 formas con medidas típicas (frente, lateral, trasero), borde marcado opcional y varias copias acomodadas solas.",
+ "published": "2026-12-17T10:07:39.397Z"
 }

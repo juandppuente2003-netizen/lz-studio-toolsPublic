@@ -1055,6 +1055,50 @@ async function variableTextDialog() {
     startNesting();
   } catch (e) { toast(e.message, 'warn'); }
 }
+/* Plantillas de parche para gorra: la forma de corte (y un borde marcado opcional) a medidas típicas. */
+const PATCH_SHAPES = {
+  ovalo: ['Óvalo', (w, h) => arcPts(w / 2, h / 2, w / 2, h / 2, 0, 360)],
+  rect: ['Rectángulo redondeado', (w, h) => roundRect(w, h, Math.min(w, h) * 0.22)],
+  escudo: ['Escudo', (w, h) => {
+    // Mitad derecha (de arriba al pico de abajo) y su espejo: siempre simétrico.
+    const r = Math.min(w, h) * 0.12, right = [...arcPts(w - r, r, r, r, 270, 360), [w, h * 0.42]];
+    for (let k = 1; k <= 24; k++) { const t = k / 24; right.push([w - (w / 2) * Math.pow(t, 1.8), h * 0.42 + h * 0.58 * t]); } // panza hacia afuera y pico abajo
+    const left = right.slice(0, -1).reverse().map(([x, y]) => [w - x, y]);
+    return [[w / 2, 0], ...right, ...left];
+  }],
+  circulo: ['Círculo', (w, h) => { const d = Math.min(w, h); return arcPts(w / 2, h / 2, d / 2, d / 2, 0, 360); }],
+  hexagono: ['Hexágono', (w, h) => [0, 60, 120, 180, 240, 300].map((a) => [w / 2 + w / 2 * Math.cos(a * Math.PI / 180), h / 2 + h / 2 * Math.sin(a * Math.PI / 180)])],
+  arco: ['Arco abajo', (w, h) => { const r = Math.min(w, h) * 0.15; return [...arcPts(r, r, r, r, 180, 270), ...arcPts(w - r, r, r, r, 270, 360), ...arcPts(w / 2, h * 0.35, w / 2, h * 0.65, 0, 180)]; }],
+};
+function arcPts(cx, cy, rx, ry, a0, a1) { const n = Math.max(12, Math.round(Math.abs(a1 - a0) / 4)), out = []; for (let k = 0; k <= n; k++) { const a = (a0 + (a1 - a0) * k / n) * Math.PI / 180; out.push([cx + rx * Math.cos(a), cy + ry * Math.sin(a)]); } if (a1 - a0 >= 360) out.pop(); return out; }
+function roundRect(w, h, r) { return [...arcPts(w - r, r, r, r, 270, 360), ...arcPts(w - r, h - r, r, r, 0, 90), ...arcPts(r, h - r, r, r, 90, 180), ...arcPts(r, r, r, r, 180, 270)]; }
+const PATCH_SIZES = [['Frente chico', 70, 45], ['Frente mediano', 80, 52], ['Frente grande', 95, 58], ['Lateral', 50, 35], ['Trasero', 60, 25]];
+async function capTemplateDialog() {
+  let shape = S.settings.patchShape || 'ovalo';
+  const grid = el('div', 'patch-grid'), tiles = [];
+  const w = numIn(S.settings.patchW || 80, 10, 300, 0.5), h = numIn(S.settings.patchH || 52, 10, 300, 0.5), inset = numIn(S.settings.patchInset ?? 2.5, 0, 20, 0.5), copies = numIn(1, 1, 60, 1);
+  const drawTile = (c, key) => { const x = c.getContext('2d'), W = c.width, H = c.height, ww = Number(w.value) || 80, hh = Number(h.value) || 52, k = Math.min((W - 16) / ww, (H - 16) / hh), pts = PATCH_SHAPES[key][1](ww, hh);
+    x.clearRect(0, 0, W, H); x.save(); x.translate((W - ww * k) / 2, (H - hh * k) / 2); x.scale(k, k); x.beginPath(); pts.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.closePath(); x.fillStyle = 'rgba(255,255,255,.06)'; x.fill(); x.strokeStyle = '#ff3b3b'; x.lineWidth = 1.6 / k; x.stroke(); x.restore(); };
+  for (const [key, [name]] of Object.entries(PATCH_SHAPES)) { const b = el('button', 'patch-tile' + (key === shape ? ' on' : '')); b.type = 'button'; const c = document.createElement('canvas'); c.width = 150; c.height = 100; b.append(c, el('span', '', name)); b.onclick = () => { shape = key; for (const t of tiles) t.classList.toggle('on', t === b); }; tiles.push(b); grid.append(b); b._c = c; b._k = key; }
+  const redraw = () => tiles.forEach((t) => drawTile(t._c, t._k));
+  const sizes = el('div', 'chips'); for (const [name, a, bb] of PATCH_SIZES) { const c = el('button', 'chip', `${name} · ${a}×${bb}`); c.type = 'button'; c.onclick = () => { w.value = a; h.value = bb; redraw(); }; sizes.append(c); }
+  for (const x of [w, h]) x.addEventListener('input', redraw);
+  const g2 = el('div', 'grid2'); g2.append(labeled('Ancho (mm)', w), labeled('Alto (mm)', h), labeled('Borde marcado por dentro (mm, 0 = sin borde)', inset), labeled('Cuántos', copies));
+  redraw();
+  const r = await modal('Plantilla de parche para gorra', [grid, sizes, g2, el('p', 'note', 'Se crea la forma de corte (rojo) y, si quieres, un borde marcado (azul) por dentro. Luego pon tu logo encima o usa «Nombres o números en esta pieza». Medidas típicas del frente de una gorra: hasta unos 95 × 60 mm.')],
+    [{label: 'Cancelar', value: 'no'}, {label: 'Crear', value: 'yes', kind: 'primary'}]);
+  if (r !== 'yes') return;
+  const W = Number(w.value) || 80, H = Number(h.value) || 52, ins = Math.max(0, Number(inset.value) || 0);
+  S.settings.patchShape = shape; S.settings.patchW = W; S.settings.patchH = H; S.settings.patchInset = ins; saveSettings();
+  const outer = PATCH_SHAPES[shape][1](W, H);
+  const els = [{id: uid('e'), z: 1, tag: 'path', subpaths: [{points: outer, closed: true}], fill: null, stroke: {...ROLES.cut.stroke}}];
+  if (ins > 0) { try { const inner = offsetRing(outer, -ins); if (inner?.length > 2) els.push({id: uid('e'), z: 2, tag: 'path', subpaths: [{points: inner, closed: true}], fill: null, stroke: {...ROLES.engrave.stroke}}); } catch {} }
+  const name = `Parche ${PATCH_SHAPES[shape][0].toLowerCase()} ${fmt(W)}×${fmt(H)}`;
+  const inst = addPart(makePart(els, [], [{points: outer, depth: 0, area: Math.abs(area(outer))}], name), name);
+  const n = Math.max(1, Number(copies.value) || 1);
+  if (n > 1) { for (let k = 1; k < n; k++) S.instances.push({id: uid('i'), part: inst.part, sheet: -1, x: 0, y: 0, rot: 0}); refreshAll(); startNesting(); }
+  toast(`${name} creado. Pon tu logo encima o agrega nombres (clic derecho).`, 'ok', 6000);
+}
 async function shapeDialog() {
   const kind = el('select'); for (const [v, t] of [['rect', 'Rectángulo'], ['ellipse', 'Círculo / elipse'], ['polygon', 'Polígono'], ['star', 'Estrella']]) kind.append(new Option(t, v));
   const w = numIn(50, 1, 2000), h = numIn(50, 1, 2000), rad = numIn(0, 0, 500), sides = numIn(6, 3, 64, 1), inner = numIn(0.5, 0.1, 0.95, 0.05), role = roleSelect('cut');
@@ -2679,7 +2723,7 @@ function menus() {
       M('Centrar en la hoja', centerOnSheet, {off: () => !sel()}), M('Alinear a la izquierda', () => alignSelection('left'), {off: () => !sel()}), M('Alinear a la derecha', () => alignSelection('right'), {off: () => !sel()}),
       M('Alinear arriba', () => alignSelection('top'), {off: () => !sel()}), M('Alinear abajo', () => alignSelection('bottom'), {off: () => !sel()}), '-',
       M('Acomodar todo', () => startNesting()), M('Llenar la hoja con la selección', fillSheet, {off: () => !one()}), M('Mandar a la bandeja', toTray, {off: () => !sel()})]],
-    ['Herramientas', [M('Texto…', () => textDialog(), {key: 'T'}), M('Texto variable y numeración…', () => variableTextDialog()), M('Formas…', shapeDialog), M('Medir', () => setTool('measure'), {key: 'M'}), '-',
+    ['Herramientas', [M('Texto…', () => textDialog(), {key: 'T'}), M('Texto variable y numeración…', () => variableTextDialog()), M('Plantilla de parche para gorra…', () => capTemplateDialog()), M('Formas…', shapeDialog), M('Medir', () => setTool('measure'), {key: 'M'}), '-',
       M('Repetir en matriz…', arrayDialog, {off: () => !one()}), M('Contorno desplazado (offset)…', offsetDialog, {off: () => !one()}), M('Trazar imagen…', traceDialog, {off: () => !one() || !imgs()}), M('Brillo y contraste de imagen…', imageAdjustDialog, {off: () => !imgs()}), '-',
       M('Biblioteca de materiales…', materialLibrary), M('Probeta de potencia y velocidad…', probetaDialog)]],
     ['Máquina', [M('Conectar', press('btnConnect'), {off: () => $('btnConnect').hidden || $('btnConnect').disabled}), M('Home', press('btnHome'), {off: () => $('btnHome').disabled}), M('Marco', press('btnFrame'), {off: () => $('btnFrame').disabled}),
@@ -2702,6 +2746,7 @@ function commandList() {
   const extra = [['Simulación: mostrar u ocultar', 'Ver', () => document.querySelector('.lsim:not([hidden]) [data-a=min]')?.click() || document.querySelector('.lsim-pill')?.click()],
     ['Continuar trabajo sin terminar…', 'Máquina', () => { rightTab('blkLaser'); $('btnResumeJob').click(); }, () => $('resumeBox').hidden],
     ['Grabar por zonas (activar / desactivar)', 'Grabado', () => { const c = $('engraveZones'); c.checked = !c.checked; c.dispatchEvent(new Event('change')); toast(`Grabar por zonas: ${c.checked ? 'activado' : 'desactivado'}.`, 'info'); }],
+    ['Plantilla de parche para gorra…', 'Herramientas', () => capTemplateDialog()], ['Hacer una caja (Box)', 'Secciones', () => document.querySelector('.rail-btn[data-view=box]')?.click()],
     ['Texto variable y numeración (nombres, folios)…', 'Herramientas', () => variableTextDialog()], ['Comparar tramados de una foto…', 'Imagen', () => ditherCompareDialog()], ['Ajustar imagen (brillo, contraste, nitidez)…', 'Imagen', () => imageAdjustDialog()],
     ['Panel de capas', 'Ver', () => rightTab('blkLayers')], ['Panel del láser', 'Ver', () => rightTab('blkLaser')]];
   for (const [label, group, run, off] of extra) out.push({label, group, key: '', run, off});
