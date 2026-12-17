@@ -117,12 +117,12 @@ dialog[open] > .modal, dialog[open] > form { animation: dlgIn .2s cubic-bezier(.
 :root[data-brand=lz] .op3:hover, :root[data-brand=lz] details.sec.card:hover, :root[data-brand=lz] .part:hover { border-color: color-mix(in srgb, var(--hi) 40%, var(--line2)); }
 :root[data-brand=lz] .part.sel { border-color: var(--hi); box-shadow: 0 0 0 1px color-mix(in srgb, var(--hi) 30%, transparent) inset; }
 /* Títulos de sección con una rayita de color. */
-:root[data-brand=lz] details.sec.card[open] { box-shadow: inset 3px 0 0 var(--hi); }
+:root[data-brand=lz] details.sec.card[open] { border-color: color-mix(in srgb, var(--hi) 30%, var(--line2)); }
 /* Avance, simulación y ahorro. */
 :root[data-brand=lz] .lsim-dot { background: var(--hi); }
 :root[data-brand=lz] .zone-save { color: var(--hi); }
 :root[data-brand=lz] progress::-webkit-progress-value { background: var(--hi); }
-:root[data-brand=lz] .cmdk-item.on { box-shadow: inset 2px 0 0 var(--hi); }
+:root[data-brand=lz] .cmdk-item.on { background: color-mix(in srgb, var(--hi) 12%, transparent); }
 :root[data-brand=lz] .cmdk-btn:hover { border-color: color-mix(in srgb, var(--hi) 50%, var(--line2)); }
 :root[data-brand=lz] .machine-pill.ok i { background: var(--hi); }
 /* Apartado Diseño */
