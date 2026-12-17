@@ -115,3 +115,17 @@ dialog.sheet::backdrop { background: rgba(0,0,0,.55); }
 .mat .ops .off { text-decoration: line-through; opacity: .6; }
 .mat.cur { border-color: var(--accent); }
 .img img { width: 100%; border-radius: 10px; background: #000; object-fit: contain; }
+
+/* Estilo «LZ Studio»: negro y blanco como el logo (igual que en la PC). */
+.brand .lzlogo { display: none; height: 26px; width: auto; }
+:root[data-brand=lz] .brand .lzlogo { display: block; }
+:root[data-brand=lz] .brand .ic { display: none; }
+:root[data-brand=lz] { --bg: #09090a; --panel: #111113; --s2: #19191c; --s3: #222226; --line: #222225; --field: #4a4a50; --text: #f5f5f4; --muted: #a8a8ae; --accent: #f5f5f4; --accent2: #ffffff; --focus: #ffffff; }
+:root[data-brand=lz] .b.primary { background: #f5f5f4; color: #0b0b0c; }
+:root[data-brand=lz] .steps button.on, :root[data-brand=lz] .seg button.on, :root[data-brand=lz] .chips button.on { background: rgba(255, 255, 255, .1); border-color: #f5f5f4; }
+:root[data-brand=lz] .tabs button.on { color: #fff; background: rgba(255, 255, 255, .08); }
+:root[data-brand=lz] .sw input:checked + span { background: #f5f5f4; }
+:root[data-brand=lz] .sw input:checked + span:after { background: #0b0b0c; }
+:root[data-brand=lz] input[type=checkbox], :root[data-brand=lz] input[type=range] { accent-color: #f5f5f4; }
+:root[data-brand=lz] .hd { background: rgba(9, 9, 10, .92); }
+:root[data-brand=lz] .tabs { background: rgba(17, 17, 19, .96); }

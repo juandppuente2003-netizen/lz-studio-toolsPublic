@@ -42,6 +42,7 @@ function connect() {
 /* ------------------------------------------------------------ pintar */
 function render(s) {
   S = s;
+  document.documentElement.dataset.brand = s.brand === 'cobre' ? 'cobre' : 'lz';
   const c = s.can || {};
   $('project').textContent = s.project || '';
   const pill = $('pill'); pill.querySelector('span').textContent = s.pill || '';
