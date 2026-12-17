@@ -6,7 +6,7 @@
 const PENDING = ['pulsing', 'sending', 'sent', 'pausing', 'paused', 'resuming', 'cancelling', 'recovering', 'error', 'awaiting', 'continuing'];
 const REQUIRED = ['persistent-pairing', 'disconnect', 'priority-stop', 'jog', 'current-origin', 'automatic-completion', 'pause-resume', 'automatic-cancel-recovery', 'cancel-keeps-usb', 'operations-v2', 'raster-1bit', 'operation-pauses', 'unlock-rail', 'engrave-500'];
 
-export function createMachine({api, $, buildJob, describeJob, confirm, onChange, toast, rotary = () => false, registro = null, onJobDone = null, homeOnConnect = () => true, timeFactor = () => 1, startPoint = null, manualRef = null}) {
+export function createMachine({api, $, buildJob, describeJob, confirm, onChange, toast, rotary = () => false, registro = null, onJobDone = null, onJobStart = null, homeOnConnect = () => true, timeFactor = () => 1, startPoint = null, manualRef = null}) {
   let machine = null, health = null, info = null, active = false, requesting = false, controlBusy = false, lastState = null, timer = null, epoch = 0, polling = false;
   let clock = {start: 0, spent: 0, total: 0}, jobMeta = null, liveJob = null;
 
@@ -262,6 +262,7 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
       let r = await call('/run', {id: prepared.id, confirmed: true});
       if (g !== epoch) return;
       if (r.state === 'simulated') { r = await call('/acknowledge', {confirmed: true}); if (g !== epoch) return; }
+      if (mode === 'cut') { try { onJobStart?.({job, origin: origin(), wireOrigin: job.wireOrigin || origin(), simulation: !!machine?.simulation, meta: jobMeta}); } catch {} }
       consume(r); if (r.state === 'sending' || r.state === 'sent') startPolling(); await poll();
     } catch (e) {
       if (g !== undefined && g !== epoch) return;

@@ -9,7 +9,7 @@ const COLORS = {raster: '#17181b', engrave: '#2f5bff', cut: '#ff2b2b'};
 const LOOP_SECONDS = 28;          // en «Auto», el trabajo completo se ve en ~28 s
 const DEBOUNCE = 900;
 
-export function createLiveSim({host, build, settings, save, canRun = () => true, onExpand, fmtTime, icon = () => ''}) {
+export function createLiveSim({host, build, settings, save, canRun = () => true, onExpand, fmtTime, icon = () => '', live = () => null}) {
   const cfg = () => (settings().liveSim ||= {open: true, speed: 'auto'});
   const wrap = document.createElement('div');
   wrap.className = 'lsim';
@@ -79,8 +79,29 @@ export function createLiveSim({host, build, settings, save, canRun = () => true,
   new ResizeObserver(restorePos).observe(host);
 
   /* ---------------------------------------------------------- regenerar */
+  // Durante un trabajo real la ventanita sigue al láser (avance estimado por tiempo) en vez de repetir la simulación.
+  let following = null;
+  async function follow(L) {
+    if (following === L.job) return;
+    following = L.job; const g = ++gen;
+    const tl = buildTimeline(L.job, L.job.analysis || null);
+    if (!tl.segs.length) return;
+    const realTotal = L.job.summarySeconds || tl.total;
+    const s2 = {job: L.job, analysis: L.job.analysis, bed: settings().bed || sim?.bed || {width: 400, height: 400}, segs: tl.segs, total: tl.total, realTotal, k: realTotal / Math.max(1e-6, tl.total), rasters: new Map(), live: true};
+    await prepareRasters(s2);
+    if (g !== gen) return;
+    s2.bounds = boundsOf(s2.segs, s2.bed); sim = s2; message(''); size();
+    wrap.classList.add('following'); wrap.querySelector('.lsim-head b').textContent = 'Trabajo en curso';
+  }
+  function unfollow() { if (!following) return; following = null; wrap.classList.remove('following'); wrap.querySelector('.lsim-head b').textContent = 'Simulación'; schedule(0); }
+  setInterval(() => {
+    const L = live();
+    if (L && cfg().open !== false && canRun()) { follow(L); if (sim?.live) { now = L.frac * sim.total; draw(); q('op').textContent = (L.paused ? 'En pausa · ' : '') + q('op').textContent; } }
+    else if (!L && following) unfollow();
+  }, 700);
   function schedule(delay = DEBOUNCE) {
     clearTimeout(timer);
+    if (following) return; // mientras trabaja la máquina no se cambia lo que se muestra
     if (cfg().open === false || !canRun()) { paintOpen(); return; }
     timer = setTimeout(regen, delay);
   }
@@ -91,7 +112,7 @@ export function createLiveSim({host, build, settings, save, canRun = () => true,
     let r;
     try { r = await build(); }
     catch (e) { if (g === gen) { sim = null; message(e.message); } return; }
-    if (g !== gen) return;
+    if (g !== gen || following) return;
     if (!r) { sim = null; message('Agrega diseños a la hoja y aquí verás cómo los hará el láser.'); return; }
     const {job, analysis, bed} = r;
     const tl = buildTimeline(job, analysis);
@@ -114,8 +135,10 @@ export function createLiveSim({host, build, settings, save, canRun = () => true,
       if (!seg.raster || s.rasters.has(seg.raster.png)) continue;
       const img = new Image(); img.src = 'data:image/png;base64,' + seg.raster.png;
       try { await img.decode(); } catch { continue; }
-      const W = img.naturalWidth, H = img.naturalHeight, c = document.createElement('canvas'); c.width = W; c.height = H;
-      const cx = c.getContext('2d', {willReadFrequently: true}); cx.drawImage(img, 0, 0);
+      // Grabados enormes (trabajo real en curso) se reducen: en la ventanita no se nota y ahorra memoria.
+      const sc = Math.min(1, Math.sqrt(1.2e6 / (img.naturalWidth * img.naturalHeight)));
+      const W = Math.max(1, Math.round(img.naturalWidth * sc)), H = Math.max(1, Math.round(img.naturalHeight * sc)), c = document.createElement('canvas'); c.width = W; c.height = H;
+      const cx = c.getContext('2d', {willReadFrequently: true}); cx.fillStyle = '#fff'; cx.fillRect(0, 0, W, H); cx.imageSmoothingEnabled = sc < 1; cx.drawImage(img, 0, 0, W, H);
       const d = cx.getImageData(0, 0, W, H).data, rows = [];
       // Imagen para pintar: transparente donde no se quema (así se ve el material y lo ya hecho debajo).
       const ink = cx.createImageData(W, H);
@@ -244,6 +267,7 @@ export function createLiveSim({host, build, settings, save, canRun = () => true,
   function tick(ts) {
     raf = 0;
     if (!sim || wrap.hidden || document.hidden || !host.offsetParent) { last = 0; return; }
+    if (sim.live) { last = 0; return; }
     if (playing) {
       const dt = last ? Math.min(0.1, (ts - last) / 1000) : 0; last = ts;
       if (now >= sim.total) {

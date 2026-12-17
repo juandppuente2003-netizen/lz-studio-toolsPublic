@@ -15,6 +15,7 @@ import {ICONS} from './vendor/icons.js';
 import {adjustImage} from './imaging.js';
 import {openPreview, buildTimeline} from './preview.js';
 import {createLiveSim} from './livesim.js';
+import {packJob, unpackJob, timelineOf, remainderJob} from './resume.js';
 import {initStudio} from './studio/studio.js';
 import {offsetRing, ROLES, loadFont, fontName, textGeometry, shapeGeometry, maskFromImage, traceMask, ringsToImage, offsetRings, invertEngraving} from './design.js';
 import {loadImage} from './imaging.js';
@@ -1932,6 +1933,8 @@ function paintMaint() {
 }
 let queue = null;
 function onJobDone({result, seconds, estimated, simulation, meta}) {
+  resumeFinished(result);
+  if (result !== 'cancelled') chime();
   const name = meta?.name || 'Trabajo', cost = meta?.sheet !== undefined ? sheetCost(seconds, meta.sheet) : null;
   addHistory({date: Date.now(), name, result, seconds, estimated, simulation, material: currentMaterial()?.name || '', cost: cost ? cost.total : null});
   if (!simulation && result !== 'cancelled' && seconds > 0) {
@@ -2099,7 +2102,7 @@ function paintOrders() {
 
 /* ------------------------------------------------------------ máquina */
 const machine = createMachine({
-  api: lz.k40, $, buildJob, describeJob, toast, rotary: rotaryOn, registro, onJobDone: (d) => onJobDone(d), homeOnConnect: () => S.settings.homeOnConnect !== false,
+  api: lz.k40, $, buildJob, describeJob, toast, rotary: rotaryOn, registro, onJobDone: (d) => onJobDone(d), onJobStart: (d) => resumeRecord(d), homeOnConnect: () => S.settings.homeOnConnect !== false,
   // Factor real/estimado: mediana de los últimos trabajos reales terminados.
   startPoint: () => placeStart(),
   manualRef: () => null, // el inicio es siempre la esquina superior izquierda
@@ -2108,8 +2111,91 @@ const machine = createMachine({
   onChange: () => { placeFollowJog(); view.redraw(); paintPlace(); paintLink?.(); linkAfterHome(); },
 });
 
+/* ------------------------------------------------------------ continuar un trabajo interrumpido */
+// Se guarda el trabajo al enviarlo y su avance cada pocos segundos. Si se corta la luz, se cancela, falla el USB
+// o se cierra la app, queda «Trabajo sin terminar» con «Continuar…». Nunca se envía solo.
+let resumeRec = null, resumeSaved = 0, resumeFrac = -1;
+async function resumeRecord({job, origin, wireOrigin, simulation, meta}) {
+  if (!lz.resume) return;
+  try {
+    resumeRec = {name: meta?.name || job.meta?.name || 'Trabajo', origin, wireOrigin, simulation, started: Date.now(), estimated: job.summarySeconds || 0, sheet: meta?.sheet ?? job.meta?.sheet ?? null, bed: machine.machine?.bed || S.settings.bed};
+    await lz.resume.save(packJob(job, {info: resumeRec}));
+    resumeFrac = 0; await lz.resume.state({status: 'running', frac: 0, at: Date.now()});
+  } catch (e) { logErr('continuar', e); }
+  paintResume();
+}
+function resumeTick(L) {
+  if (!resumeRec || !lz.resume || Date.now() - resumeSaved < 4000 || Math.abs(L.frac - resumeFrac) < 0.001) return;
+  resumeSaved = Date.now(); resumeFrac = L.frac;
+  lz.resume.state({status: 'running', frac: L.frac, at: Date.now()}).catch(() => {});
+}
+async function resumeFinished(result) {
+  if (!lz.resume) return;
+  if (result === 'cancelled') { const f = resumeFrac >= 0 ? resumeFrac : 0; await lz.resume.state({status: 'interrupted', frac: f, at: Date.now(), reason: 'cancelado'}).catch(() => {}); }
+  else { await lz.resume.clear().catch(() => {}); resumeRec = null; }
+  resumeFrac = -1; paintResume();
+}
+let resumeInfo = null;
+async function paintResume() {
+  const box = $('resumeBox');
+  if (!lz.resume) { box.hidden = true; return; }
+  const r = await lz.resume.load().catch(() => null);
+  resumeInfo = r;
+  if (!r || machine.busy) { box.hidden = true; return; }
+  let info = null; try { info = JSON.parse(r.job).info; } catch {}
+  if (!info) { box.hidden = true; return; }
+  const pct = Math.round((r.state?.frac || 0) * 100), when = new Date(info.started).toLocaleString('es-MX', {dateStyle: 'short', timeStyle: 'short'});
+  $('resumeText').textContent = `${info.name}${info.simulation ? ' (simulación)' : ''} · ${when} · iba cerca del ${pct}%${r.state?.reason ? ' · ' + r.state.reason : ''}.`;
+  box.hidden = false;
+}
+$('btnResumeDrop').onclick = async () => {
+  if (await modal('Descartar trabajo sin terminar', [el('p', '', 'Ya no se podrá continuar ese trabajo desde donde se quedó.')], [{label: 'No', value: 'no'}, {label: 'Descartar', value: 'yes', kind: 'danger'}]) !== 'yes') return;
+  await lz.resume.clear(); resumeRec = null; paintResume();
+};
+$('btnResumeJob').onclick = async () => {
+  const r = resumeInfo || await lz.resume.load();
+  if (!r) return;
+  let rec; try { rec = unpackJob(r.job); } catch { toast('No se pudo leer el trabajo guardado.', 'err'); return; }
+  const info = rec.info, job = rec.job;
+  if (!['home'].includes(info.wireOrigin || info.origin)) {
+    await modal('No se puede continuar este trabajo', [el('p', '', 'Este trabajo se envió desde «Posición actual» (o con el riel desbloqueado): la app no sabe exactamente dónde empezó, así que continuar podría quemar fuera de lugar.'), el('p', 'note', 'Solo se pueden continuar trabajos enviados desde Home.')], [{label: 'Entendido', value: 'ok', kind: 'primary'}]);
+    return;
+  }
+  const tl = timelineOf(job), t0 = Math.max(0, Math.min(tl.total, (r.state?.frac || 0) * tl.total));
+  // Un poco antes del punto estimado: es mejor ajustar hacia adelante viendo el material.
+  const start = Math.max(0, t0 - 20 / tl.k);
+  openPreview({job, analysis: null, bed: info.bed || S.settings.bed, pick: {
+    t: start, k: tl.k, title: `Continuar: ${info.name}`,
+    note: 'Mueve la barra hasta donde de verdad llegó el láser en tu material (lo que se ve dibujado ya está hecho). Lo que está antes de la barra no se repite: el grabado sigue desde esa línea y el corte desde la pieza que iba haciendo. No muevas el material.',
+    describe: (t, cur) => { const c = tl.segs.find((sg) => sg.kind !== 'travel' && sg.t1 > t); return c ? `Sigue desde: ${c.name}${c.pass ? ` · pasada ${c.pass + 1}` : ''}${c.raster ? ` · línea ${Math.floor(Math.max(0, (t - c.t0) / (c.t1 - c.t0)) * job.operations[c.op].raster.height) + 1}` : ` · trayectoria ${(c.pi ?? 0) + 1} de ${job.operations[c.op].paths.length}`}` : 'Ya estaba todo hecho.'; },
+    onPick: async (t) => {
+      const rest = await remainderJob(job, t);
+      if (!rest) { toast('A partir de ahí ya no queda nada por hacer.', 'info'); return false; }
+      if (!machine.machine?.connected) { toast('Conecta la K40 primero (Conectar hace Home). Luego vuelve a «Continuar…».', 'warn', 8000); return false; }
+      rest.meta = {name: `${info.name} (continuación)`, sheet: info.sheet ?? undefined};
+      if (!rest.summary) rest.summary = {pieces: 0, ops: [], bounds: {width: 0, height: 0}};
+      rest.summary = {...rest.summary, ops: rest.summary.ops?.length ? rest.summary.ops : rest.operations.map((o) => ({name: o.name, type: o.type, speed: o.speed, passes: o.passes, power: o.power ?? 100}))};
+      // Mismo origen que el original: desde Home, con las mismas coordenadas de la cama.
+      $('origin').value = 'home'; machine.paint();
+      setTimeout(() => machine.run('cut', {job: rest, meta: rest.meta}), 50);
+      return true;
+    },
+  }});
+};
+// Al abrir la app: si quedó un trabajo a medias (corte de luz, app cerrada), se avisa. No se envía nada.
+setTimeout(() => paintResume(), 2500);
+
+/** Sonido corto al terminar (tres notas suaves). */
+function chime() {
+  try {
+    const ac = new AudioContext(), t = ac.currentTime;
+    [[784, 0], [988, 0.14], [1319, 0.28]].forEach(([f, d]) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.14, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.5); o.connect(g); g.connect(ac.destination); o.start(t + d); o.stop(t + d + 0.55); });
+    setTimeout(() => ac.close(), 1200);
+  } catch {}
+}
+
 /* ------------------------------------------------------------ avance en vivo sobre la mesa */
-let liveCache = {job: null, tl: null}, liveOverride = null; // liveOverride: solo para pruebas
+let liveCache = {job: null, tl: null}, liveOverride = null, prevBusy = false; // liveOverride: solo para pruebas
 function liveView() {
   const L = liveOverride || machine?.live; if (!L) return null;
   if (liveCache.job !== L.job) liveCache = {job: L.job, tl: buildTimeline(L.job, L.job.analysis)};
@@ -2118,8 +2204,12 @@ function liveView() {
 }
 setInterval(() => {
   const L = liveOverride || machine?.live, box = $('liveJob');
+  if (!L && prevBusy !== machine.busy) { prevBusy = machine.busy; paintResume(); }
   if (!L) { if (!box.hidden) { box.hidden = true; view.redraw(); } return; }
-  box.hidden = false; box.querySelector('span').textContent = `${Math.round(L.frac * 100)}% · ${L.paused ? 'en pausa' : L.text}`;
+  const lv = liveView(), cur = lv?.segs.find((sg) => sg.kind !== 'travel' && sg.t1 > lv.t);
+  box.hidden = false; box.querySelector('span').textContent = `${Math.round(L.frac * 100)}%${cur ? ' · ' + cur.name : ''} · ${L.paused ? 'en pausa' : L.text}`;
+  resumeTick(L);
+  if (!prevBusy) { prevBusy = true; paintResume(); }
   box.classList.toggle('paused', L.paused);
   view.redraw();
 }, 700);
@@ -2818,6 +2908,7 @@ async function boot() {
       return {job, analysis: lastAnalysis || job.analysis, bed};
     },
     onExpand: (job, analysis, bed) => openPreview({job, analysis, bed}),
+    live: () => (liveOverride || machine?.live) || null,
   });
   initFields(); initTabs(); initDrop(); initNumbar();
   $('btnImport').onclick = pickFiles;
@@ -2867,7 +2958,7 @@ async function boot() {
   const getStudio = () => (studio ||= initStudio({lz, toast, modal, svgDpi: () => 96,
     sendToNest: async (files) => { shellRef.show('nest'); await importFiles(files); toast(`Diseño en el Acomodo (${files.length} archivo${files.length === 1 ? '' : 's'}). Acomódalo y pulsa Iniciar cuando estés listo (nada se envía solo).`, 'ok', 8000); }}));
   window.__lzstudio = () => getStudio()._();
-  const shell = initShell({lz, toast, importDesigns: importFiles, busy: () => machine.busy, onShowNest: () => { view.redraw(); liveSim?.refresh(); }, onShowOrders: () => paintOrders(), onShowDesign: () => getStudio().show(), onFromBox: (n) => {
+  const shell = initShell({lz, toast, importDesigns: importFiles, busy: () => machine.busy, onShowNest: () => { view.redraw(); liveSim?.refresh(); paintResume(); }, onShowOrders: () => paintOrders(), onShowDesign: () => getStudio().show(), onFromBox: (n) => {
     showLaser();
     toast(`Box: ${n} hoja${n === 1 ? '' : 's'} lista${n === 1 ? '' : 's'} en el Acomodo, en su misma posición. Revisa y pulsa «Iniciar trabajo» (nada se envía solo).`, 'ok', 10000);
   }});
