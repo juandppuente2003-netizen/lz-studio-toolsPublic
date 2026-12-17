@@ -15,6 +15,7 @@ import {ICONS} from './vendor/icons.js';
 import {adjustImage} from './imaging.js';
 import {openPreview, buildTimeline} from './preview.js';
 import {createLiveSim} from './livesim.js';
+import {CHANGELOG} from './changelog.js';
 import {LOOKS, lookForMaterial, SWATCH} from './materials-look.js';
 import {packJob, unpackJob, timelineOf, remainderJob} from './resume.js';
 import {initStudio} from './studio/studio.js';
@@ -2496,6 +2497,22 @@ $('btnResumeJob').onclick = async () => {
     },
   }});
 };
+/** Novedades: después de actualizar se muestran una vez (lo nuevo desde la última versión que abriste). */
+async function showWhatsNew(force = false) {
+  const v = lz.app?.version ? await lz.app.version() : null; if (!v) return;
+  const seen = S.settings.seenVersion || '1.16.0', num = (x) => x.split('.').map(Number).reduce((a, b) => a * 1000 + b, 0);
+  if (!force && seen === v) return;
+  // No encima de otro aviso (p. ej. «abrir el último trabajo»): espera a que se cierre.
+  for (let i = 0; i < 120 && $('modal').open; i++) await new Promise((r) => setTimeout(r, 500));
+  const items = CHANGELOG.filter(([ver]) => force || num(ver + '.999') > num(seen)).slice(0, force ? 10 : 6);
+  S.settings.seenVersion = v; saveSettings();
+  if (!items.length) return;
+  const list = el('div', 'news');
+  for (const [ver, title, lines] of items) { const c = el('div', 'news-item'); c.append(el('b', '', title), el('small', '', 'v' + ver)); const ul = el('ul'); for (const l of lines) ul.append(el('li', '', l)); c.append(ul); list.append(c); }
+  await modal(`LZ Nest ${v}: novedades`, [list, el('p', 'note', 'Puedes volver a verlas en Ayuda › Novedades.')], [{label: 'Listo', value: 'ok', kind: 'primary'}]);
+}
+setTimeout(() => showWhatsNew().catch(() => {}), 3500);
+
 // Al abrir la app: si quedó un trabajo a medias (corte de luz, app cerrada), se avisa. No se envía nada.
 setTimeout(() => paintResume(), 2500);
 
@@ -2734,7 +2751,7 @@ function menus() {
       M('Cuadrícula en la hoja', () => { S.settings.sheetGrid = S.settings.sheetGrid === false; saveSettings(); view.redraw(); }, {on: () => S.settings.sheetGrid !== false}),
       M('Tema claro', () => $('btnTheme').click(), {on: () => S.settings.theme === 'light'}), M('Modo taller', () => $('btnShop').click(), {on: () => !!S.settings.shopMode})]],
     ['Ayuda', [M('Atajos de teclado', shortcutsSheet, {key: '?'}), M('Asistente de configuración…', () => setupWizard(true)), M('Ver registro de errores', () => lz.log?.show()),
-      M('Buscar actualizaciones', () => lz.update?.check?.().then(() => toast('Buscando actualizaciones…', 'info'))), '-', M('Acerca de LZ Nest', aboutDialog)]],
+      M('Buscar actualizaciones', () => lz.update?.check?.().then(() => toast('Buscando actualizaciones…', 'info'))), M('Novedades', () => showWhatsNew(true)), '-', M('Acerca de LZ Nest', aboutDialog)]],
   ];
 }
 /* ------------------------------------------------------------ buscador de funciones (Ctrl+K) */

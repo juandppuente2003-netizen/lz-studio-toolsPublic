@@ -1,0 +1,13 @@
+/** Novedades que se muestran una vez después de actualizar (las más nuevas primero). */
+export const CHANGELOG = [
+  ['1.27', 'Novedades', ['Al actualizar, esta ventana te cuenta qué cambió.']],
+  ['1.26', 'Plantillas de parche para gorra', ['Herramientas › Plantilla de parche: óvalo, rectángulo, escudo, círculo, hexágono o arco, con medidas típicas de frente, lateral y trasero.']],
+  ['1.25', 'Nombres y numeración', ['Clic derecho en un parche › «Nombres o números en esta pieza»: pega la lista o genera folios y se acomodan solos.']],
+  ['1.24', 'Materiales rápidos y fotos', ['Botones de Cuero, MDF, Acrílico negro, ABS plata y oro arriba de Capas.', 'Color de acento a tu gusto en Ajustes.', 'Fotos: nitidez y «Comparar tramados».']],
+  ['1.23', 'Vista del material y modo taller', ['La hoja se ve como el material y el grabado como sale de verdad.', 'Modo taller con botones grandes.']],
+  ['1.22', 'Interfaz más limpia', ['Una sola barra arriba, medidas flotantes y una sola acción principal.']],
+  ['1.21', 'Estilo LZ Studio', ['Negro y blanco con tu logo, también en el celular.']],
+  ['1.19', 'Grabado por zonas', ['Si hay huecos entre figuras, el grabado se parte en zonas y tarda menos.']],
+  ['1.18', 'Continuar trabajo interrumpido', ['Si se va la luz o cancelas, «Trabajo sin terminar › Continuar» sigue desde donde se quedó.']],
+  ['1.17', 'Simulación en vivo', ['Una ventanita muestra cómo hará el láser la hoja.']],
+];

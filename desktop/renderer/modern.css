@@ -146,3 +146,7 @@ dialog:has(.dith-grid) > .modal, dialog:has(.dith-grid) form { width: min(860px,
 .patch-tile canvas { width: 100%; height: auto; }
 .patch-tile.on { border-color: var(--hi, var(--accent)); box-shadow: 0 0 0 1px var(--hi, var(--accent)) inset; }
 #modal:has(.patch-grid) { width: min(680px, 94vw); max-width: 94vw; }
+.news { display: flex; flex-direction: column; gap: 10px; max-height: 56vh; overflow: auto; }
+.news-item { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line2); background: var(--panel2); box-shadow: inset 3px 0 0 var(--hi, var(--accent)); }
+.news-item b { font-size: 14px; } .news-item small { margin-left: 8px; color: var(--muted); }
+.news-item ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; line-height: 1.45; }
