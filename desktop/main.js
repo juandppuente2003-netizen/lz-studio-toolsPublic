@@ -330,14 +330,19 @@ const SAFE_REL = /^(main\.js|preload\.js|boot\.js|package\.json|build\/icon\.png
  * solo si cambia Electron hace falta el instalador completo. Todo se verifica con SHA-256 antes de usarse.
  */
 async function checkUpdates() {
-  if ((!app.isPackaged && !process.env.LZ_UPDATE_CHANNEL) || ['checking', 'downloading', 'ready'].includes(update.state)) return update;
+  if ((!app.isPackaged && !process.env.LZ_UPDATE_CHANNEL) || ['checking', 'downloading'].includes(update.state)) return update;
+  // Si ya hay una versión de código lista (sin reiniciar) se vuelve a consultar: puede haber salido otra más nueva.
+  const readyCode = update.state === 'ready' && update.kind === 'code' ? update : null;
+  if (update.state === 'ready' && !readyCode) return update;
   update = {state: 'checking'}; sendUpdate();
   try {
     const rc = await net.fetch(CHANNEL_URL + 'code.json?t=' + Date.now(), {cache: 'no-store'}).catch(() => null);
     const code = rc?.ok ? await rc.json().catch(() => null) : null;
     // Una versión de código que ya falló al abrir en esta PC no se vuelve a instalar (se espera la siguiente).
     const failed = (() => { try { const c = JSON.parse(fs.readFileSync(path.join(codeDir(), 'current.json'), 'utf8')); return c.bad ? c.version : null; } catch { return null; } })();
+    if (readyCode && !(code?.version && newer(code.version, readyCode.version))) { update = readyCode; sendUpdate(); return update; }
     if (code && /^\d+\.\d+\.\d+$/.test(code.version || '') && code.files && newer(code.version, VERSION) && code.electron === process.versions.electron && code.version !== failed) return await codeUpdate(code);
+    if (readyCode) { update = readyCode; sendUpdate(); return update; }
     const r0 = await net.fetch(CHANNEL_URL + 'latest.json?t=' + Date.now(), {cache: 'no-store'});
     if (!r0.ok) throw new Error('No se pudo consultar las actualizaciones (' + r0.status + ').');
     const info = await r0.json();
@@ -364,7 +369,7 @@ async function checkUpdates() {
     await new Promise((res, rej) => out.end((e) => (e ? rej(e) : res())));
     if (hash.digest('hex') !== info.sha256) { fs.rmSync(target, {force: true}); throw new Error('La descarga no coincide con la firma publicada; se descartó.'); }
     update = {state: 'ready', kind: 'installer', version: info.version, file: target, notes: info.notes || ''}; sendUpdate();
-  } catch (e) { update = {state: 'error', error: e.message}; sendUpdate(); logLine('update', e.message); }
+  } catch (e) { update = readyCode || {state: 'error', error: e.message}; sendUpdate(); logLine('update', e.message); }
   return update;
 }
 /** Actualización de código: reutiliza los archivos que no cambiaron y baja solo los nuevos. */
