@@ -1,18 +1,18 @@
 {
  "app": "lz-nest",
- "version": "1.20.0",
+ "version": "1.20.1",
  "electron": "45.7.0",
  "files": {
   "main.js": {
-   "sha256": "89e78aeb38b768899834a6d3a37f36b1ead5cfb8fe014f84ce09bf70c0508eab",
-   "size": 62016
+   "sha256": "eca212b8a47978c510fc04dfd96ef8af88e0b7a2f24b1c4e9d0a92840a1647c4",
+   "size": 62495
   },
   "preload.js": {
    "sha256": "4e3e22ebf3374db4cac188585d489d919953b7c3e5602e16bb16ca1a70e297ce",
    "size": 4241
   },
   "package.json": {
-   "sha256": "88c617bae41ef49664200c2fc090558438d3fd3918fd0db51e2a351bbff0209f",
+   "sha256": "30e46f2571beadc54a555a0b6ae54ecf576eda8669243817d5ec7c5610002b8a",
    "size": 1990
   },
   "build/icon.png": {
@@ -20,7 +20,7 @@
    "size": 30423
   },
   "renderer/.impeccable/hook.cache.json": {
-   "sha256": "932e135bfda633bb5029156fdeab39f36046372931b96dc87b505c5764db6791",
+   "sha256": "0dc92a619008957fa6248098c61ebc61722e759fc69ec02325d8baff45637d93",
    "size": 1140
   },
   "renderer/app.js": {
@@ -204,6 +204,6 @@
    "size": 51907
   }
  },
- "notes": "Vista moderna: buscador de funciones (Ctrl+K), avisos con botón para arreglar (Acomodar, Bajar resolución), tiempo estimado más claro, tema claro corregido. El tiempo con grabado por zonas se corrige aunque la simulación esté oculta, y avisa si en esa hoja no ahorra.",
- "published": "2026-12-17T09:23:06.976Z"
+ "notes": "Buscar actualizaciones encuentra la versión más nueva aunque ya hubiera otra descargada sin reiniciar.",
+ "published": "2026-12-17T09:26:53.276Z"
 }
