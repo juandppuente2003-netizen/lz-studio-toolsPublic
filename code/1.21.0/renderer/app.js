@@ -2320,7 +2320,7 @@ const canPress = (id) => { const b = $(id); return !!b && !b.disabled && !b.hidd
 function remoteState() {
   const L = machine.live, d = $('modal');
   return {
-    t: Date.now(), project: S.projectPath ? S.projectPath.split(/[\\/]/).pop() : 'Proyecto sin guardar',
+    t: Date.now(), brand: S.settings.brand === 'cobre' ? 'cobre' : 'lz', project: S.projectPath ? S.projectPath.split(/[\\/]/).pop() : 'Proyecto sin guardar',
     pill: $('machinePill').textContent.trim(), conn: $('connTitle').textContent, connDetail: $('connDetail').textContent, msg: $('machineMsg').textContent,
     head: machine.head(), board: S.settings.board, origin: $('origin').value,
     live: L ? {frac: L.frac, text: L.text, paused: L.paused} : null,
@@ -2626,7 +2626,7 @@ function togglePanels() {
   $('tbPanels').title = on ? 'Mostrar los paneles (Tab)' : 'Ocultar los paneles (Tab)';
   setTimeout(() => view.fit(), 60);
 }
-function applyTheme() { document.documentElement.dataset.theme = S.settings.theme === 'light' ? 'light' : 'dark'; $('btnTheme').dataset.icon = S.settings.theme === 'light' ? 'moon' : 'sun'; $('btnTheme').replaceChildren(); paintIcons($('btnTheme').parentElement); view.redraw(); }
+function applyTheme() { document.documentElement.dataset.brand = S.settings.brand === 'cobre' ? 'cobre' : 'lz'; document.documentElement.dataset.theme = S.settings.theme === 'light' ? 'light' : 'dark'; $('btnTheme').dataset.icon = S.settings.theme === 'light' ? 'moon' : 'sun'; $('btnTheme').replaceChildren(); paintIcons($('btnTheme').parentElement); view.redraw(); }
 function shortcutsSheet() {
   const groups = [
     ['Archivo', [['Ctrl+N', 'Proyecto en blanco'], ['Ctrl+O', 'Abrir proyecto'], ['Ctrl+S', 'Guardar (Ctrl+Shift+S: guardar como)'], ['Ctrl+I', 'Importar diseños'], ['Ctrl+R · F5', 'Recargar diseños desde sus archivos']]],
@@ -2921,7 +2921,10 @@ async function openSettings() {
   imgSel.append(new Option('Preguntar al abrir', 'ask'), new Option('Siempre 96 ppp', '96'), new Option('Siempre 254 ppp', '254'), new Option('Siempre 300 ppp', '300'));
   imgSel.value = is.ask === false && [96, 254, 300].includes(is.dpi) ? String(is.dpi) : 'ask';
   const lim = el('label', '', 'Fotos PNG / JPG'); lim.append(imgSel);
-  const grid = el('div', 'grid2'); grid.append(lw, lh, lr, lc, lsv, lim);
+  const styleSel = el('select'); styleSel.append(new Option('LZ Studio · negro y blanco', 'lz'), new Option('Cobre · naranja', 'cobre')); styleSel.value = s.brand === 'cobre' ? 'cobre' : 'lz';
+  styleSel.onchange = () => { document.documentElement.dataset.brand = styleSel.value; }; // se ve al momento
+  const lst = el('label', '', 'Estilo de la app'); lst.append(styleSel);
+  const grid = el('div', 'grid2'); grid.append(lw, lh, lr, lc, lsv, lim, lst);
   const adv = el('div', 'adv');
   const chk = (label, val, title = '') => { const l = el('label', 'check'); const i = el('input'); i.type = 'checkbox'; i.checked = !!val; l.title = title; l.append(i, document.createTextNode(' ' + label)); return [l, i]; };
   const [lUnlock, iUnlock] = chk('Al terminar un trabajo, desbloquear el riel (para mover el cabezal o la pieza a mano)', s.unlockAfterJob, 'Suelta los motores al terminar. Para el siguiente trabajo haz Home o usa «Posición actual».');
@@ -2942,8 +2945,9 @@ async function openSettings() {
   const body = [grid, adv, tools, el('p', 'note', 'El respaldo guarda materiales, velocidades, cámara, escalas, historial y pedidos en un archivo. Si algo falla, el registro de errores es el archivo que hay que mandar.'), el('p', 'note', 'Es el área que recorre tu láser desde Home (esquina superior izquierda). La K40 estándar de este taller es 400 × 400 mm.'),
     el('p', 'note', conn ? `El conector está configurado a ${conn.width} × ${conn.height} mm: los trabajos se envían con esa medida y deben caber en ella.` : 'Al enviar, el trabajo debe caber en la cama configurada en el conector (400 × 400 mm por defecto).')];
   const r = await modal('Ajustes de la máquina', body, [{label: 'Cancelar', value: 'no'}, {label: 'Guardar', value: 'yes', kind: 'primary'}]);
-  if (r === 'restore') { restoreSettings(); return; }
-  if (r !== 'yes') return;
+  if (r === 'restore') { restoreSettings(); applyTheme(); return; }
+  if (r !== 'yes') { applyTheme(); return; }
+  s.brand = styleSel.value;
   const W = Number(w.value), H = Number(h.value);
   if (!(W >= 50 && W <= 2500 && H >= 50 && H <= 2500)) { toast('Medidas entre 50 y 2500 mm.', 'warn'); return; }
   s.bed = {width: W, height: H};
@@ -3030,6 +3034,8 @@ function paintIcons(root = document) {
 }
 async function boot() {
   paintIcons();
+  // Pantalla de inicio con el logo: se desvanece en cuanto la app está lista (máximo ~1 s).
+  setTimeout(() => { const sp = $('splash'); if (!sp) return; sp.classList.add('out'); setTimeout(() => sp.remove(), 500); }, 650);
   // Simulación en vivo del trabajo (solo dibujo: nunca habla con la máquina).
   liveSim = createLiveSim({
     host: $('canvasWrap'), settings: () => S.settings, save: saveSettings, fmtTime,
