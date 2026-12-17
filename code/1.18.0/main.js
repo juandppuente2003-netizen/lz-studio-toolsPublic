@@ -665,6 +665,13 @@ app.whenReady().then(() => {
   });
   const studioAuto = path.join(app.getPath('userData'), 'diseno-actual.lzdiseno');
   ipcMain.handle('studio:autosave', (_e, text) => { if (typeof text !== 'string' || text.length > 80e6) return false; const tmp = studioAuto + '.tmp'; fs.writeFileSync(tmp, text, 'utf8'); fs.renameSync(tmp, studioAuto); return true; });
+  // Último trabajo enviado (para continuar si se interrumpe). Solo se guarda y se lee: nunca se envía solo.
+  const lastJobFile = path.join(app.getPath('userData'), 'ultimo-trabajo.json'), lastJobState = lastJobFile.replace(/\.json$/, '-estado.json');
+  const writeAtomic = (f, text) => { const tmp = f + '.tmp'; fs.writeFileSync(tmp, text, 'utf8'); fs.renameSync(tmp, f); };
+  ipcMain.handle('resume:save', (_e, text) => { if (typeof text !== 'string' || text.length > 200e6) return false; writeAtomic(lastJobFile, text); return true; });
+  ipcMain.handle('resume:state', (_e, st) => { try { writeAtomic(lastJobState, JSON.stringify(st || {})); return true; } catch { return false; } });
+  ipcMain.handle('resume:load', () => { try { return {job: fs.readFileSync(lastJobFile, 'utf8'), state: JSON.parse(fs.readFileSync(lastJobState, 'utf8'))}; } catch { return null; } });
+  ipcMain.handle('resume:clear', () => { for (const f of [lastJobFile, lastJobState]) fs.rmSync(f, {force: true}); return true; });
   ipcMain.handle('studio:loadAutosave', () => { try { return fs.readFileSync(studioAuto, 'utf8'); } catch { return null; } });
   // PDF: se dibuja el SVG en una ventana oculta y Chromium lo imprime a PDF del tamaño exacto (vectorial).
   ipcMain.handle('studio:pdf', async (_e, svg, wmm, hmm) => {

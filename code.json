@@ -1,18 +1,18 @@
 {
  "app": "lz-nest",
- "version": "1.17.0",
+ "version": "1.18.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
-   "sha256": "9712cb2978f96f12a370e71e14bf60e3020243e33b53780bcbe1f48fcdff7500",
-   "size": 61007
+   "sha256": "89e78aeb38b768899834a6d3a37f36b1ead5cfb8fe014f84ce09bf70c0508eab",
+   "size": 62016
   },
   "preload.js": {
-   "sha256": "c60916209f6df13cdf56841f1676f00bca400c80cebe4aa6f27b20b07cfd4d2b",
-   "size": 4000
+   "sha256": "4e3e22ebf3374db4cac188585d489d919953b7c3e5602e16bb16ca1a70e297ce",
+   "size": 4241
   },
   "package.json": {
-   "sha256": "0d10f4894f7fc100df0f49ccf95ee9eb1c1affe27ba2bc4ba7885366d1a52185",
+   "sha256": "3118f3f2f53770f5799ccf9132a525d7f42361d3ca8d0cb42e24d3de393cdda9",
    "size": 1990
   },
   "build/icon.png": {
@@ -20,12 +20,12 @@
    "size": 30423
   },
   "renderer/.impeccable/hook.cache.json": {
-   "sha256": "6815a81074866616fe625d6f174b3653d169ee398c487d211a7085b415544e7f",
-   "size": 833
+   "sha256": "47430faa63a25cf1142c528fef6d2027d2f066d3c42c0300d62d6af8fce3c645",
+   "size": 986
   },
   "renderer/app.js": {
-   "sha256": "00482fd9dbe3c17f752d602b8ca8f04a2e72013fc2a78c0f753283622f059a45",
-   "size": 234876
+   "sha256": "80b6fe182de9dd37dc3e9de27888c8779ec9bca1a560273d117ef3c503b5f5ca",
+   "size": 241522
   },
   "renderer/camera.js": {
    "sha256": "e6e6d70bac987891a4dee30f761f410c8875695aaba8feebe50a94079ab94715",
@@ -72,8 +72,8 @@
    "size": 1714
   },
   "renderer/index.html": {
-   "sha256": "9a62c0580355b4d81687c5b54da8feabfc87066152c63cebdc4c034c095224bb",
-   "size": 38435
+   "sha256": "fe89e5abc4940342801f53c68947ac5eb3861a9a0e78da41eb11914a26abdabd",
+   "size": 38723
   },
   "renderer/job-extra.js": {
    "sha256": "3fe7355592b41227db73484e0f43eba38145c50d3db5f296abf5d35805d65c5b",
@@ -92,12 +92,12 @@
    "size": 35108
   },
   "renderer/livesim.js": {
-   "sha256": "8e9d99e34144b4658ac397505ce81326c9cc39a0d20aa2fbc7bc4a5006fea06b",
-   "size": 17531
+   "sha256": "124572efc909a19c7e17ef6ac13205d8c91d1ea96116d7fbe6fbbd17daa08953",
+   "size": 19384
   },
   "renderer/machine.js": {
-   "sha256": "6a58cb683a2bdd4e61d1449899d503a67fc5128c5350fb1d8b58e780af531696",
-   "size": 29713
+   "sha256": "ced64b626ecda6c0b645b46dbfec1a1b6db8f26bd4bd58d9c24a44bf659aa00d",
+   "size": 29908
   },
   "renderer/nest-core.js": {
    "sha256": "c1a407e744d0dd7dd1d9fc6df31d7e5ad9ca0545a0f87cc28f4c4c5791b07ef8",
@@ -120,8 +120,8 @@
    "size": 9104
   },
   "renderer/preview.js": {
-   "sha256": "cd51f1ded9a0ba78ca79f4456ccda39fc1c224850282244c3dd475cb1e13d884",
-   "size": 12639
+   "sha256": "a6de33f79c95cd353170a6f024f5e7bab729ab74e339cd757f0f4cce19e9b1fa",
+   "size": 14063
   },
   "renderer/pro.css": {
    "sha256": "a53742295723937488a9681934c716cb9d5d8f95fab2f03ba5902d2c49591327",
@@ -147,6 +147,10 @@
    "sha256": "6a3451c00613b89cc96333361c9805c53c70d2a5a1e8de857b4f73747b067e93",
    "size": 11812
   },
+  "renderer/resume.js": {
+   "sha256": "2a25ad59bfd0fee00e5ed45bda78e7e81989ba68dd1a9dba510cd1bb7f59bd42",
+   "size": 4468
+  },
   "renderer/shell.js": {
    "sha256": "77a893ee93273582a3570328ac3f58f7605bfd3f0c3687f6e49ea0519988446a",
    "size": 13604
@@ -164,8 +168,8 @@
    "size": 130288
   },
   "renderer/studio.css": {
-   "sha256": "8a0bc10fc44e92aeb4c9dfa10f9f75d2f6d0f259d5bad0337ea434c6ac42f0cf",
-   "size": 29907
+   "sha256": "c337f2fb937b304d7a90e4c959ecac9b68d37bce4d8fbd0a8d89f59d8f5e5785",
+   "size": 31020
   },
   "renderer/styles.css": {
    "sha256": "17359692c25195259234a3370f36272809a4e4e2f27abe0a6202909059734aed",
@@ -196,6 +200,6 @@
    "size": 51907
   }
  },
- "notes": "Simulación en vivo: una ventanita en el Acomodo muestra sola, en bucle, cómo el láser hará la hoja (grabado línea por línea, marcado, corte y viajes). Se regenera al cambiar algo. Nunca mueve la máquina.",
- "published": "2026-12-17T08:58:12.811Z"
+ "notes": "Continuar un trabajo interrumpido (desde la línea del grabado o la pieza del corte, eligiendo en la vista previa hasta dónde llegó). La simulación sigue al trabajo real mientras corre. Sonido al terminar.",
+ "published": "2026-12-17T09:07:07.596Z"
 }

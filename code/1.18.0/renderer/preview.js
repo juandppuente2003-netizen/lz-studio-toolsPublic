@@ -24,14 +24,14 @@ export function buildTimeline(job, analysis) {
         if (travel > 0.01) { segs.push({kind: 'travel', from: at, to: [r.x, r.y], t0: t, t1: t + travel}); t += travel; }
         segs.push({kind, op: k, name: op.name, raster: {x: r.x, y: r.y, w, h, png: r.png}, t0: t, t1: t + dur, pass}); t += dur; at = [r.x, r.y + h];
       } else {
-        for (const p of op.paths) {
+        for (const [pi, p] of op.paths.entries()) {
           const pts = p.points; if (!pts.length) continue;
           const travel = dist(at, pts[0]) / TRAVEL;
           if (travel > 0.001) { segs.push({kind: 'travel', from: at, to: pts[0], t0: t, t1: t + travel}); t += travel; }
           const ring = p.closed ? [...pts, pts[0]] : pts;
           let len = 0; for (let i = 1; i < ring.length; i++) len += dist(ring[i - 1], ring[i]);
           const dur = Math.max(0.01, len / op.speed);
-          segs.push({kind, op: k, name: op.name, path: ring, len, t0: t, t1: t + dur, pass}); t += dur; at = ring.at(-1);
+          segs.push({kind, op: k, name: op.name, path: ring, len, pi, t0: t, t1: t + dur, pass}); t += dur; at = ring.at(-1);
         }
       }
     }
@@ -41,7 +41,7 @@ export function buildTimeline(job, analysis) {
 }
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
-export function openPreview({job, analysis, bed, onClose}) {
+export function openPreview({job, analysis, bed, onClose, pick = null}) {
   const {segs, total} = buildTimeline(job, analysis);
   const wrap = document.createElement('div'); wrap.className = 'pv';
   wrap.innerHTML = `<div class="pv-bar"><b>Vista previa</b><span class="pv-sim">Simulación · el láser no se mueve</span><span class="pv-info"></span>
@@ -54,11 +54,19 @@ export function openPreview({job, analysis, bed, onClose}) {
     <canvas class="pv-canvas"></canvas>
     <div class="pv-foot"><input type="range" min="0" max="1000" value="0" data-a="seek"><span class="pv-time"></span></div>
     <div class="pv-legend"><span><i style="background:${COLORS.raster}"></i>Grabado</span><span><i style="background:${COLORS.engrave}"></i>Marcado</span><span><i style="background:${COLORS.cut}"></i>Corte</span><span><i class="dash"></i>Viaje sin láser</span><span>El tiempo es aproximado (viajes a ${TRAVEL} mm/s).</span></div>`;
+  if (pick) {
+    // Continuar un trabajo: el usuario mueve la barra hasta donde de verdad llegó el láser en su material.
+    wrap.classList.add('pv-pick');
+    wrap.querySelector('.pv-bar b').textContent = pick.title || 'Continuar trabajo';
+    const box = document.createElement('div'); box.className = 'pv-pickbar';
+    box.innerHTML = `<p>${pick.note || ''}</p><div class="pv-pickrow"><button class="btn" data-a="m30">−30 s</button><button class="btn" data-a="m5">−5 s</button><button class="btn" data-a="p5">+5 s</button><button class="btn" data-a="p30">+30 s</button><span class="pv-pickinfo" data-a="pinfo"></span><button class="btn primary" data-a="pick">${pick.label || 'Continuar desde aquí'}</button></div>`;
+    wrap.querySelector('.pv-foot').after(box);
+  }
   document.body.append(wrap);
   const cv = wrap.querySelector('canvas'), ctx = cv.getContext('2d'), q = (a) => wrap.querySelector(`[data-a=${a}]`);
   const images = new Map();
   for (const s of segs) if (s.raster && !images.has(s.raster.png)) { const im = new Image(); im.onload = () => draw(); im.src = 'data:image/png;base64,' + s.raster.png; images.set(s.raster.png, im); }
-  let now = 0, playing = false, last = 0, raf = 0;
+  let now = pick ? Math.max(0, Math.min(total, pick.t || 0)) : 0, playing = false, last = 0, raf = 0;
   const fmt = (s) => s < 60 ? `${s.toFixed(0)} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;
   function size() { const r = cv.getBoundingClientRect(), k = devicePixelRatio || 1; cv.width = r.width * k; cv.height = r.height * k; draw(); }
   // Zoom y desplazamiento: rueda = zoom donde está el puntero; arrastrar = mover; doble clic = ver todo.
@@ -106,9 +114,10 @@ export function openPreview({job, analysis, bed, onClose}) {
     // Cabezal.
     ctx.fillStyle = '#e2582c'; ctx.beginPath(); ctx.arc(head[0], head[1], 4 * px, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = 'rgba(226,88,44,.55)'; ctx.lineWidth = px; ctx.beginPath(); ctx.arc(head[0], head[1], 9 * px, 0, Math.PI * 2); ctx.stroke();
-    wrap.querySelector('.pv-time').innerHTML = `<b>Faltan ${fmt(Math.max(0, total - now))}</b> · ${fmt(now)} de ${fmt(total)}`;
+    { const kk = pick?.k || 1; wrap.querySelector('.pv-time').innerHTML = `<b>Faltan ${fmt(Math.max(0, total - now) * kk)}</b> · ${fmt(now * kk)} de ${fmt(total * kk)}`; }
     wrap.querySelector('.pv-info').textContent = cur ? `${cur.kind === 'travel' ? 'Moviéndose sin láser' : cur.name}${cur.pass ? ` · pasada ${cur.pass + 1}` : ''}${cur.pause ? ' · (aquí la M2 pausa para la perilla)' : ''}` : now >= total ? 'Terminado' : '';
     q('seek').value = String(Math.round(now / Math.max(total, 1e-6) * 1000));
+    if (pick) q('pinfo').textContent = pick.describe ? pick.describe(now, cur) : '';
     function line(pts) { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke(); }
     function partial(pts, L) { ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); let acc = 0, end = pts[0]; for (let i = 1; i < pts.length; i++) { const d = dist(pts[i - 1], pts[i]); if (acc + d >= L) { end = lerp(pts[i - 1], pts[i], d ? (L - acc) / d : 1); ctx.lineTo(end[0], end[1]); ctx.stroke(); return end; } acc += d; ctx.lineTo(pts[i][0], pts[i][1]); end = pts[i]; } ctx.stroke(); return end; }
   }
@@ -147,6 +156,11 @@ export function openPreview({job, analysis, bed, onClose}) {
   const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } if (e.key === ' ') { e.preventDefault(); q('play').click(); } if (e.key === '+' || e.key === '=') zoomAt(1.5); if (e.key === '-') zoomAt(1 / 1.5); if (e.key === '0') q('zfit').click(); };
   window.addEventListener('keydown', key, true);
   q('close').onclick = close;
+  if (pick) {
+    const step = (d) => { playing = false; q('play').textContent = '▶ Reproducir'; now = Math.max(0, Math.min(total, now + d / (pick.k || 1))); draw(); };
+    q('m30').onclick = () => step(-30); q('m5').onclick = () => step(-5); q('p5').onclick = () => step(5); q('p30').onclick = () => step(30);
+    q('pick').onclick = async () => { const t = now; const ok = await pick.onPick(t); if (ok !== false) close(); };
+  }
   const ro = new ResizeObserver(size); ro.observe(cv);
   return {close, total, segs};
 }

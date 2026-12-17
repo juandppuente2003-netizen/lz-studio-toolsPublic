@@ -379,8 +379,7 @@ body.left-off .reopen-tab.left, body.focus-mode .reopen-tab.left, body.focus-mod
 .lsim-head { display: flex; align-items: center; gap: 6px; padding: 7px 8px 7px 12px; cursor: grab; user-select: none; font-size: 12.5px; border-bottom: 1px solid var(--line); }
 .lsim-head:active { cursor: grabbing; }
 .lsim-head b { font-weight: 600; letter-spacing: .01em; }
-.lsim-dot { width: 7px; height: 7px; border-radius: 50%; background: #3ddc84; box-shadow: 0 0 0 3px rgba(61, 220, 132, .18); animation: lsimPulse 1.8s ease-in-out infinite; }
-@keyframes lsimPulse { 50% { box-shadow: 0 0 0 6px rgba(61, 220, 132, .05); } }
+.lsim-dot { width: 7px; height: 7px; border-radius: 50%; background: #3ddc84; box-shadow: 0 0 0 3px rgba(61, 220, 132, .18); }
 .lsim-badge { white-space: nowrap; font-size: 10.5px; color: var(--muted); padding: 1px 7px; border: 1px solid var(--line2); border-radius: 99px; }
 .lsim-sp { flex: 1; }
 .lsim-btn { width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: var(--muted); cursor: pointer; padding: 0; }
@@ -403,3 +402,19 @@ body.left-off .reopen-tab.left, body.focus-mode .reopen-tab.left, body.focus-mod
 .lsim-pill small { color: var(--muted); font-size: 11.5px; }
 :root[data-theme=light] .lsim, :root[data-theme=light] .lsim-pill { background: rgba(255, 255, 255, .92); box-shadow: 0 14px 34px rgba(20, 30, 45, .18); }
 @media (max-height: 760px) { .lsim { width: 240px; } }
+
+/* ------------------------------------------------------------ continuar trabajo */
+.pv-pickbar { padding: 10px 16px 12px; background: rgba(19, 22, 28, .95); border-top: 1px solid var(--line2); }
+.pv-pickbar p { margin: 0 0 8px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.pv-pickrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pv-pickinfo { flex: 1; min-width: 200px; font-size: 13px; color: var(--text); }
+:root[data-theme=light] .pv-pickbar { background: rgba(255, 255, 255, .96); }
+.resume-box { margin: 0 0 10px; padding: 10px 12px; border: 1px solid rgba(255, 179, 71, .45); background: rgba(255, 179, 71, .08); border-radius: 10px; font-size: 12.5px; line-height: 1.4; }
+.resume-box b { display: block; margin-bottom: 2px; color: #ffcf87; }
+.resume-box .row { display: flex; gap: 6px; margin-top: 8px; }
+.resume-box .btn { height: 30px; font-size: 12.5px; }
+:root[data-theme=light] .resume-box b { color: #9a5a00; }
+.lsim-head b { white-space: nowrap; }
+.lsim.following [data-a=play], .lsim.following [data-a=speed] { display: none; }
+.lsim.following .lsim-dot { background: #ff8a2a; box-shadow: 0 0 0 3px rgba(255, 138, 42, .2); }
+.lsim.following input[type=range] { pointer-events: none; }
