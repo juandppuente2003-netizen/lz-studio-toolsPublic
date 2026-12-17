@@ -1616,11 +1616,11 @@ function dedupeMachineMsg() {
 }
 
 /** Con grabado por zonas el tiempo real baja: se corrige el estimado del pie del panel (lo calcula la simulación). */
-function paintZoneSaving(seconds, saved) {
+function paintZoneSaving(seconds, saved, zonesOn = false) {
   const sum = $('jobSummary'), rows = [...sum.children];
   const t = rows.find((d) => /^Tiempo estimado/.test(d.textContent)), c = rows.find((d) => /^Costo estimado/.test(d.textContent));
   if (!t) return;
-  t.replaceChildren(document.createTextNode('Tiempo estimado: '), el('b', '', fmtTime(seconds)), ...(saved > 20 ? [el('small', 'zone-save', ` · por zonas ahorra ${fmtTime(saved)}`)] : []));
+  t.replaceChildren(document.createTextNode('Tiempo estimado: '), el('b', '', fmtTime(seconds)), ...(saved > 20 ? [el('small', 'zone-save', ` · por zonas ahorra ${fmtTime(saved)}`)] : zonesOn ? [el('small', 'zone-none', ' · por zonas: en esta hoja no ahorra (las figuras van muy juntas)')] : []));
   if (c) { const k = sheetCost(seconds); c.replaceChildren(document.createTextNode('Costo estimado: '), el('b', '', money(k.total))); }
 }
 
@@ -3045,7 +3045,7 @@ async function boot() {
         const rs = base.ops.find((o) => o.op.type === 'raster' && !o.empty);
         if (rs) analysis = {...base, seconds: base.seconds - rs.seconds * (1 - ratio), ops: base.ops.map((o) => (o === rs ? {...o, seconds: o.seconds * ratio} : o))};
       }
-      paintZoneSaving(analysis.seconds, base.seconds - analysis.seconds);
+      paintZoneSaving(analysis.seconds, base.seconds - analysis.seconds, !!base.ops.find((o) => o.op.type === 'raster' && !o.empty && o.op.enabled) && S.settings.engraveZones !== false);
       return {job, analysis, bed};
     },
     onExpand: (job, analysis, bed) => openPreview({job, analysis, bed}),

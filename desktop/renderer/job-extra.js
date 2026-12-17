@@ -329,7 +329,7 @@ export function sweepSeconds(sweep, speed) { return sweep.sweepMm / speed + swee
  * Elige dónde partir: busca columnas que más tiempo ahorran (de preferencia donde casi no hay negro).
  * Devuelve [{x0, x1}] en píxeles del grabado. Una sola zona = no conviene partir.
  */
-export function zoneStrips(bits, W, H, {pitch, speed, maxStrips = 8, minGain = 0.05}) {
+export function zoneStrips(bits, W, H, {pitch, speed, maxStrips = 8, minGain = 0.05, maxCover = 0.15}) {
   if (maxStrips < 2 || W < 16) return [{x0: 0, x1: W}];
   const fx = Math.max(1, Math.ceil(W / 600)), fy = Math.max(1, Math.ceil(H / 900));
   const w = Math.ceil(W / fx), h = Math.ceil(H / fy), g = new Uint8Array(w * h), col = new Float64Array(w);
@@ -356,7 +356,7 @@ export function zoneStrips(bits, W, H, {pitch, speed, maxStrips = 8, minGain = 0
     for (const [i, s] of strips.entries()) {
       for (let c = s.a + 1; c < s.b; c++) {
         // Cortar por donde casi no hay negro (una costura en medio de una figura se nota más).
-        if (col[c] > h * 0.15) continue;
+        if (col[c] > h * maxCover) continue;
         const l = cost(s.a, c), r = cost(c, s.b), gain = s.c - l - r;
         if (!best || gain > best.gain) best = {i, c, l, r, gain};
       }

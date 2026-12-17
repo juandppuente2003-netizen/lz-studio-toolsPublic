@@ -27,14 +27,14 @@
 
 /* ------------------------------------------------------------ barra lateral */
 .rail-btn { position: relative; }
-.rail-btn.active::before { content: ''; position: absolute; left: -8px; top: 14px; bottom: 26px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 70%, transparent); }
+.rail-btn.active::before { content: ''; position: absolute; left: -8px; top: 14px; bottom: 26px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
 .rail-btn .ri { transition: background .15s var(--ease), transform .15s var(--ease); }
 .rail-btn:hover .ri { transform: translateY(-1px); }
 
 /* ------------------------------------------------------------ botones */
 .btn { transition: background .14s var(--ease), border-color .14s var(--ease), box-shadow .18s var(--ease), transform .08s var(--ease); }
 .btn:active:not(:disabled) { transform: translateY(1px); }
-.btn.primary:hover:not(:disabled) { box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 35%, transparent); }
+.btn.primary:hover:not(:disabled) { box-shadow: 0 4px 12px rgba(0, 0, 0, .28); }
 .btn.small { height: 28px; padding: 0 10px; font-size: 12.5px; }
 :focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 75%, transparent); outline-offset: 2px; }
 
@@ -70,3 +70,4 @@
 :root[data-theme=light] details.sec.card, :root[data-theme=light] .op3 { background: var(--panel2); }
 .machine-pill, .machine-pill span { white-space: nowrap; }
 .cmdk-btn { width: min(300px, 22vw); }
+.zone-none { color: var(--muted); font-weight: 500; }
