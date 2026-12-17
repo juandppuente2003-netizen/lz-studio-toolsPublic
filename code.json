@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.27.1",
+ "version": "1.28.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 4241
   },
   "package.json": {
-   "sha256": "94ab45f6345f04b7ab3d7ff903d17326076f6a4c896f336ae19c4255e598542d",
+   "sha256": "e8af1b4a3a01c4e84b22bd004043e292f4af663e27ebc89e6cd3ac8117c9aeaf",
    "size": 1990
   },
   "build/icon.png": {
@@ -24,8 +24,108 @@
    "size": 1140
   },
   "renderer/app.js": {
-   "sha256": "4f128d76b7b6c06cc13a49e294dc08818390c665a96ed4a049468f0b64ecb99b",
-   "size": 279070
+   "sha256": "be9057c212fe38a7d8375c09229493b10a8813b737d4eb6a9f4c0ef624b9f1c1",
+   "size": 286071
+  },
+  "renderer/boxgen/altar-model.js": {
+   "sha256": "f07ce94b371551b7f942b6fff74965771d0112657d216dbcdfb2d9fdc37311a2",
+   "size": 8505
+  },
+  "renderer/boxgen/booster-model.js": {
+   "sha256": "39e0795a394c14042b584c97978681ade270bbe8703c81a957c57d71c0813a50",
+   "size": 2033
+  },
+  "renderer/boxgen/compartments.js": {
+   "sha256": "aeca2b4f25cb775ffecda285df346df2984e1e4a0fd2f9f09c26c80466dcc4f3",
+   "size": 8303
+  },
+  "renderer/boxgen/cut-optimizer.js": {
+   "sha256": "97aa03cc16a30e1091c057da8e08def41e1d14e86127249947d7a2092abba0bd",
+   "size": 14411
+  },
+  "renderer/boxgen/direct-edit.js": {
+   "sha256": "182270aa7e663f454c2c88c9e8bcbc1615965f09eab3a87eabeb997159575e99",
+   "size": 8649
+  },
+  "renderer/boxgen/dxf-templates.js": {
+   "sha256": "abe14a0302cd5cf076655e65d46f5f14874f6ff5c9550812648c1fdecbd662a2",
+   "size": 23063
+  },
+  "renderer/boxgen/engrave.js": {
+   "sha256": "5d8fbd94e6ad56c8c4058934a39b68d4290174714f3eb1dbd5cd6860c5b90fb2",
+   "size": 3228
+  },
+  "renderer/boxgen/figure.js": {
+   "sha256": "282b54b6bf692f815f6552c9434d1a1d0509f84f41b7da051b05037dea0ca8a2",
+   "size": 8361
+  },
+  "renderer/boxgen/geometry.js": {
+   "sha256": "6f0382cf4b11a953e72d29d032825f401a383b92f1d0ea0d37dd856511c4c61f",
+   "size": 29018
+  },
+  "renderer/boxgen/inside-base.js": {
+   "sha256": "6f2c4978b1e3cbca66a94cad908ac053871164d10e167e911d686aaf5e372d48",
+   "size": 2664
+  },
+  "renderer/boxgen/internal-joints.js": {
+   "sha256": "5965993d39ba185c028145efb3ea6f81443582484fd4a11414ae37986157f2a9",
+   "size": 3642
+  },
+  "renderer/boxgen/layout-plus.js": {
+   "sha256": "1eb4d4728c08d4dcea27f39ab84304837b91d706a5e5fd94efff717dc6a5b24e",
+   "size": 11353
+  },
+  "renderer/boxgen/letters-model.js": {
+   "sha256": "1b264c642449991c35744b614c0fbe2d9b85fc619e95f45aeb05f0a69e0eb513",
+   "size": 11651
+  },
+  "renderer/boxgen/models.js": {
+   "sha256": "86be5614ca621e6e83a59fcc544e7737a48610699926175bf1024f586ff99095",
+   "size": 40439
+  },
+  "renderer/boxgen/patterns.js": {
+   "sha256": "77d9bd7a54839c17493e7433f4c3c28a6407767b81227fccf0d5e91e8eb32a40",
+   "size": 1995
+  },
+  "renderer/boxgen/plaque-model.js": {
+   "sha256": "f8fcc4b675d265cc49b481f7591e1460ae9b1b4401931c24f54cb4e1cff23388",
+   "size": 3151
+  },
+  "renderer/boxgen/product-models.js": {
+   "sha256": "48fad3cd2eb69f485d2c81245a62a3b115b2b568986f5a90d99c0baaa905ce46",
+   "size": 20442
+  },
+  "renderer/boxgen/reference-models.js": {
+   "sha256": "932aa4a7754c40601f0b1d1ff4c55d3575ed61bb9b101b1752b89449aed2c2d5",
+   "size": 11706
+  },
+  "renderer/boxgen/showcase-model.js": {
+   "sha256": "2d739da88b6225263b53180adcafd2ae208b49b9d35e9c170f3d4d51a732f4eb",
+   "size": 8953
+  },
+  "renderer/boxgen/structure.js": {
+   "sha256": "6c302e0a9ef8498f39bf1ac4592dda5b2b7fa88f7ea091505809fffe0729ff35",
+   "size": 1654
+  },
+  "renderer/boxgen/terrarium-model.js": {
+   "sha256": "8ca8ec0b8afa7d8deccfd7eb8257576af8b76b98b784854075ef18d0eade64bf",
+   "size": 8909
+  },
+  "renderer/boxgen/text-shapes.js": {
+   "sha256": "6741d31f27baafb291c8ae63fc3aace9de857a3c94e318a7f48a05961d35f2f7",
+   "size": 11537
+  },
+  "renderer/boxgen/thermos-model.js": {
+   "sha256": "a6500657efc752c858f23ed3f9ba334b5e943889ae5ea3095530140b04a942a4",
+   "size": 8542
+  },
+  "renderer/boxgen/vendor/clipper.mjs": {
+   "sha256": "f775b1199cb030a219cd2bdbff083fc1aa45e68e0350c8f38985ba8e5321f4b7",
+   "size": 203845
+  },
+  "renderer/boxgen/vendor/opentype.mjs": {
+   "sha256": "1f65ac747079c02926c820ae59c967b499f4dd6cb35f7ccb2261ab813ee0d8a6",
+   "size": 171089
   },
   "renderer/brand/lz-studio.svg": {
    "sha256": "ae7b4256b163afaff63aef727f1db07126f9e11e025518d3164e2bc723e720d4",
@@ -44,8 +144,8 @@
    "size": 24146
   },
   "renderer/changelog.js": {
-   "sha256": "41a32b8fae9f51719ef5bcef106831024ef25a9bec2eeda2fcd9b3abcc001d4a",
-   "size": 1474
+   "sha256": "359b6e3e5337c9aef1c4e85648c1bca0cadb20498eff1187fbcdf809439e4cf9",
+   "size": 1692
   },
   "renderer/connector/background.pyw": {
    "sha256": "b1388944f34d7504a75970a0104ccada105dbba5bde0a32c4a55e737d0df9ba2",
@@ -84,8 +184,8 @@
    "size": 2242
   },
   "renderer/index.html": {
-   "sha256": "467e21534af79693d6964198a4f6baff54884d72ba59e661c1b36456d41da3de",
-   "size": 40479
+   "sha256": "d7823eaac8c0c3743646e6457459959adf1a8be3c37b797550bc23676138903b",
+   "size": 40876
   },
   "renderer/job-extra.js": {
    "sha256": "5b465072fc3a78d458bed98715f442b3d9b6c02fcc1c4028cecc87dc168a3d92",
@@ -116,8 +216,8 @@
    "size": 5779
   },
   "renderer/modern.css": {
-   "sha256": "3c12762929186e7d91cdaba406fef6e1e59c1b42696bdf3e3172f476fd312786",
-   "size": 13601
+   "sha256": "106d064b464243196c9c2834e6098a72dca83535215250339bdcb1e90bc35a9e",
+   "size": 14391
   },
   "renderer/nest-core.js": {
    "sha256": "c1a407e744d0dd7dd1d9fc6df31d7e5ad9ca0545a0f87cc28f4c4c5791b07ef8",
@@ -176,8 +276,8 @@
    "size": 4468
   },
   "renderer/shell.js": {
-   "sha256": "77a893ee93273582a3570328ac3f58f7605bfd3f0c3687f6e49ea0519988446a",
-   "size": 13604
+   "sha256": "22919eb3ce32106d92fe141d9aca06879bf71e8e474feeb762df8f44edf6fe31",
+   "size": 14433
   },
   "renderer/studio/geo.js": {
    "sha256": "ca7a5eceb5edce538550601f64b78e0c654290ea3b29232efdfe48e7aaf6b857",
@@ -224,6 +324,6 @@
    "size": 51907
   }
  },
- "notes": "Detalle visual: las secciones abiertas y las novedades usan un borde completo del color de acento.",
- "published": "2026-12-17T10:10:24.084Z"
+ "notes": "Pestaña Caja en el Acomodo: ajusta medidas (exteriores o interiores), grosor, kerf, holguras y diente de la caja que mandaste desde Box y se vuelve a generar ahí mismo.",
+ "published": "2026-12-17T20:39:05.100Z"
 }
