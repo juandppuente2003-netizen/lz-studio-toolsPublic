@@ -2088,6 +2088,7 @@ const machine = createMachine({
   api: lz.k40, $, buildJob, describeJob, toast, rotary: rotaryOn, registro, onJobDone: (d) => onJobDone(d),
   // Factor real/estimado: mediana de los últimos trabajos reales terminados.
   startPoint: () => placeStart(),
+  manualRef: () => ($('origin').value === 'current' ? refF() : null),
   timeFactor: () => { const r = loadHistory().filter((h) => !h.simulation && h.result !== 'cancelled' && h.seconds > 20 && h.estimated > 0).slice(0, 12).map((h) => h.seconds / h.estimated).sort((a, b) => a - b); return r.length >= 2 ? r[Math.floor(r.length / 2)] : 1.15; },
   confirm: async ({title, body, yes = 'Iniciar', no = 'No enviar'}) => (await modal(title, body, [{label: no, value: 'no'}, {label: yes, value: 'yes', kind: 'primary'}])) === 'yes',
   onChange: () => { view.redraw(); paintPlace(); paintLink?.(); linkAfterHome(); },
@@ -2513,7 +2514,9 @@ function placeGo(fx, fy) {
 function paintPlace() {
   if (!place || !$('placeBox')) return;
   const org = $('origin').value, ok = machine.idle && !!machine.head() && org !== 'registro', manual = !machine.head() && machine.manual && org === 'current';
-  for (const b of $('placePad').querySelectorAll('button')) { b.disabled = !ok; b.classList.toggle('ref', org === 'current' && b.dataset.f === (manual ? '0,0' : S.settings.refPoint || '0,0')); }
+  const refOk = manual && !!machine.machine?.features?.includes('reference-point'), ref = manual && !refOk ? '0,0' : S.settings.refPoint || '0,0';
+  // Riel desbloqueado: el pad elige qué punto del diseño queda en el cabezal (no mueve nada).
+  for (const b of $('placePad').querySelectorAll('button')) { b.disabled = manual ? !(machine.idle && (refOk || b.dataset.f === '0,0')) : !ok; b.classList.toggle('ref', org === 'current' && b.dataset.f === ref); b.title = manual ? 'Este punto del diseño queda donde está el cabezal' : 'Lleva el cabezal a este punto del diseño para revisarlo'; }
   $('placeHere').disabled = !(machine.idle && machine.head()) || org !== 'current';
   $('refPoint').disabled = org !== 'current';
   $('refPoint').value = S.settings.refPoint || '0,0';
@@ -2522,12 +2525,15 @@ function paintPlace() {
     : org === 'home' ? 'Los botones llevan el cabezal a las esquinas y al centro del diseño, tal como está en la hoja. No dispara el láser.'
     : place.origin ? `Inicio guardado en X ${fmt(place.origin[0])} · Y ${fmt(place.origin[1])} mm: ahí queda ${name} del diseño. Revisar las esquinas no cambia el inicio; al pulsar Marco o Iniciar el cabezal vuelve solo a la esquina donde empieza.`
     : machine.head() ? `El cabezal marca ${name} del diseño. Muévelo con las flechas y pulsa Marco; los botones de la cuadrícula solo revisan las esquinas. Nada dispara el láser.`
-    : manual ? 'Riel desbloqueado: la esquina superior izquierda del diseño queda donde pusiste el cabezal con la mano. Pulsa Marco para revisar y luego Iniciar. (Para centrar o usar otra esquina haz Home; desbloquear borra la posición).'
+    : manual ? (refOk ? `Riel desbloqueado: ${name} del diseño queda donde pusiste el cabezal con la mano. Elige el punto en la cuadrícula, pulsa Marco para revisar y luego Iniciar. Al terminar, el cabezal regresa a ese punto.` : 'Riel desbloqueado: la esquina superior izquierda del diseño queda donde pusiste el cabezal. Para usar el centro u otra esquina sin Home, actualiza el conector a 0.7.5.')
     : manualHint();
   view.redraw();
 }
 const manualHint = () => rotaryOn() ? (machine.manual ? 'Riel desbloqueado: el cabezal marca la esquina superior izquierda del diseño. Para centrarlo o usar otra esquina haz Home (con el puente arriba).' : 'Con rotativo: deja el puente arriba en su tope y haz Home. El rodillo queda a la mitad para centrar el diseño o ponerlo en una esquina.') : machine.manual ? 'Riel desbloqueado: el cabezal marca la esquina superior izquierda. Para usar el centro u otro punto haz Home una vez.' : 'Conecta y haz Home para ubicar el diseño con estos botones.';
-for (const b of $('placePad').querySelectorAll('button')) b.onclick = () => { const [fx, fy] = b.dataset.f.split(',').map(Number); placeGo(fx, fy); };
+for (const b of $('placePad').querySelectorAll('button')) b.onclick = () => {
+  if (!machine.head() && machine.manual && $('origin').value === 'current') { S.settings.refPoint = b.dataset.f; saveSettings(); paintPlace(); paintLink(); return; }
+  const [fx, fy] = b.dataset.f.split(',').map(Number); placeGo(fx, fy);
+};
 $('placeHere').onclick = () => { const h = machine.head(); if (!h) return; place.origin = h.slice(); paintPlace(); toast(`Inicio fijado: ahí queda ${REF_NAMES[S.settings.refPoint || '0,0']} del diseño.`, 'ok'); };
 $('refPoint').onchange = () => { S.settings.refPoint = $('refPoint').value; saveSettings(); paintPlace(); };
 $('origin').addEventListener('change', () => { place.origin = null; paintPlace(); });

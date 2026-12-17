@@ -1,10 +1,10 @@
 {
  "app": "lz-nest",
- "version": "1.13.1",
+ "version": "1.13.2",
  "electron": "45.7.0",
  "files": {
   "main.js": {
-   "sha256": "19c26dabdf62d3b27b77b63ea611c96c8b7cf5dbdcd8e31337f63d44d3958e9f",
+   "sha256": "e2fbb8eeebcfbe906d45b7e3cd304fd3c63b5da308667f3e55466b3ce5238e85",
    "size": 50003
   },
   "preload.js": {
@@ -12,7 +12,7 @@
    "size": 3262
   },
   "package.json": {
-   "sha256": "49faac3b4a8e3d61a4e0ddba0ad16734e40c3568b9690f9bf7c471e0cc65ac1a",
+   "sha256": "c5ef59f43e2c76b2ca2348560450ac2bea5bf88bcce8c1d0670e5812ab0e0c49",
    "size": 1826
   },
   "build/icon.png": {
@@ -20,12 +20,12 @@
    "size": 30423
   },
   "renderer/.impeccable/hook.cache.json": {
-   "sha256": "b3ffb9f672d17b429e1b7a6e73a5acb768a43c5d904912b86e4f45d2a1835072",
+   "sha256": "e6488329c3f40471188a3254e40815004aad01e3ff24b516b347b6ea4b4da0de",
    "size": 518
   },
   "renderer/app.js": {
-   "sha256": "1bf173eba5c58a0b492b052e31f4c6153dbd5cb76117b7b7cb7d5c163a90b9e5",
-   "size": 230802
+   "sha256": "b214101f915f0983142e4b0a934d2c9f4ee11c3212c2a9fd369e3a4c78bf71ad",
+   "size": 231601
   },
   "renderer/camera.js": {
    "sha256": "e6e6d70bac987891a4dee30f761f410c8875695aaba8feebe50a94079ab94715",
@@ -68,8 +68,8 @@
    "size": 35108
   },
   "renderer/machine.js": {
-   "sha256": "31e46530c1925ccbe9a28b42b18c41e62f276e64d54d7db8917e18c6d4dff026",
-   "size": 24715
+   "sha256": "91ff0b3cd8a7fd04ea1c7e243b8fdae15a61bf3c19242ee2ba9eec0ee48cf5e7",
+   "size": 25736
   },
   "renderer/nest-core.js": {
    "sha256": "c1a407e744d0dd7dd1d9fc6df31d7e5ad9ca0545a0f87cc28f4c4c5791b07ef8",
@@ -152,6 +152,6 @@
    "size": 51907
   }
  },
- "notes": "Colocar diseño como en K40 Whisperer: funciona con el riel desbloqueado (esquina superior izquierda), las flechas mueven el inicio, el cabezal regresa a su punto tras el marco; Home con el láser vinculado lleva el diseño a Home; diseños pegados a Home ya no dan error de kerf.",
- "published": "2026-12-17T02:10:26.678Z"
+ "notes": "Riel desbloqueado: eliges en la cuadrícula qué punto del diseño queda en el cabezal (centro, esquinas), como en K40 Whisperer. Necesita el conector 0.7.5.",
+ "published": "2026-12-17T02:17:12.853Z"
 }
