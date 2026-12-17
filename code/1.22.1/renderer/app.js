@@ -2328,7 +2328,7 @@ const canPress = (id) => { const b = $(id); return !!b && !b.disabled && !b.hidd
 function remoteState() {
   const L = machine.live, d = $('modal');
   return {
-    t: Date.now(), brand: S.settings.brand === 'cobre' ? 'cobre' : 'lz', project: S.projectPath ? S.projectPath.split(/[\\/]/).pop() : 'Proyecto sin guardar',
+    t: Date.now(), brand: S.settings.brand === 'cobre' ? 'cobre' : 'lz', accent: S.settings.accent || 'lima', project: S.projectPath ? S.projectPath.split(/[\\/]/).pop() : 'Proyecto sin guardar',
     pill: $('machinePill').textContent.trim(), conn: $('connTitle').textContent, connDetail: $('connDetail').textContent, msg: $('machineMsg').textContent,
     head: machine.head(), board: S.settings.board, origin: $('origin').value,
     live: L ? {frac: L.frac, text: L.text, paused: L.paused} : null,
@@ -2634,7 +2634,7 @@ function togglePanels() {
   $('tbPanels').title = on ? 'Mostrar los paneles (Tab)' : 'Ocultar los paneles (Tab)';
   setTimeout(() => view.fit(), 60);
 }
-function applyTheme() { document.documentElement.dataset.brand = S.settings.brand === 'cobre' ? 'cobre' : 'lz'; document.documentElement.dataset.theme = S.settings.theme === 'light' ? 'light' : 'dark'; $('btnTheme').dataset.icon = S.settings.theme === 'light' ? 'moon' : 'sun'; $('btnTheme').replaceChildren(); paintIcons($('btnTheme').parentElement); view.redraw(); }
+function applyTheme() { document.documentElement.dataset.brand = S.settings.brand === 'cobre' ? 'cobre' : 'lz'; document.documentElement.dataset.accent = S.settings.accent || 'lima'; document.documentElement.dataset.theme = S.settings.theme === 'light' ? 'light' : 'dark'; $('btnTheme').dataset.icon = S.settings.theme === 'light' ? 'moon' : 'sun'; $('btnTheme').replaceChildren(); paintIcons($('btnTheme').parentElement); view.redraw(); }
 function shortcutsSheet() {
   const groups = [
     ['Archivo', [['Ctrl+N', 'Proyecto en blanco'], ['Ctrl+O', 'Abrir proyecto'], ['Ctrl+S', 'Guardar (Ctrl+Shift+S: guardar como)'], ['Ctrl+I', 'Importar diseños'], ['Ctrl+R · F5', 'Recargar diseños desde sus archivos']]],
@@ -2932,7 +2932,10 @@ async function openSettings() {
   const styleSel = el('select'); styleSel.append(new Option('LZ Studio · negro y blanco', 'lz'), new Option('Cobre · naranja', 'cobre')); styleSel.value = s.brand === 'cobre' ? 'cobre' : 'lz';
   styleSel.onchange = () => { document.documentElement.dataset.brand = styleSel.value; }; // se ve al momento
   const lst = el('label', '', 'Estilo de la app'); lst.append(styleSel);
-  const grid = el('div', 'grid2'); grid.append(lw, lh, lr, lc, lsv, lim, lst);
+  const accSel = el('select'); for (const [v, t] of [['lima', 'Lima (como la web LZ)'], ['dorado', 'Dorado'], ['cian', 'Cian'], ['rosa', 'Rosa'], ['ninguno', 'Sin color (solo blanco y negro)']]) accSel.append(new Option(t, v));
+  accSel.value = s.accent || 'lima'; accSel.onchange = () => { document.documentElement.dataset.accent = accSel.value; };
+  const lacc = el('label', '', 'Color de acento (estilo LZ Studio)'); lacc.append(accSel);
+  const grid = el('div', 'grid2'); grid.append(lw, lh, lr, lc, lsv, lim, lst, lacc);
   const adv = el('div', 'adv');
   const chk = (label, val, title = '') => { const l = el('label', 'check'); const i = el('input'); i.type = 'checkbox'; i.checked = !!val; l.title = title; l.append(i, document.createTextNode(' ' + label)); return [l, i]; };
   const [lUnlock, iUnlock] = chk('Al terminar un trabajo, desbloquear el riel (para mover el cabezal o la pieza a mano)', s.unlockAfterJob, 'Suelta los motores al terminar. Para el siguiente trabajo haz Home o usa «Posición actual».');
@@ -2955,7 +2958,7 @@ async function openSettings() {
   const r = await modal('Ajustes de la máquina', body, [{label: 'Cancelar', value: 'no'}, {label: 'Guardar', value: 'yes', kind: 'primary'}]);
   if (r === 'restore') { restoreSettings(); applyTheme(); return; }
   if (r !== 'yes') { applyTheme(); return; }
-  s.brand = styleSel.value;
+  s.brand = styleSel.value; s.accent = accSel.value;
   const W = Number(w.value), H = Number(h.value);
   if (!(W >= 50 && W <= 2500 && H >= 50 && H <= 2500)) { toast('Medidas entre 50 y 2500 mm.', 'warn'); return; }
   s.bed = {width: W, height: H};
