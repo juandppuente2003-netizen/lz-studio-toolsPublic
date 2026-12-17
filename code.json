@@ -1,31 +1,31 @@
 {
  "app": "lz-nest",
- "version": "1.15.0",
+ "version": "1.16.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
-   "sha256": "3b5585b5bc4e8506bc4fb0a3cab0a1aafa2fd4b5482fd9824a3009436e5fd982",
-   "size": 56845
+   "sha256": "c184cd32d79d94a5110c5f180f81873949d7d449b149e482b9ce1d08cef7402d",
+   "size": 60615
   },
   "preload.js": {
-   "sha256": "9d2fd6c788bde460a7b5eb50e0de33921d2a08c76b4412d8ffb78c213b01fe14",
-   "size": 3509
+   "sha256": "c60916209f6df13cdf56841f1676f00bca400c80cebe4aa6f27b20b07cfd4d2b",
+   "size": 4000
   },
   "package.json": {
-   "sha256": "3a24c77f870367170afc7120541fcc377141016d922c30851d86d2829801993f",
-   "size": 1966
+   "sha256": "ce5cea4f4dd68fd7fdf25b2e6d1489f624db8d6fb4ffec83b7408dab038c8fe0",
+   "size": 1990
   },
   "build/icon.png": {
    "sha256": "cb800ac604edf3a9452176bb8df50a41e2ac27ba7a0e5935c519aa68449ba539",
    "size": 30423
   },
   "renderer/.impeccable/hook.cache.json": {
-   "sha256": "ba57908530f90212633eb2a81628047232fed00aa5b63bd575b8837a75940763",
-   "size": 518
+   "sha256": "f3e5ec1ea7bbe216f1e248e73160ba2eb29f5b41c5f6e2453435e3a4e5cc5f2b",
+   "size": 679
   },
   "renderer/app.js": {
-   "sha256": "c583ed435b90999aaa6dc73a2bc5649cdf24e71238d59be6fbbb1bcb2b873e72",
-   "size": 231901
+   "sha256": "f5d7a193c1c1c95935118fdca6d3f032246f26d4032eb64f1b54db86218d6041",
+   "size": 232796
   },
   "renderer/camera.js": {
    "sha256": "e6e6d70bac987891a4dee30f761f410c8875695aaba8feebe50a94079ab94715",
@@ -72,8 +72,8 @@
    "size": 1714
   },
   "renderer/index.html": {
-   "sha256": "ed770775ff005c0b347686c370b623bda8eeb81d13990f68a1205a4b636c40cf",
-   "size": 32439
+   "sha256": "eb58853f7f417bb7a8bc72f9b85a7b3cd025071bd3ea08c0a23f5754410bd0f1",
+   "size": 38033
   },
   "renderer/job-extra.js": {
    "sha256": "96ac79518452e61fa1e6d612b768e1e5c86f31dbdaeb42bd52759ece93dbdb28",
@@ -144,12 +144,24 @@
    "size": 11812
   },
   "renderer/shell.js": {
-   "sha256": "6a2da021aaed4e388cb6d544962a9c3568f00c25af840f020d23debdf404c2e3",
-   "size": 13429
+   "sha256": "77a893ee93273582a3570328ac3f58f7605bfd3f0c3687f6e49ea0519988446a",
+   "size": 13604
+  },
+  "renderer/studio/geo.js": {
+   "sha256": "9a0673f86d99259c83d447091852814b93851f2f76b45c6869b615b560f9e2c2",
+   "size": 14952
+  },
+  "renderer/studio/studio.css": {
+   "sha256": "68612cb3056777da7fb0672a65941b733cddd653997166b9dcfcf522066be197",
+   "size": 12866
+  },
+  "renderer/studio/studio.js": {
+   "sha256": "1794c776187475e7bb35001ad4ace9220e6b1c59a3a6ec258d3e5d4cb2b15c1a",
+   "size": 124401
   },
   "renderer/studio.css": {
-   "sha256": "90fa2aa4779c8ba6ca0abdd9bb2e3de7fa27b50caabdef840c042f694c2d68fd",
-   "size": 25547
+   "sha256": "72b9b48ff68ce7a978bd35f21e318c0c9abb7c41492bc3078447f81242a37978",
+   "size": 26439
   },
   "renderer/styles.css": {
    "sha256": "17359692c25195259234a3370f36272809a4e4e2f27abe0a6202909059734aed",
@@ -160,8 +172,8 @@
    "size": 203786
   },
   "renderer/vendor/icons.js": {
-   "sha256": "a7bc0378b0a920b0c658a5e3cb61919f560539294d7eecd7267a58ab997df458",
-   "size": 14711
+   "sha256": "5c6ff5abce9e157a53419a455a780de5a325457e2e6cac759a236c24ab6b36c4",
+   "size": 25207
   },
   "renderer/vendor/inter.woff2": {
    "sha256": "7607354f1c7c3affaa83d5efbc70b35528d5f4a9d2976f5537c21a5ffc9caa90",
@@ -171,11 +183,15 @@
    "sha256": "8d79d17388114a29d74681dfaed84068b1d7d9b4e39a9544fb6406d25579ad8f",
    "size": 464140
   },
+  "renderer/vendor/paper-core.min.js": {
+   "sha256": "5858c1946e0674c49cc933a8857d547c44da83e403c90945a25996f7a80e1baf",
+   "size": 311756
+  },
   "renderer/vendor/qrcode.mjs": {
    "sha256": "ea91d7118a5395289170da848b7c6758b996163bfbccf312591ab65a4911b7c0",
    "size": 51907
   }
  },
- "notes": "Colocar diseño: la esquina superior izquierda es el inicio; los botones de la cuadrícula llevan el cabezal a ese punto del diseño (derecha, centro, abajo…), también con el riel desbloqueado. Las flechas recorren el diseño junto con el cabezal.",
- "published": "2026-12-17T04:12:24.961Z"
+ "notes": "Nuevo apartado Diseño: dibuja (pluma, lápiz, líneas, figuras), edita nodos, une/resta figuras, colores y cuentagotas, texto con tus fuentes y en arco, vectoriza imágenes, separa colores para vinil/flock, nombres en dos capas, y exporta SVG, PNG, JPG, PDF y DXF o manda al Acomodo. Los paneles ocultos tienen pestaña para volver a abrirlos.",
+ "published": "2026-12-17T06:14:22.829Z"
 }

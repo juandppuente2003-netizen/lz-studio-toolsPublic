@@ -53,6 +53,14 @@ contextBridge.exposeInMainWorld('lz', {
     save: (text, kind) => ipcRenderer.invoke('backup:save', text, kind),
     open: (kind) => ipcRenderer.invoke('backup:open', kind),
   },
+  studio: {
+    saveFile: (data, name, filters, current) => ipcRenderer.invoke('studio:saveFile', data, name, filters, current),
+    saveMany: (files) => ipcRenderer.invoke('studio:saveMany', files),
+    open: (filters, multi) => ipcRenderer.invoke('studio:open', filters, multi),
+    autosave: (text) => ipcRenderer.invoke('studio:autosave', text),
+    loadAutosave: () => ipcRenderer.invoke('studio:loadAutosave'),
+    pdf: (svg, w, h) => ipcRenderer.invoke('studio:pdf', svg, w, h),
+  },
   fonts: {
     list: () => ipcRenderer.invoke('fonts:list'),
     read: (file) => ipcRenderer.invoke('fonts:read', file),
