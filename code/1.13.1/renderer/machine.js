@@ -71,6 +71,9 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
     finally { requesting = false; paint(); }
   }
 
+  // Como K40 Whisperer: con «Posición actual» y un punto de referencia (p. ej. el centro), al terminar el
+  // marco o el trabajo el cabezal regresa a ese punto, para que el siguiente marco salga en el mismo lugar.
+  let returnTo = null;
   function consume(s) {
     if (clock.start && ['paused', 'idle', 'error', 'awaiting'].includes(s.state)) { clock.spent += (Date.now() - clock.start) / 1000; clock.start = 0; }
     if (s.state === 'sending' && ['resuming', 'continuing', 'awaiting'].includes(lastState) && clock.total) clock.start = Date.now();
@@ -88,6 +91,8 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
         try { onJobDone?.({result: s.outcome.result, seconds: clock.spent, estimated: clock.total, simulation: !!machine?.simulation, meta: jobMeta}); } catch {}
         jobMeta = null;
       }
+      const back = returnTo; returnTo = null;
+      if (back && ['frame', 'cut'].includes(s.outcome?.operation) && s.outcome?.result !== 'cancelled' && s.connected && machine?.position && Math.hypot(machine.position[0] - back[0], machine.position[1] - back[1]) > 0.05) setTimeout(() => motion('goto', back[0], back[1]), 50);
       if (s.outcome?.operation === 'cut') toast(s.outcome.result === 'cancelled' ? 'Trabajo cancelado.' : s.outcome.result === 'simulated' ? 'Simulación terminada.' : 'Trabajo terminado.', s.outcome.result === 'cancelled' ? 'warn' : 'ok');
     } else if (s.state === 'sending') {
       const t = clock.total && s.operation === 'cut' ? timeLeft() : null;
@@ -146,6 +151,7 @@ export function createMachine({api, $, buildJob, describeJob, confirm, onChange,
       let sp;
       try { sp = startPoint(); } catch (e) { setMsg(e.message, true); return; }
       if (sp) {
+        returnTo = sp.back ? sp.back.slice() : null;
         if (!hasPosition()) { setMsg('Para usar un punto distinto a la esquina superior izquierda haz Home primero (la app necesita saber dónde está el cabezal).', true); return; }
         const h = machine.position;
         if (Math.hypot(h[0] - sp[0], h[1] - sp[1]) > 0.03) {

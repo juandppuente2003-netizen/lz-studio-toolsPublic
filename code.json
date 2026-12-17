@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.13.0",
+ "version": "1.13.1",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 3262
   },
   "package.json": {
-   "sha256": "e7bf73793c5441130039f709915f5b923f6b1625ac4b931e4417b3addded3993",
+   "sha256": "49faac3b4a8e3d61a4e0ddba0ad16734e40c3568b9690f9bf7c471e0cc65ac1a",
    "size": 1826
   },
   "build/icon.png": {
@@ -20,12 +20,12 @@
    "size": 30423
   },
   "renderer/.impeccable/hook.cache.json": {
-   "sha256": "115ee8a786dcd2278fdfd260b22267b5d449d0d1dd199a8e566d6698f49ae0ab",
+   "sha256": "b3ffb9f672d17b429e1b7a6e73a5acb768a43c5d904912b86e4f45d2a1835072",
    "size": 518
   },
   "renderer/app.js": {
-   "sha256": "a2b0b9708074fffe823de39ebd9db25ac9b77bfb4c686291198aaf18912f8a44",
-   "size": 227687
+   "sha256": "1bf173eba5c58a0b492b052e31f4c6153dbd5cb76117b7b7cb7d5c163a90b9e5",
+   "size": 230802
   },
   "renderer/camera.js": {
    "sha256": "e6e6d70bac987891a4dee30f761f410c8875695aaba8feebe50a94079ab94715",
@@ -68,8 +68,8 @@
    "size": 35108
   },
   "renderer/machine.js": {
-   "sha256": "d4413efb9f6c403baa061a289d135fc5cc539e75d7b8ac90089b3a5e48cec5e5",
-   "size": 24095
+   "sha256": "31e46530c1925ccbe9a28b42b18c41e62f276e64d54d7db8917e18c6d4dff026",
+   "size": 24715
   },
   "renderer/nest-core.js": {
    "sha256": "c1a407e744d0dd7dd1d9fc6df31d7e5ad9ca0545a0f87cc28f4c4c5791b07ef8",
@@ -152,6 +152,6 @@
    "size": 51907
   }
  },
- "notes": "Nuevo diseño de paneles: pestañas Capas y Láser con Marco/Iniciar siempre abajo, tarjetas Mover cabezal y Colocar diseño, panel de diseños que se oculta (se abre con Acomodo).",
- "published": "2026-12-15T20:28:44.677Z"
+ "notes": "Colocar diseño como en K40 Whisperer: funciona con el riel desbloqueado (esquina superior izquierda), las flechas mueven el inicio, el cabezal regresa a su punto tras el marco; Home con el láser vinculado lleva el diseño a Home; diseños pegados a Home ya no dan error de kerf.",
+ "published": "2026-12-17T02:10:26.678Z"
 }

@@ -1598,11 +1598,19 @@ async function buildJob({bed, mode, origin, profile}) {
   // Kerf y puentes: solo en lo que se manda a la máquina (la pantalla muestra la medida real de la pieza).
   const kerf = Number(S.settings.kerf) || 0, tabs = S.settings.tabs;
   if (kerf > 0 || tabs?.enabled) {
-    const elements = compensateCut(design.elements, {kerf, tabs, offset: offsetRing});
-    const bbox = boundsOf(elements, design.images);
+    let elements = compensateCut(design.elements, {kerf, tabs, offset: offsetRing}), images = design.images;
+    let bbox = boundsOf(elements, images);
+    // Diseño pegado a Home u otra orilla: lo que crece con el kerf (medio kerf) no cabe fuera de la cama, así que
+    // todo el trabajo se recorre esa fracción de milímetro hacia adentro en vez de dar error.
+    const dx = bbox.x < 0 ? -bbox.x : Math.min(0, bed.width - (bbox.x + bbox.width)), dy = bbox.y < 0 ? -bbox.y : Math.min(0, bed.height - (bbox.y + bbox.height));
+    if ((dx || dy) && Math.abs(dx) <= kerf / 2 + 1e-3 && Math.abs(dy) <= kerf / 2 + 1e-3) {
+      elements = elements.map((e) => ({...e, subpaths: e.subpaths.map((sp) => ({...sp, points: sp.points.map(([x, y]) => [x + dx, y + dy])}))}));
+      images = images.map((im) => ({...im, matrix: mul([1, 0, 0, 1, dx, dy], im.matrix), corners: im.corners.map(([x, y]) => [x + dx, y + dy])}));
+      bbox = boundsOf(elements, images);
+    }
     // Lo que crece con el kerf no puede salir de la cama.
     if (bbox.x < -1e-6 || bbox.y < -1e-6 || bbox.x + bbox.width > bed.width + 1e-6 || bbox.y + bbox.height > bed.height + 1e-6) throw Error('Con el kerf, el corte queda pegado a la orilla de la cama: deja al menos medio kerf de margen.');
-    design = {...design, elements, bbox, widthMm: bbox.width, heightMm: bbox.height, layers: layersOf(elements, design.images)};
+    design = {...design, elements, images, bbox, widthMm: bbox.width, heightMm: bbox.height, layers: layersOf(elements, images)};
     plan = {...plan, assignment: fixedAssignment(design.layers).assignment};
   }
   const placement = identityPlacement(design);
@@ -2082,7 +2090,7 @@ const machine = createMachine({
   startPoint: () => placeStart(),
   timeFactor: () => { const r = loadHistory().filter((h) => !h.simulation && h.result !== 'cancelled' && h.seconds > 20 && h.estimated > 0).slice(0, 12).map((h) => h.seconds / h.estimated).sort((a, b) => a - b); return r.length >= 2 ? r[Math.floor(r.length / 2)] : 1.15; },
   confirm: async ({title, body, yes = 'Iniciar', no = 'No enviar'}) => (await modal(title, body, [{label: no, value: 'no'}, {label: yes, value: 'yes', kind: 'primary'}])) === 'yes',
-  onChange: () => { view.redraw(); paintPlace(); paintLink?.(); },
+  onChange: () => { view.redraw(); paintPlace(); paintLink?.(); linkAfterHome(); },
 });
 
 /* ------------------------------------------------------------ avance en vivo sobre la mesa */
@@ -2397,7 +2405,19 @@ function shortcutsSheet() {
 /* ------------------------------------------------------------ láser y diseño vinculados
    Solo con origen Home (el diseño se corta donde está en la mesa). Opcional y apagado al abrir la app:
    nunca se mueve nada al importar, abrir o cambiar de vista; solo al usar las flechas o mover el diseño. */
-let linkOn = false, linkTimer = 0;
+let linkOn = false, linkTimer = 0, linkHome = false;
+/** Tras Home con vínculo: mueve el diseño para que su punto de referencia quede en el cabezal (con tope en la cama). */
+function linkAfterHome() {
+  if (!linkHome || !machine.idle) return;
+  const h = machine.head(); if (!h) return;
+  linkHome = false;
+  if (!linkOn || $('origin').value !== 'home') return;
+  const p = linkPoint(), list = linkSet(); if (!p || !list.length) return;
+  const keep = S.selection; S.selection = new Set(list.map((i) => i.id));
+  commit(); moveSel(h[0] - p[0], h[1] - p[1]); S.selection = keep;
+  afterLayoutChange(); toast('Home: el diseño se fue con el láser.', 'ok');
+  linkFollow(); // si el punto quedó con tope en la cama, el láser va a donde quedó el diseño
+}
 const linkReady = () => linkOn && $('origin').value === 'home' && machine.idle && !!machine.head() && !S.nesting;
 /** Lo que se mueve: la selección o, si no hay, todo lo de la hoja. */
 const linkSet = () => { const sel = selected(); return sel.length ? sel : sheetInstances(); };
@@ -2439,6 +2459,8 @@ function initLink() {
     // Al activarlo, el láser va al punto del diseño (el usuario lo acaba de pedir).
     if (linkOn && linkReady()) linkFollow();
   };
+  // Home con el vínculo activo: al terminar, el diseño se va con el láser (su punto de referencia a Home).
+  $('btnHome').addEventListener('click', () => { if (linkOn && $('origin').value === 'home') linkHome = true; }, true);
   // Las flechas pasan primero por aquí (fase de captura): con el vínculo, mueven diseño y láser juntos.
   $('secMove').querySelector('.jog .pad').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || !linkReady()) return;
@@ -2466,13 +2488,15 @@ function placeTopLeft(b, o) {
 function placeStart() {
   if ($('origin').value !== 'current') return null;
   const b = placeBox(); if (!b) return null;
+  // Riel desbloqueado: como en K40 Whisperer, la esquina superior izquierda del diseño queda donde está el cabezal.
+  if (!machine.head()) return null;
   const [fx, fy] = refF();
   if (!place.origin && fx === 0 && fy === 0) return null;
   const o = place.origin || machine.head();
-  if (!o) return [NaN, NaN]; // la máquina pide Home
   const tl = placeTopLeft(b, o);
   place.origin ||= o.slice(); paintPlace();
-  return tl;
+  // Al terminar el marco o el trabajo, el cabezal regresa al punto de referencia.
+  return Object.assign(tl, {back: fx === 0 && fy === 0 ? null : place.origin.slice()});
 }
 function placeGo(fx, fy) {
   if (!machine.idle) { toast('Conecta la máquina y espera a que esté libre.', 'info'); return; }
@@ -2488,8 +2512,8 @@ function placeGo(fx, fy) {
 }
 function paintPlace() {
   if (!place || !$('placeBox')) return;
-  const org = $('origin').value, ok = machine.idle && !!machine.head() && org !== 'registro';
-  for (const b of $('placePad').querySelectorAll('button')) { b.disabled = !ok; b.classList.toggle('ref', org === 'current' && b.dataset.f === (S.settings.refPoint || '0,0')); }
+  const org = $('origin').value, ok = machine.idle && !!machine.head() && org !== 'registro', manual = !machine.head() && machine.manual && org === 'current';
+  for (const b of $('placePad').querySelectorAll('button')) { b.disabled = !ok; b.classList.toggle('ref', org === 'current' && b.dataset.f === (manual ? '0,0' : S.settings.refPoint || '0,0')); }
   $('placeHere').disabled = !(machine.idle && machine.head()) || org !== 'current';
   $('refPoint').disabled = org !== 'current';
   $('refPoint').value = S.settings.refPoint || '0,0';
@@ -2497,7 +2521,8 @@ function paintPlace() {
   $('placeNote').textContent = org === 'registro' ? 'Con corte a registro el diseño se ubica con los puntos medidos.'
     : org === 'home' ? 'Los botones llevan el cabezal a las esquinas y al centro del diseño, tal como está en la hoja. No dispara el láser.'
     : place.origin ? `Inicio guardado en X ${fmt(place.origin[0])} · Y ${fmt(place.origin[1])} mm: ahí queda ${name} del diseño. Revisar las esquinas no cambia el inicio; al pulsar Marco o Iniciar el cabezal vuelve solo a la esquina donde empieza.`
-    : machine.head() ? `Coloca el puntero donde quieres ${name} del diseño y pulsa «Fijar inicio aquí» (o un botón del pad). Nada dispara el láser.`
+    : machine.head() ? `El cabezal marca ${name} del diseño. Muévelo con las flechas y pulsa Marco; los botones de la cuadrícula solo revisan las esquinas. Nada dispara el láser.`
+    : manual ? 'Riel desbloqueado: la esquina superior izquierda del diseño queda donde pusiste el cabezal con la mano. Pulsa Marco para revisar y luego Iniciar. (Para centrar o usar otra esquina haz Home; desbloquear borra la posición).'
     : manualHint();
   view.redraw();
 }
@@ -2506,6 +2531,13 @@ for (const b of $('placePad').querySelectorAll('button')) b.onclick = () => { co
 $('placeHere').onclick = () => { const h = machine.head(); if (!h) return; place.origin = h.slice(); paintPlace(); toast(`Inicio fijado: ahí queda ${REF_NAMES[S.settings.refPoint || '0,0']} del diseño.`, 'ok'); };
 $('refPoint').onchange = () => { S.settings.refPoint = $('refPoint').value; saveSettings(); paintPlace(); };
 $('origin').addEventListener('change', () => { place.origin = null; paintPlace(); });
+// Mover el cabezal con las flechas (sin vínculo), Home o desbloquear: el nuevo punto del cabezal es el inicio.
+$('secMove').querySelector('.jog .pad').addEventListener('click', (e) => { if (e.target.closest('button')) { place.origin = null; paintPlace(); } });
+$('btnUnlock').addEventListener('click', () => {
+  place.origin = null;
+  // Con el riel suelto la posición se pierde: el trabajo sale desde donde dejes el cabezal (Posición actual).
+  if ($('origin').value === 'home') { $('origin').value = 'current'; $('origin').dispatchEvent(new Event('change')); toast('Riel desbloqueado: «Iniciar desde» cambió a Posición actual. El diseño empieza donde dejes el cabezal.', 'info', 7000); }
+}, true);
 
 /* ------------------------------------------------------------ archivos */
 /** Sesión automática: el proyecto más su archivo (si tiene) y si había cambios sin guardar. */
