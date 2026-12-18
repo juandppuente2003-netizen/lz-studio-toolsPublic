@@ -14,6 +14,7 @@ import {effectiveStep, interleavePlan, describeStep, motorUnits} from './resolut
 import {reviewDesign, applyFix} from './review.js';
 import {createOffcutStore, detectOutline, suggestMaterial, rectOutline, ringArea as ocArea, ringBox as ocBox, STATUS as OC_STATUS} from './offcuts.js';
 import {applyH} from './camera.js';
+import {parseCSV, parseXLSX, decodeText, autoMap, validateRows, quote as seriesQuote, materialCost, createRun, assign as seriesAssign, sheetResult, reject as seriesReject, summary as seriesSummary, compatibility, SAMPLE_CSV, FIELDS, PIECE_STATES} from './series.js';
 import {heatEstimate, travelMm, pathLength} from './toolpath.js';
 import {migrateRotary, switchAccessory, accessoryOf, activeProfile, rotaryChecks, chuckScale, ACCESSORIES, storeActive} from './rotary-profiles.js';
 import {jobHash, PHASES, LIVE, ago} from './remote/job-state.js';
@@ -1444,10 +1445,10 @@ async function layerPopover(id) {
 }
 
 /* ------------------------------------------------------------ acomodo */
-function nestItems({fill = null} = {}) {
+function nestItems({fill = null, only = null} = {}) {
   const s = S.settings, items = [];
   for (const p of S.parts) {
-    const count = fill ? (p.id === fill.part ? fill.copies : 0) : S.instances.filter((i) => i.part === p.id && !i.locked).length;
+    const count = fill ? (p.id === fill.part ? fill.copies : 0) : S.instances.filter((i) => i.part === p.id && !i.locked && (!only || only.has(i.id))).length;
     if (!count) continue;
     // Sin huecos: solo el contorno exterior (el anillo de mayor área).
     const rings = s.useHoles ? p.geom.rings : [p.geom.rings.reduce((a, r) => (Math.abs(area(r)) > Math.abs(area(a)) ? r : a), p.geom.rings[0])];
@@ -1457,16 +1458,16 @@ function nestItems({fill = null} = {}) {
 }
 const area = (r) => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j][0] + r[i][0]) * (r[j][1] - r[i][1]); return a / 2; };
 
-function startNesting({fill = null} = {}) {
+function startNesting({fill = null, only = null, toSheet = 0} = {}) {
   if (S.nesting) return;
   readNestFields();
   const s = S.settings;
-  const items = nestItems({fill});
+  const items = nestItems({fill, only});
   if (!items.length) { toast('No hay piezas para acomodar. Importa un diseño primero.', 'warn'); return; }
   const oc = activeOffcut();
   const input = {sheet: {width: s.sheet.width, height: s.sheet.height}, spacing: s.spacing, margin: s.margin, cell: s.precision,
-    rotationStep: s.rotation, maxSheets: fill || oc ? 1 : s.multiSheet ? 50 : 1, items, sheetSpecs: nestSheetSpecs(fill)};
-  const before = fill ? null : layoutOf(S.instances.filter((i) => i.sheet >= 0 && !i.locked).map((i) => ({key: i.part, sheet: i.sheet, x: i.x, y: i.y, deg: i.rot})));
+    rotationStep: s.rotation, maxSheets: fill || oc ? 1 : s.multiSheet || only ? 50 : 1, items, sheetSpecs: only ? [] : nestSheetSpecs(fill)};
+  const before = fill || only ? null : layoutOf(S.instances.filter((i) => i.sheet >= 0 && !i.locked).map((i) => ({key: i.part, sheet: i.sheet, x: i.x, y: i.y, deg: i.rot})));
   const total = items.reduce((a, it) => a + it.copies, 0);
   const t0 = performance.now();
   $('btnNest').hidden = true; $('btnStopNest').hidden = false; $('nestLive').hidden = false; $('trayBanner').hidden = true;
@@ -1497,7 +1498,7 @@ function startNesting({fill = null} = {}) {
       const after = layoutOf(r.placements), total0 = total;
       const finish = (chosen) => {
       const r = chosen, mt = layoutOf(r.placements);
-      applyNest(r, {fill});
+      applyNest(r, {fill, only, toSheet});
       const res = $('nestResult'); res.hidden = false; res.replaceChildren();
       const lines = [
         ['Colocadas', `${total0 - r.unplaced} de ${total0}${fill ? ' (llenado)' : ''}${r.unplaced ? ` · ${r.unplaced} pendientes en la bandeja` : ''}`],
@@ -1586,6 +1587,226 @@ async function proposeLayouts(before, cands, total) {
   const i = Number(document.querySelector('input[name=nestAlt]:checked')?.value || 1);
   view.setGhost(null);
   return ans === 'yes' && i > 0 ? rows[i].r : null;
+}
+/* ------------------------------------------------------------ producción en serie */
+const RUNS_KEY = 'lznest-series-runs-v1', TPL_KEY = 'lznest-series-templates-v1';
+const loadJSON = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch { return d; } };
+const saveJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('No se pudo guardar: ' + e.message, 'err'); } };
+let runs = loadJSON(RUNS_KEY, []), seriesTpls = loadJSON(TPL_KEY, []);
+const saveRuns = () => saveJSON(RUNS_KEY, runs.slice(0, 60));
+const activeRun = () => runs.find((r) => r.id === S.settings.activeRun) || null;
+const machineProfile = () => ({board: S.settings.board, bed: machine.machine?.bed || S.settings.bed, accessory: accessoryOf(S.settings.rotary)});
+/** Geometría de una pieza con texto dentro de la plantilla (misma lógica que «Texto variable»). */
+function namePiece(font, txt, tpl, {height, fitW, dy, role}) {
+  const t = textGeometry(font, txt, {height: Math.max(0.5, height), spacing: 0, align: 'center', role});
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const e of t.elements) for (const q of e.subpaths) for (const [x, y] of q.points) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  const maxW = tpl.geom.width * fitW / 100, k = x1 - x0 > maxW ? maxW / (x1 - x0) : 1, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const tf = ([x, y]) => [(x - cx) * k, (y - cy) * k + dy];
+  const textEls = t.elements.map((e) => ({...e, id: uid('e'), subpaths: e.subpaths.map((q) => ({...q, points: q.points.map(tf)}))}));
+  const g = tpl.geom;
+  return {geom: makePart([...g.elements.map((e) => ({...e, id: uid('e')})), ...textEls], g.images, g.rings.map((points) => ({points, depth: 0, area: Math.abs(area(points))})), txt.slice(0, 30)), scaled: k < 1};
+}
+/** Estimado y franja usada por hoja (sin construir los trabajos). */
+function sheetsReport() {
+  const ks = [...new Set(S.instances.filter((i) => i.sheet >= 0).map((i) => i.sheet))].sort((a, b) => a - b), sb = sheetBox();
+  return ks.map((k) => {
+    let seconds = 0; const d = currentBedDesign(k);
+    try { if (d) seconds = analyzePlan(d, identityPlacement(d), S.plan, S.settings.bed, BIG).seconds; } catch {}
+    const inst = sheetInstances(k); let maxY = 0, partArea = 0;
+    for (const i of inst) { const g = geomOf(i.part); partArea += g?.area || 0; const b = instanceBounds(g, i); maxY = Math.max(maxY, b.y + b.height); }
+    return {k, pieces: inst.length, seconds, partArea, stripArea: sb.width * Math.min(sb.height, maxY + (S.settings.spacing || 0))};
+  });
+}
+/** Asistente: datos + plantilla → piezas → acomodo → cotización. */
+async function seriesDialog() {
+  if (!lz.fonts) { toast('Producción en serie necesita las fuentes de la app de escritorio.', 'warn'); return; }
+  fonts ||= await lz.fonts.list();
+  const sel = selected().length === 1 ? selected()[0] : null, selPart = sel ? partById.get(sel.part) : null;
+  // Plantilla
+  const tplSel = el('select'); tplSel.append(new Option(selPart ? `Pieza seleccionada: ${selPart.name}` : '— Selecciona una pieza en la hoja como plantilla —', ''));
+  for (const t of seriesTpls) tplSel.append(new Option(`${t.product} · ${t.client || 'cualquier cliente'} · v${t.versions.length}`, t.id));
+  const product = el('input'), client = el('input'); product.type = client.type = 'text'; product.placeholder = 'Producto (p. ej. Parche gorra óvalo)'; client.placeholder = 'Cliente (opcional)';
+  const tplNote = el('p', 'note');
+  const ordSel = el('select'); ordSel.append(new Option('Pedido nuevo', ''), ...orders.filter((o) => !['Entregado'].includes(o.state)).map((o) => new Option(`#${o.number} · ${o.client || 'sin nombre'} · ${o.what || ''}`, String(o.number))));
+  // Datos
+  const file = el('input'); file.type = 'file'; file.accept = '.csv,.xlsx,text/csv';
+  const paste = el('textarea'); paste.rows = 4; paste.className = 'ta'; paste.placeholder = 'O pega aquí desde Excel (con encabezados): Folio, Nombre, Cantidad, Variante…';
+  const sample = el('button', 'btn small', 'Guardar archivo de ejemplo'); sample.type = 'button';
+  sample.onclick = async () => { try { const at = await lz.studio?.saveFile(SAMPLE_CSV, 'ejemplo-produccion.csv', [{name: 'CSV', extensions: ['csv']}]); if (at) toast('Ejemplo guardado: ábrelo en Excel, llena tus nombres y guárdalo como CSV o XLSX.', 'ok', 7000); } catch (e) { toast(e.message, 'err'); } };
+  const mapBox = el('div', 'grid2 series-map'), prevBox = el('div', 'samples-wrap'), info = el('p', 'note'), skipDup = el('input'); skipDup.type = 'checkbox'; skipDup.checked = true;
+  let table = null, map = {}, checked = [];
+  const paintData = () => {
+    mapBox.replaceChildren(); prevBox.replaceChildren(); info.textContent = '';
+    if (!table?.rows?.length) return;
+    const head = table.rows[0];
+    for (const [k, label] of Object.entries(FIELDS)) { const s2 = el('select'); s2.append(new Option('— no usar —', ''), ...head.map((h, i) => new Option(h || `Columna ${i + 1}`, String(i)))); s2.value = map[k] === undefined ? '' : String(map[k]); s2.onchange = () => { if (s2.value === '') delete map[k]; else map[k] = Number(s2.value); paintData(); }; mapBox.append(labeled(label, s2)); }
+    checked = validateRows(table.rows, map);
+    const t = el('table', 'samples'), hr = el('tr'); for (const h of ['Fila', 'Folio', 'Nombre', 'Cant.', 'Variante', 'Revisión']) hr.append(el('th', '', h)); t.append(hr);
+    for (const r of checked.slice(0, 200)) { const tr = el('tr', r.errors.length ? 'bad' : r.warnings.length ? 'warnrow' : ''); for (const v of [r.row, r.data.folio, r.data.name, r.data.qty || '—', r.data.variant]) tr.append(el('td', '', String(v ?? ''))); tr.append(el('td', '', [...r.errors, ...r.warnings].join(' ') || 'OK')); t.append(tr); }
+    prevBox.append(t);
+    const ok = checked.filter((r) => !r.errors.length && !(skipDup.checked && r.duplicate)), units = ok.reduce((a, r) => a + r.data.qty, 0);
+    info.textContent = `${checked.length} filas · ${checked.filter((r) => r.errors.length).length} con error (no se usan) · ${checked.filter((r) => r.duplicate).length} repetidas${skipDup.checked ? ' (se omiten)' : ''} · ${units} pieza${units === 1 ? '' : 's'} a producir.${table.formulas ? ` ${table.formulas} celda(s) con fórmula: se usó el valor guardado, no se calculó.` : ''}`;
+  };
+  skipDup.onchange = paintData;
+  const load = async (rowsObj) => { table = rowsObj; map = autoMap(table.rows[0] || []); paintData(); };
+  file.onchange = async () => { const f = file.files[0]; if (!f) return; try { const buf = new Uint8Array(await f.arrayBuffer()); await load(/\.xlsx$/i.test(f.name) ? await parseXLSX(buf) : parseCSV(decodeText(buf))); } catch (e) { info.textContent = e.message; } };
+  paste.oninput = () => { if (paste.value.trim()) load(parseCSV(paste.value)); };
+  // Texto
+  const fontSel = el('select'); const files = [...new Map(fonts.map((f) => [f.file, f])).values()].sort((x, y) => `${x.family} ${x.style}`.localeCompare(`${y.family} ${y.style}`));
+  for (const f of files) fontSel.append(new Option(`${f.family || f.name}${f.style && f.style !== 'Regular' ? ' · ' + f.style : ''}`, f.file));
+  fontSel.value = files.some((f) => f.file === lastFont) ? lastFont : (files.find((f) => /arial|helvetica|dejavu ?sans|inter/i.test(f.family || ''))?.file || files[0]?.file);
+  const h = numIn(S.settings.varTextH ?? 8, 1, 200), fitW = numIn(80, 20, 100, 1), dy = numIn(0, -200, 200, 0.5), role = roleSelect('raster');
+  const paintTpl = () => {
+    const t = seriesTpls.find((x) => x.id === tplSel.value);
+    if (t) { const v = t.versions.at(-1); product.value = t.product; client.value = t.client || ''; h.value = v.text?.height ?? h.value; fitW.value = v.text?.fitW ?? fitW.value; dy.value = v.text?.dy ?? dy.value; role.value = v.text?.role || role.value; const issues = compatibility(v, machineProfile()); tplNote.textContent = issues.length ? 'Compatibilidad: ' + issues.join(' ') : `Versión ${t.versions.length} del ${new Date(v.date).toLocaleDateString('es-MX')}: compatible con la máquina configurada.`; tplNote.classList.toggle('warn', !!issues.length); }
+    else { tplNote.textContent = selPart ? 'Se guardará como plantilla nueva (o versión nueva si ya existe el mismo producto y cliente).' : 'Selecciona en la hoja la pieza base (parche, placa…) antes de abrir esto, o elige una plantilla guardada.'; tplNote.classList.remove('warn'); }
+  };
+  tplSel.onchange = paintTpl; paintTpl();
+  const g1 = el('div', 'grid2'); g1.append(labeled('Plantilla', tplSel), labeled('Pedido', ordSel), labeled('Producto', product), labeled('Cliente', client));
+  const g2 = el('div', 'grid2'); g2.append(labeled('Fuente', fontSel), labeled('Alto de letra (mm)', h), labeled('Ancho máximo dentro de la pieza (%)', fitW), labeled('Subir / bajar el texto (mm)', dy), labeled('Qué hacer con el texto', role));
+  const dRow = el('div', 'row gap wrap'); dRow.append(file, sample);
+  const dup = el('label', 'check'); dup.append(skipDup, document.createTextNode(' Omitir filas repetidas'));
+  const r = await modal('Producción en serie', [el('p', 'note', 'Nombres, folios y cantidades desde un CSV o XLSX: una pieza por unidad, dentro de la plantilla. Nada se envía a la máquina.'), g1, tplNote, el('h3', '', 'Datos'), dRow, paste, mapBox, dup, info, prevBox, el('h3', '', 'Texto'), g2], [{label: 'Cancelar', value: 'no'}, {label: 'Generar y acomodar', value: 'yes', kind: 'primary'}]);
+  if (r !== 'yes') return;
+  const rows = (checked || []).filter((x) => !x.errors.length && !(skipDup.checked && x.duplicate)).map((x) => x.data);
+  if (!rows.length) { toast('No hay filas válidas para producir.', 'warn'); return; }
+  // Plantilla: pieza seleccionada o la guardada.
+  let tplPart = selPart, tplRec = seriesTpls.find((x) => x.id === tplSel.value);
+  if (tplRec) { const v = tplRec.versions.at(-1); tplPart = {id: uid('p'), name: tplRec.product, file: 'plantilla', rotate: true, geom: v.geom}; S.parts.push(tplPart); partById.set(tplPart.id, tplPart); }
+  if (!tplPart) { toast('Falta la plantilla: selecciona una pieza en la hoja o elige una plantilla guardada.', 'warn'); return; }
+  const textCfg = {height: Number(h.value) || 8, fitW: Number(fitW.value) || 80, dy: Number(dy.value) || 0, role: role.value, font: fontSel.value};
+  // Guardar plantilla (versión nueva).
+  const prodName = product.value.trim() || tplPart.name, cli = client.value.trim();
+  let rec = seriesTpls.find((x) => x.product === prodName && (x.client || '') === cli);
+  if (!rec) { rec = {id: uid('tp'), product: prodName, client: cli, versions: []}; seriesTpls.unshift(rec); }
+  rec.versions.push({date: Date.now(), geom: tplPart.geom, text: textCfg, material: S.settings.material || '', board: S.settings.board, sheet: {width: sheetBox().width, height: sheetBox().height}, accessory: accessoryOf(S.settings.rotary), pricing: S.settings.seriesPricing || null});
+  saveJSON(TPL_KEY, seriesTpls);
+  lastFont = fontSel.value; S.settings.varTextH = textCfg.height; saveSettings();
+  let font;
+  try { font = await loadFont(await lz.fonts.read(fontSel.value), fontSel.value); } catch (e) { toast('No se pudo leer la fuente: ' + e.message, 'err'); return; }
+  commit();
+  // La hoja queda solo con el pedido: lo que había se va a la bandeja (Ctrl+Z regresa).
+  for (const i of S.instances) i.sheet = -1;
+  S.instances = S.instances.filter((i) => i.part !== tplPart.id);
+  const order = ordSel.value ? Number(ordSel.value) : null;
+  const run = createRun({order, template: `${prodName}${cli ? ' · ' + cli : ''} v${rec.versions.length}`, rows});
+  const cache = new Map(); let scaled = 0;
+  for (const pz of run.pieces) {
+    const txt = pz.name || pz.folio;
+    let part = cache.get(txt);
+    if (!part) { const b = namePiece(font, txt, tplPart, textCfg); if (b.scaled) scaled++; part = {id: uid('p'), name: `${prodName} «${txt.slice(0, 24)}»`, file: 'serie', rotate: true, geom: b.geom}; S.parts.push(part); partById.set(part.id, part); cache.set(txt, part); }
+    const inst = {id: uid('i'), part: part.id, sheet: -1, x: 0, y: 0, rot: 0, runPiece: pz.id}; S.instances.push(inst); pz.inst = inst.id;
+  }
+  runs.unshift(run); S.settings.activeRun = run.id; saveRuns(); saveSettings();
+  syncPlan(); refreshAll();
+  toast(`${run.pieces.length} piezas creadas${scaled ? ` (${scaled} texto(s) reducidos para caber)` : ''}. Acomodando…`, 'ok', 6000);
+  startNesting();
+  for (let i = 0; i < 2400 && !S.nesting; i++) await new Promise((r2) => setTimeout(r2, 50));
+  while (S.nesting) await new Promise((r2) => setTimeout(r2, 200));
+  seriesSyncSheets(run); saveRuns();
+  await seriesQuoteDialog(run);
+}
+/** Liga cada pieza de la corrida con la hoja donde quedó su instancia. */
+function seriesSyncSheets(run) {
+  const byInst = new Map(S.instances.map((i) => [i.id, i]));
+  const m = {}; for (const pz of run.pieces) { const i = byInst.get(pz.inst); if (i && i.sheet >= 0 && ['pendiente', 'proceso', 'repetir'].includes(pz.status)) m[pz.id] = i.sheet; }
+  seriesAssign(run, m);
+}
+/** Cotización de la corrida: hojas, consumo, tiempo, costos y precio. Conserva la configuración anterior. */
+async function seriesQuoteDialog(run) {
+  const rep = sheetsReport(), mat = currentMaterial(), sb = sheetBox(), oc = activeOffcut();
+  const sheetArea = oc ? oc.area : sb.width * sb.height, pricePerSheet = Number(mat?.price) || 0, rate = Number(S.settings.rate) || 0;
+  const cfg = {matMode: 'franja', mode: 'markup', pct: S.settings.profit ?? 150, discountPct: 0, extraPerPiece: 0, extraPerOrder: 0, vatPct: 16, roundTo: 0, ...(S.settings.seriesPricing || {})};
+  const qty = run.pieces.filter((p) => !p.repeatOf).length, secs = rep.reduce((a, r) => a + r.seconds, 0);
+  const partArea = rep.reduce((a, r) => a + r.partArea, 0), strip = rep.reduce((a, r) => a + r.stripArea, 0);
+  const matMode = el('select'); for (const [v, t] of [['neto', 'Solo el área de las piezas (neto)'], ['franja', 'Lo que ocupa el acomodo (franja)'], ['hoja', 'Hojas completas']]) matMode.append(new Option(t, v)); matMode.value = cfg.matMode;
+  const mode = el('select'); mode.append(new Option('Ganancia sobre el costo (recargo)', 'markup'), new Option('Margen sobre la venta', 'margin')); mode.value = cfg.mode;
+  const pct = numIn(cfg.pct, 0, 2000, 1), disc = numIn(cfg.discountPct, 0, 99, 1), exP = numIn(cfg.extraPerPiece, 0, 1e6, 0.5), exO = numIn(cfg.extraPerOrder, 0, 1e7, 1), vat = numIn(cfg.vatPct, 0, 100, 1);
+  const round = el('select'); for (const [v, t] of [[0, 'Sin redondeo'], [1, 'Al peso'], [5, 'A $5'], [10, 'A $10'], [50, 'A $50']]) round.append(new Option(t, String(v))); round.value = String(cfg.roundTo);
+  const out = el('div', 'series-out');
+  const upd = () => {
+    const m = materialCost({mode: matMode.value, pricePerSheet, sheetArea, partArea, stripArea: strip, sheets: rep.length});
+    const machineCost = secs / 3600 * rate, cost = m.cost + machineCost;
+    let q; try { q = seriesQuote({cost, mode: mode.value, pct: Number(pct.value) || 0, discountPct: Number(disc.value) || 0, extraPerPiece: Number(exP.value) || 0, extraPerOrder: Number(exO.value) || 0, qty, vatPct: Number(vat.value) || 0, roundTo: Number(round.value) || 0}); }
+    catch (e) { out.replaceChildren(el('p', 'warnbox', e.message)); return null; }
+    const lines = [
+      ['Piezas', `${qty} en ${rep.length} hoja${rep.length === 1 ? '' : 's'}${oc ? ' (retazo)' : ''}`],
+      ['Tiempo estimado', fmtTime(secs)],
+      ['Material neto · franja · hojas', `${fmt(partArea / 100, 0)} · ${fmt(strip / 100, 0)} · ${fmt(rep.length * sheetArea / 100, 0)} cm²`],
+      ['Material cobrado', `${money(m.cost)} (${matMode.selectedOptions[0].textContent.toLowerCase()})`],
+      ['Máquina', `${money(machineCost)} (${fmtTime(secs)} a ${money(rate)}/h)`],
+      ['Costo total · por pieza', `${money(q.base)} · ${money(q.base / qty)}`],
+      ['Precio sin IVA', money(q.subtotal)], ['IVA', money(q.vat)], ['Precio total · por pieza', `${money(q.total)} · ${money(q.unit)}`],
+      ['Utilidad · margen final', `${money(q.profit)} · ${fmt(q.margin * 100, 1)}%`],
+    ];
+    out.replaceChildren(...lines.map(([k, v]) => { const d = el('div', 'kv'); d.append(el('span', '', k), el('b', '', v)); return d; }), el('p', 'note', matMode.value === 'hoja' ? 'Con hojas completas el sobrante ya va cobrado: si lo guardas como retazo, regístralo sin costo para no cobrarlo dos veces.' : matMode.value === 'neto' ? 'Solo el área de las piezas: la merma la absorbes tú (o súbela con el % o un extra).' : 'La franja incluye los huecos entre piezas; el sobrante de abajo queda para otro trabajo.'));
+    return {q, m, machineCost};
+  };
+  for (const x of [matMode, mode, pct, disc, exP, exO, vat, round]) { x.oninput = upd; x.onchange = upd; }
+  const g = el('div', 'grid2'); g.append(labeled('Cobrar el material', matMode), labeled('Cómo calcular el precio', mode), labeled('Porcentaje (%)', pct), labeled('Descuento (%)', disc), labeled('Extra por pieza ($)', exP), labeled('Extra por pedido ($)', exO), labeled('IVA (%)', vat), labeled('Redondeo (hacia arriba)', round));
+  upd();
+  const ans = await modal(`Cotización · ${run.template}`, [g, out, el('p', 'note', `Material «${mat?.name || 'sin material'}» a ${money(pricePerSheet)} la hoja. Costo por hora en ⚙. Los extras se suman al costo antes del porcentaje.`)], [{label: 'Cerrar sin guardar precio', value: 'no'}, {label: run.order ? `Guardar en el pedido #${run.order}` : 'Crear pedido con este precio', value: 'yes', kind: 'primary'}]);
+  const res = upd();
+  S.settings.seriesPricing = {matMode: matMode.value, mode: mode.value, pct: Number(pct.value), discountPct: Number(disc.value), extraPerPiece: Number(exP.value), extraPerOrder: Number(exO.value), vatPct: Number(vat.value), roundTo: Number(round.value)};
+  if (mode.value === 'markup') S.settings.profit = Number(pct.value);
+  saveSettings();
+  if (ans !== 'yes' || !res) return;
+  run.price = {...res.q, material: res.m.cost, machine: res.machineCost, config: S.settings.seriesPricing};
+  for (const r2 of rep) { run.sheets[r2.k] ||= {status: 'por cortar', estimated: 0, real: 0, consumed: false, replacement: false}; run.sheets[r2.k].estimated = r2.seconds; run.sheets[r2.k].material = materialCost({mode: S.settings.seriesPricing.matMode, pricePerSheet, sheetArea, partArea: r2.partArea, stripArea: r2.stripArea, sheets: 1}).cost; }
+  let o = orders.find((x) => x.number === run.order);
+  if (!o) { o = {id: 'o' + Date.now().toString(36), created: Date.now(), number: orders.reduce((m, x) => Math.max(m, x.number || 0), 0) + 1, client: run.template.split(' · ')[1]?.replace(/ v\d+$/, '') || '', paid: 0, state: 'Por cortar'}; orders.unshift(o); run.order = o.number; }
+  Object.assign(o, {what: run.template, qty, price: res.q.total, seconds: secs, cost: res.q.base, run: run.id});
+  try { await lz.orders?.saveProject(o.id, serialize()); o.hasProject = true; } catch {}
+  await saveOrders(); paintOrders(); saveRuns();
+  toast(`Pedido #${o.number}: ${qty} piezas por ${money(res.q.total)}. Corta las hojas como siempre; cada hoja se registra al terminar.`, 'ok', 8000);
+}
+/** Seguimiento por pieza: estados, rechazos con reposición, fotos y estimado contra real. */
+async function seriesTrackDialog(run = activeRun()) {
+  if (!run) { toast('No hay una producción en serie activa.', 'info'); return; }
+  seriesSyncSheets(run);
+  const s = seriesSummary(run), box = el('div', 'series-track');
+  box.append(el('p', '', `${s.good} de ${s.ordered} buenas · ${s.pending} pendientes · ${s.rejected} rechazadas · ${s.toRepeat} por repetir${s.complete ? ' · pedido completo ✓' : ''}`));
+  box.append(el('p', 'note', `Hojas consumidas: ${s.sheetsConsumed} (${money(s.materialCost)} de material${s.replacementCost ? `, ${money(s.replacementCost)} de reposición que no se cobra` : ''}). Tiempo real ${fmtTime(s.real)} contra estimado ${fmtTime(s.estimated)}.${s.charged != null ? ` Cobro al cliente: ${money(s.charged)} (una sola vez).` : ''}`));
+  const st = el('table', 'samples'), hr = el('tr'); for (const h of ['Hoja', 'Estado', 'Piezas', 'Estimado', 'Real']) hr.append(el('th', '', h)); st.append(hr);
+  for (const [k, sh] of Object.entries(run.sheets).sort((a, b) => a[0] - b[0])) { const tr = el('tr'); for (const v of [`${Number(k) + 1}${sh.replacement ? ' (reposición)' : ''}`, sh.status, run.pieces.filter((p) => p.sheet === Number(k)).length, fmtTime(sh.estimated || 0), sh.real ? fmtTime(sh.real) : '—']) tr.append(el('td', '', String(v))); st.append(tr); }
+  const pt = el('table', 'samples'), ph = el('tr'); for (const h of ['', 'Folio', 'Nombre', 'Hoja', 'Estado']) ph.append(el('th', '', h)); pt.append(ph);
+  const checks = new Map();
+  for (const p of run.pieces) { const tr = el('tr'), c = el('input'); c.type = 'checkbox'; c.disabled = p.status !== 'terminada'; checks.set(p.id, c); const td = el('td'); td.append(c); tr.append(td); for (const v of [p.folio, p.name + (p.repeatOf ? ' (reposición)' : ''), p.sheet == null ? '—' : p.sheet + 1, PIECE_STATES[p.status]]) tr.append(el('td', '', String(v))); pt.append(tr); }
+  const w1 = el('div', 'samples-wrap'); w1.append(st); const w2 = el('div', 'samples-wrap'); w2.append(pt);
+  const reason = el('input'); reason.type = 'text'; reason.placeholder = 'Motivo del rechazo (p. ej. quemado, desfasado)';
+  const photo = el('input'); photo.type = 'file'; photo.accept = 'image/*';
+  box.append(w1, w2, labeled('Motivo para las marcadas', reason), labeled('Foto del resultado (se guarda en el historial)', photo));
+  const ans = await modal(`Producción · ${run.template}${run.order ? ` · pedido #${run.order}` : ''}`, [box], [{label: 'Cerrar', value: 'no'}, {label: 'Guardar foto', value: 'photo'}, {label: 'Rechazar marcadas y preparar reposición', value: 'reject', kind: 'primary'}]);
+  if (photo.files[0]) { const ph2 = await shrinkPhoto(photo.files[0]).catch(() => ''); if (ph2) { run.photos.push({at: Date.now(), data: ph2}); addHistory({date: Date.now(), name: `${run.template}: foto del resultado`, result: 'foto', seconds: 0, estimated: 0, simulation: false, material: currentMaterial()?.name || '', photo: ph2, run: run.id}); saveRuns(); toast('Foto guardada en el historial.', 'ok'); } }
+  if (ans !== 'reject') return;
+  const ids = [...checks.entries()].filter(([, c]) => c.checked).map(([id]) => id);
+  if (!ids.length) { toast('Marca las piezas rechazadas.', 'info'); return; }
+  const reps = seriesReject(run, ids, reason.value.trim());
+  // Reposición: mismas piezas a la bandeja, en una hoja nueva al acomodar.
+  commit();
+  const next = Math.max(-1, ...S.instances.map((i) => i.sheet)) + 1;
+  for (const r2 of reps) { const orig = run.pieces.find((p) => p.id === r2.repeatOf), inst = S.instances.find((i) => i.id === orig?.inst); if (!inst) continue; const n = {id: uid('i'), part: inst.part, sheet: -1, x: 0, y: 0, rot: 0, runPiece: r2.id}; S.instances.push(n); r2.inst = n.id; }
+  saveRuns(); refreshAll();
+  // Solo las reposiciones se acomodan, en hojas nuevas; lo ya cortado no se toca.
+  startNesting({only: new Set(reps.map((r2) => r2.inst)), toSheet: next});
+  for (let i = 0; i < 2400 && !S.nesting; i++) await new Promise((r3) => setTimeout(r3, 50));
+  while (S.nesting) await new Promise((r3) => setTimeout(r3, 200));
+  seriesSyncSheets(run);
+  for (const r2 of reps) if (r2.sheet != null) { const sh = run.sheets[r2.sheet]; sh.replacement = true; sh.estimated = sheetsReport().find((x) => x.k === r2.sheet)?.seconds || 0; }
+  saveRuns(); S.sheet = next; refreshAll(); view.fit();
+  toast(`${reps.length} reposición(es) en la hoja ${next + 1}. Córtala cuando quieras: no cambia el precio del pedido.`, 'ok', 9000);
+}
+/** Al terminar un corte real: registra la hoja en la producción activa (una vez por trabajo). */
+function seriesAfterJob({result, seconds, estimated, simulation, meta}) {
+  const run = activeRun(); if (!run || simulation || meta?.sheet === undefined) return;
+  seriesSyncSheets(run);
+  const k = meta.sheet, sh = run.sheets[k]; if (!sh) return;
+  const pending = run.pieces.filter((p) => p.sheet === k && ['repetir'].includes(p.status)).length;
+  if (pending) sh.replacement = true;
+  if (sh.material == null) { const r2 = sheetsReport().find((x) => x.k === k), cfg = S.settings.seriesPricing || {matMode: 'franja'}, sb = sheetBox(); sh.material = r2 ? materialCost({mode: cfg.matMode, pricePerSheet: Number(currentMaterial()?.price) || 0, sheetArea: sb.width * sb.height, partArea: r2.partArea, stripArea: r2.stripArea, sheets: 1}).cost : 0; }
+  const ok = sheetResult(run, k, {jobId: machine.job?.id || `job-${Date.now()}`, result: result === 'cancelled' ? 'cancelled' : 'completed', seconds, estimated, materialCost: sh.material || 0});
+  if (ok) { saveRuns(); const s = seriesSummary(run); toast(`Producción: hoja ${k + 1} ${result === 'cancelled' ? 'interrumpida (sus piezas siguen pendientes)' : 'registrada'} · ${s.good}/${s.ordered} buenas.`, result === 'cancelled' ? 'warn' : 'ok', 7000); }
 }
 /** Usar un retazo como hoja (o volver a la hoja completa). */
 function useOffcut(o) {
@@ -1728,8 +1949,14 @@ async function offcutAfterJob(result) {
   const ans = await modal('¿Se usó el retazo?', [el('p', '', `El trabajo terminó sobre el retazo «${offcutName(o)}». ¿Lo marco como usado en el inventario?`), el('p', 'note', 'Solo se descuenta una vez. Si te sobró un pedazo útil, regístralo como retazo nuevo.')], [{label: 'Todavía no', value: 'no'}, {label: 'Sí, marcar como usado', value: 'yes', kind: 'primary'}]);
   if (ans === 'yes' && offcuts.consume(o.id, machine.job?.id || 'trabajo')) { useOffcut(null); toast('Retazo marcado como usado.', 'ok'); }
 }
-function applyNest(r, {fill}) {
+function applyNest(r, {fill, only = null, toSheet = 0}) {
   commit();
+  if (only) {
+    // Solo las instancias indicadas, en hojas nuevas a partir de toSheet; el resto se queda igual.
+    const pool = new Map(); for (const i of S.instances) if (only.has(i.id)) { if (!pool.has(i.part)) pool.set(i.part, []); pool.get(i.part).push(i); }
+    for (const p of r.placements) { const inst = pool.get(p.key)?.shift(); if (inst) Object.assign(inst, {sheet: toSheet + p.sheet, x: p.x, y: p.y, rot: p.deg}); }
+    refreshAll(); return;
+  }
   if (fill) {
     // Llenar: se reemplazan las piezas de la hoja actual por el llenado.
     S.instances = S.instances.filter((i) => i.sheet !== S.sheet || i.locked);
@@ -2717,6 +2944,7 @@ let queue = null;
 function onJobDone({result, seconds, estimated, simulation, meta}) {
   resumeFinished(result);
   setTimeout(() => offcutAfterJob(simulation ? 'simulated' : result), 1500);
+  try { seriesAfterJob({result, seconds, estimated, simulation, meta}); } catch (e) { logErr('serie', e); }
   if (result !== 'cancelled') chime();
   const name = meta?.name || 'Trabajo', cost = meta?.sheet !== undefined ? sheetCost(seconds, meta.sheet) : null;
   addHistory({date: Date.now(), name, result, seconds, estimated, simulation, material: currentMaterial()?.name || '', cost: cost ? cost.total : null});
@@ -3388,7 +3616,7 @@ function commandList() {
     ['Grabar por zonas (activar / desactivar)', 'Grabado', () => { const c = $('engraveZones'); c.checked = !c.checked; c.dispatchEvent(new Event('change')); toast(`Grabar por zonas: ${c.checked ? 'activado' : 'desactivado'}.`, 'info'); }],
     ['Plantilla de parche para gorra…', 'Herramientas', () => capTemplateDialog()], ['Hacer una caja (Box)', 'Secciones', () => document.querySelector('.rail-btn[data-view=box]')?.click()],
     ['Texto variable y numeración (nombres, folios)…', 'Herramientas', () => variableTextDialog()], ['Comparar tramados de una foto…', 'Imagen', () => ditherCompareDialog()], ['Ajustar imagen (brillo, contraste, nitidez)…', 'Imagen', () => imageAdjustDialog()],
-    ['Panel de capas', 'Ver', () => rightTab('blkLayers')], ['Retazos (sobrantes)…', 'Acomodo', () => offcutsDialog()], ['Bloquear o liberar la selección', 'Acomodo', () => toggleLock()], ['Panel Posicionar', 'Ver', () => rightTab('blkLaser')], ['Panel Máquina', 'Ver', () => rightTab('blkMachine')], ['Panel Producción', 'Ver', () => { rightTab('blkProd'); paintProd(); }], ['Pantalla completa (F11)', 'Ver', () => toggleFullscreen()]];
+    ['Panel de capas', 'Ver', () => rightTab('blkLayers')], ['Retazos (sobrantes)…', 'Acomodo', () => offcutsDialog()], ['Producción en serie (CSV / XLSX)…', 'Pedidos', () => seriesDialog()], ['Seguimiento de la producción', 'Pedidos', () => seriesTrackDialog()], ['Bloquear o liberar la selección', 'Acomodo', () => toggleLock()], ['Panel Posicionar', 'Ver', () => rightTab('blkLaser')], ['Panel Máquina', 'Ver', () => rightTab('blkMachine')], ['Panel Producción', 'Ver', () => { rightTab('blkProd'); paintProd(); }], ['Pantalla completa (F11)', 'Ver', () => toggleFullscreen()]];
   for (const [label, group, run, off] of extra) out.push({label, group, key: '', run, off});
   return out;
 }
@@ -3862,6 +4090,7 @@ function initTabs() {
   window.addEventListener('focus', () => { if (!machine.busy) machine.probe().catch(() => {}); });
   $('btnRemote2').onclick = () => remoteDialog();
   $('btnOffcuts').onclick = () => offcutsDialog(); paintOffcutNote();
+  $('btnSeries').onclick = () => seriesDialog(); $('btnSeriesTrack').onclick = () => seriesTrackDialog();
   $('btnSimToggle').onclick = () => { const c = (S.settings.liveSim ||= {open: true, speed: 'auto'}); c.open = !c.open; saveSettings(); liveSim?.refresh(); liveSim?.schedule(); };
   $('btnPreview3').onclick = () => $('btnPreview2').click();
   $('rtProd').addEventListener('click', () => { paintMaint(); paintProd(); });
@@ -4105,5 +4334,5 @@ function devBridge() {
     session: {save: async (t) => { session = t; }, load: async () => null}, app: {onBeforeClose() {}, close() {}, version: async () => 'dev'}};
 }
 
-window.__lznest = {dlg: {textDialog, openSettings, traceDialog, offsetDialog, arrayDialog, probetaDialog, quoteDialog, orderDialog, cameraCalibrate, cameraToggle}, S, paintSelection: () => paintSelection(), selBounds: () => selectionBounds(), importFiles, startNesting, buildJob, machine, applyRemote, offcuts, useOffcut, offcutAfterJob, toggleLock, problems, view, serialize, load, copySelection, pasteClip, compensate: compensateCut, setLive: (v) => { liveOverride = v; }};
+window.__lznest = {dlg: {textDialog, openSettings, traceDialog, offsetDialog, arrayDialog, probetaDialog, quoteDialog, orderDialog, cameraCalibrate, cameraToggle}, S, paintSelection: () => paintSelection(), selBounds: () => selectionBounds(), importFiles, startNesting, buildJob, machine, applyRemote, offcuts, useOffcut, offcutAfterJob, toggleLock, seriesDialog, seriesTrackDialog, seriesAfterJob, activeRun, problems, view, serialize, load, copySelection, pasteClip, compensate: compensateCut, setLive: (v) => { liveOverride = v; }};
 boot();

@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.33.0",
+ "version": "1.34.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,8 +12,8 @@
    "size": 4241
   },
   "package.json": {
-   "sha256": "20c82e9e5c9497c351a6dfe38c5821e44643d5d675500b0a9c809ee6737fd931",
-   "size": 2116
+   "sha256": "6917aee5e958dc5727284317ac1778900e85b3e4738f8b91283dcb2f9f9fedb4",
+   "size": 2145
   },
   "build/icon.png": {
    "sha256": "cb800ac604edf3a9452176bb8df50a41e2ac27ba7a0e5935c519aa68449ba539",
@@ -24,8 +24,8 @@
    "size": 1140
   },
   "renderer/app.js": {
-   "sha256": "8b1119dc7bd62d4f2591cf0ccdcddcfb3a287349adad2805213644899ef192fb",
-   "size": 345210
+   "sha256": "5d5e46340828225ace62e7390b366b3b06b62fd2db91555205189f4ad5e0a2f4",
+   "size": 371539
   },
   "renderer/boxgen/altar-model.js": {
    "sha256": "f07ce94b371551b7f942b6fff74965771d0112657d216dbcdfb2d9fdc37311a2",
@@ -144,15 +144,15 @@
    "size": 27766
   },
   "renderer/changelog.js": {
-   "sha256": "e86c8102e789f9273dea3edb681f4d471ba997be19a26408fac7df84ef10d561",
-   "size": 5637
+   "sha256": "3b9b7fa300406789c1d82f0815a9ae7d9072403142d1f27ec53da386d8787128",
+   "size": 6717
   },
   "renderer/connector/__pycache__/operations.cpython-313.pyc": {
-   "sha256": "f975c2ceed990da2e68aadb669c37805529642059f6e3c0a01ab800945378461",
+   "sha256": "cb645fbee972b345c4f22427a485b15abbda6255efdb2951b4e2a69a9e6f8bf7",
    "size": 18180
   },
   "renderer/connector/__pycache__/registration.cpython-313.pyc": {
-   "sha256": "ac68de878efa6fc2050c7dd917ca368290387cded82729f7cb130597660274de",
+   "sha256": "2b8f1b2542db5335aed8ab76ab29842264b70dbaee3d8a0f0e72620acc859d56",
    "size": 5179
   },
   "renderer/connector/background.pyw": {
@@ -192,8 +192,8 @@
    "size": 2242
   },
   "renderer/index.html": {
-   "sha256": "0fdcafd4f1f47db7e14d72af8b5c81b9187cce48989207972c37e55332155027",
-   "size": 45913
+   "sha256": "3b72edceacaee9747d88aff7f7c571fb456dd0620c04ec29bfbcd224ae1be9a3",
+   "size": 46208
   },
   "renderer/job-extra.js": {
    "sha256": "93c86ef23fbf4f7d1f1e1488d7a9296d46c97bebf9045dd0447823450a86cb3f",
@@ -224,8 +224,8 @@
    "size": 5779
   },
   "renderer/modern.css": {
-   "sha256": "c9940c91ac5a170ded2cf572b83c3eb6942abfea92e3570bf0648d9d727ac370",
-   "size": 22877
+   "sha256": "c26796753a36c3eff5d45a8ed9dd213976adfb91e290bd3953a4918b08a30824",
+   "size": 23355
   },
   "renderer/nest-core.js": {
    "sha256": "ce67c26f61133394532df0b016356d06ff3f844e0648e9a4be3a436039ede9a6",
@@ -303,6 +303,10 @@
    "sha256": "e93f2f9d5277e66d9ff77aaccbadcbb011341c26c0519ed1c88cf4ee6bf6abd6",
    "size": 5000
   },
+  "renderer/series.js": {
+   "sha256": "40b412cad8438124d668adcc421419b63d5106f30a9dc7a9a561ae2416536244",
+   "size": 15365
+  },
   "renderer/shell.js": {
    "sha256": "9405fc7a29234293184334d265dee2f3412a362559b33ac4280abc004695df40",
    "size": 14984
@@ -356,6 +360,6 @@
    "size": 51907
   }
  },
- "notes": "1.33: retazos, piezas fijas y comparar acomodos",
- "published": "2026-12-18T11:15:46.085Z"
+ "notes": "1.34: producción en serie y cotización",
+ "published": "2026-12-18T11:27:39.233Z"
 }
