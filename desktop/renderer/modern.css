@@ -222,3 +222,17 @@ body.focus-mode .layout { grid-template-columns: 1fr !important; }
 #blkMachine[hidden], #blkProd[hidden] { display: none; }
 #blkLaser .blk-head, #blkMachine .blk-head, #blkProd .blk-head, #blkLayers .blk-head { margin: 0 -12px; }
 @media (max-width: 1400px) { .save-top #saveState { display: none; } .save-top.dirty::after { content: '•'; color: var(--hi, #c1f542); } .brand > span { display: none; } }
+
+/* Etapa 4: revisión del diseño */
+.review-list { display: grid; gap: 6px; margin: 4px 0 8px; }
+.rv-item { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--line, #2c3036); border-left-width: 3px; font-size: 12.5px; }
+.rv-item.error { border-left-color: var(--err, #ef4444); } .rv-item.warn { border-left-color: var(--warn, #f59e0b); } .rv-item.info { border-left-color: var(--sel, #38bdf8); }
+.rv-item .sev { font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.rv-item.error .sev { color: var(--err, #ef4444); } .rv-item.warn .sev { color: var(--warn, #f59e0b); } .rv-item.info .sev { color: var(--sel, #38bdf8); }
+.rv-item .who { color: var(--muted, #a1a1aa); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-item p { grid-column: 1 / -1; margin: 2px 0; }
+.rv-item .acts { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; }
+.rv-item .acts .btn { min-height: 28px; padding: 0 10px; font-size: 12px; }
+.rv-ok { font-size: 12.5px; color: #86efac; }
+.rv-count { margin-left: 6px; color: var(--muted, #a1a1aa); font-weight: 500; }
+.fix-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .fix-compare figure { margin: 0; text-align: center; } .fix-compare svg { width: 100%; height: 180px; background: #fff; border-radius: 8px; } .fix-compare figcaption { font-size: 12px; color: var(--muted, #a1a1aa); margin-top: 4px; }

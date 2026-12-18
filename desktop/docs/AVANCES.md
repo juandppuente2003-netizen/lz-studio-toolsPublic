@@ -69,3 +69,21 @@ Resoluciones verificadas (Linux + Xvfb, escalado emulado con --force-device-scal
    1366×768, 1440×900, 1920×1080 al 100 %, 1920×1080 al 125 % (1536×864 lógicos) y al 150 % (1280×720 lógicos).
    Sin textos recortados detectados ni errores de JavaScript. Celular: 360, 390 y 430 px vertical y 844×390 horizontal.
 🟡 Falta verificar en Windows 10/11 real con escalado del sistema y en un iPhone/Android real.
+
+## Etapa 4 · Revisión de diseños y trayectorias · 1.32.0
+✅ `renderer/review.js`: duplicados (sin importar inicio ni sentido), tramos compartidos, contornos de corte abiertos
+   (casi cerrados ≤ 0.5 mm con corrección; abiertos mayores como nota, porque pueden ser ranuras), geometría degenerada,
+   detalles menores que el kerf, piezas encimadas o fuera de la hoja y capas activas sin parámetros válidos. Las líneas
+   abiertas de marcado no se reportan. Un mismo problema en todas las copias se reporta una vez («en N copias»).
+✅ Cada hallazgo: pieza, hoja, gravedad, motivo y acción. «Ver» selecciona y acerca la vista con un recuadro;
+   «Corregir» (cerrar contorno, quitar repetido o trazo sin largo) muestra antes/después, pide confirmación y se deshace.
+✅ Cortes compartidos: YA existía el optimizador de cortes (`lib/cut-optimizer.js`, el de Box) que los une dentro de la
+   capa de corte y verifica que no se pierda ningún tramo. No se duplicó: la revisión informa cuánto se ahorra en las
+   trayectorias finales (después de kerf y puentes). Con kerf > 0 las piezas ya no comparten orillas. Con puentes se avisa.
+✅ `renderer/toolpath.js`: estimación RELATIVA de calor por cercanía y tiempo entre recorridos (sin temperaturas) y
+   capa en el lienzo; `smartOrder(..., {spread})`: orden alternado entre piezas que respeta adentro → contorno.
+   Se muestra el pico relativo de ambos órdenes y cuánto traslado extra cuesta (puede no haber mejora).
+Pruebas: `test/review.test.mjs` (en `npm test`); `test/e2e-stage4.mjs` (14 OK: detección, corrección con confirmación,
+deshacer, 320 → 280 mm en trayectorias finales con el optimizador, orden alternado sin perder corte, sin errores JS).
+🟡 Pendiente de validar en material: si el orden alternado reduce de verdad deformación o quemado (no hay medición).
+⏳ No se implementó unir cortes en la capa de marcado (el optimizador existente trabaja en la de corte).
