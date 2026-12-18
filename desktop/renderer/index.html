@@ -406,17 +406,15 @@
       </details>
       <details class="sec card" id="secPlace" open><summary>Colocar diseño</summary>
         <div class="place" id="placeBox">
+          <span class="place-step">Visitar un punto · el diseño no se mueve</span>
+          <p class="place-hint">Pica un punto y el cabezal va ahí (sin láser). El punto marcado es donde empieza el diseño.</p>
           <div class="place-row">
-            <div><span class="place-step">Visitar un punto · el diseño no se mueve</span><div class="place-pad" id="placePad" aria-label="Llevar el cabezal a un punto del diseño">
+            <div class="place-pad" id="placePad" aria-label="Llevar el cabezal a un punto del diseño">
               <button class="btn" data-f="0,0" title="Esquina superior izquierda"><i class="pp tl"></i></button><button class="btn" data-f="0.5,0" title="Centro de arriba"><i class="pp t"></i></button><button class="btn" data-f="1,0" title="Esquina superior derecha"><i class="pp tr"></i></button>
               <button class="btn" data-f="0,0.5" title="Centro de la izquierda"><i class="pp l"></i></button><button class="btn" data-f="0.5,0.5" title="Centro del diseño"><i class="pp c"></i></button><button class="btn" data-f="1,0.5" title="Centro de la derecha"><i class="pp r"></i></button>
               <button class="btn" data-f="0,1" title="Esquina inferior izquierda"><i class="pp bl"></i></button><button class="btn" data-f="0.5,1" title="Centro de abajo"><i class="pp b"></i></button><button class="btn" data-f="1,1" title="Esquina inferior derecha"><i class="pp br"></i></button>
             </div>
-            </div>
-            <div class="stack place-side">
-              <p class="place-hint"><b>Ir a un punto</b>La esquina de arriba a la izquierda es donde está el inicio. Pica otro punto y el cabezal va ahí; el diseño no se mueve.</p>
-              <select id="refPoint" hidden aria-hidden="true"><option value="0,0">Superior izquierda</option></select>
-            </div>
+            <select id="refPoint" hidden aria-hidden="true"><option value="0,0">Superior izquierda</option></select>
           </div>
           <span class="place-step">Fijar el inicio · el diseño empieza aquí</span>
           <button class="btn wide" id="placeHere" data-icon="crosshair" title="La esquina superior izquierda del diseño queda donde está ahora el cabezal">Fijar inicio aquí</button>
