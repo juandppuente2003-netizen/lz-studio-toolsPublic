@@ -202,7 +202,7 @@ const boxOf = (pts) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = 
  * ese contorno, y las piezas se recorren por cercanía. Así una pieza nunca se suelta antes de terminar sus huecos,
  * y el cabezal no cruza la hoja de ida y vuelta. Cada anillo empieza en su vértice más cercano.
  */
-export function smartOrder(paths, origin = [0, 0]) {
+export function smartOrder(paths, origin = [0, 0], {spread = false} = {}) {
   const items = paths.map((p, i) => ({p, i, box: boxOf(p.points), closed: !!p.closed && p.points.length > 2}));
   for (const it of items) {
     let parent = null;
@@ -227,11 +227,15 @@ export function smartOrder(paths, origin = [0, 0]) {
     else if (dist2(at, pts.at(-1)) < dist2(at, pts[0])) pts = pts.slice().reverse();
     out.push({...it.p, points: pts}); at = it.closed ? pts[0] : pts.at(-1);
   };
-  const rest = [...groups.entries()];
+  const rest = [...groups.entries()], recent = [];
+  const centerOf = (list) => { let x = 0, y = 0; for (const it of list) { x += (it.box.x0 + it.box.x1) / 2; y += (it.box.y0 + it.box.y1) / 2; } return [x / list.length, y / list.length]; };
   while (rest.length) {
-    // Siguiente pieza: la que tenga algo más cerca del cabezal.
+    // Siguiente pieza: la que tenga algo más cerca del cabezal. Con «spread» (repartir el calor): la que quede más
+    // lejos de las últimas piezas cortadas; dentro de cada pieza se respeta lo de adentro antes que el contorno.
     let bi = 0, bd = Infinity;
-    rest.forEach(([, list], i) => { for (const it of list) for (const v of [it.p.points[0], it.p.points.at(-1)]) { const d = dist2(at, v); if (d < bd) { bd = d; bi = i; } } });
+    if (spread && recent.length) { let best = -1; rest.forEach(([, list], i) => { const c = centerOf(list), d = Math.min(...recent.map((r) => dist2(c, r))); if (d > best) { best = d; bi = i; } }); }
+    else rest.forEach(([, list], i) => { for (const it of list) for (const v of [it.p.points[0], it.p.points.at(-1)]) { const d = dist2(at, v); if (d < bd) { bd = d; bi = i; } } });
+    if (spread) { recent.push(centerOf(rest[bi][1])); if (recent.length > 3) recent.shift(); }
     const [, list] = rest.splice(bi, 1)[0];
     // Dentro de la pieza: de lo más profundo a lo de afuera; en cada nivel, por cercanía.
     const levels = new Map(); for (const it of list) { const d = depth(it); if (!levels.has(d)) levels.set(d, []); levels.get(d).push(it); }

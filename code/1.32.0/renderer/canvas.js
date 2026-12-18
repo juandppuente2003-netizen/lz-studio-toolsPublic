@@ -169,6 +169,13 @@ export function createView(canvas, host) {
       ctx.strokeStyle = '#4ea3ff'; ctx.lineWidth = 1.5 * px;
       ctx.beginPath(); ctx.arc(head[0], head[1], 4 * px, 0, Math.PI * 2); ctx.moveTo(head[0] - 9 * px, head[1]); ctx.lineTo(head[0] + 9 * px, head[1]); ctx.moveTo(head[0], head[1] - 9 * px); ctx.lineTo(head[0], head[1] + 9 * px); ctx.stroke();
     }
+    // Concentración de calor RELATIVA (estimación por cercanía y tiempo entre recorridos; no es temperatura).
+    const heat = host.heat?.();
+    if (heat?.points?.length && heat.max > 0) {
+      for (const [x, y, h] of heat.points) { const t = h / heat.max; if (t < 0.15) continue; ctx.fillStyle = t > 0.6 ? `rgba(239,68,68,${0.25 + 0.5 * t})` : `rgba(245,158,11,${0.15 + 0.4 * t})`; ctx.beginPath(); ctx.arc(x, y, (1.2 + 1.8 * t) * Math.max(px * 2, 0.6), 0, Math.PI * 2); ctx.fill(); }
+    }
+    const hl = host.highlight?.();
+    if (hl) { ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2 * px; ctx.setLineDash([5 * px, 3 * px]); ctx.strokeRect(hl.x - 2, hl.y - 2, hl.width + 4, hl.height + 4); ctx.setLineDash([]); }
     // Referencia de inicio real del trabajo (donde empieza el diseño en la máquina).
     const sr = host.startRef?.();
     if (sr) {
@@ -353,8 +360,16 @@ export function createView(canvas, host) {
   window.addEventListener('keydown', (e) => { if (e.code === 'Space' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) { spaceDown = true; canvas.style.cursor = 'grab'; e.preventDefault(); } });
   window.addEventListener('keyup', (e) => { if (e.code === 'Space') { spaceDown = false; canvas.style.cursor = 'default'; } });
 
+  /** Acerca la vista a un rectángulo de la cama (mm), con margen. */
+  function zoomTo(b, pad = 0.25) {
+    const r = canvas.getBoundingClientRect(); if (!r.width || !b) return;
+    const w = Math.max(b.width, 4) * (1 + 2 * pad), h = Math.max(b.height, 4) * (1 + 2 * pad);
+    view.zoom = Math.min(r.width / w, r.height / h, 40);
+    view.panX = r.width / 2 - (b.x + b.width / 2) * view.zoom; view.panY = r.height / 2 - (b.y + b.height / 2) * view.zoom;
+    view.fitted = false; host.onZoom?.(view.zoom); redraw();
+  }
   return {
-    redraw, fit, toMm,
+    redraw, fit, toMm, zoomTo,
     clientToMm: (x, y) => toMm({clientX: x, clientY: y}),
     setGhost(items) { ghost = items; redraw(); },
     setTool(t) { tool = t; if (t !== 'measure') measure = null; canvas.style.cursor = t === 'hand' ? 'grab' : t === 'measure' ? 'crosshair' : 'default'; redraw(); },

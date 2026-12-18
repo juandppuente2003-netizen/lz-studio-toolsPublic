@@ -317,6 +317,12 @@
         <label class="check" title="Si el grabado tiene partes separadas (un logo y un nombre), graba una completa y luego la otra."><input type="checkbox" id="engraveParts"> Grabar por partes (logo, luego nombre)</label>
         <label class="check" title="Parte el grabado en columnas para que el láser no barra los huecos entre figuras. Solo se usa si ahorra tiempo."><input type="checkbox" id="engraveZones"> Grabar por zonas (no barre los huecos)</label>
       </details>
+      <details class="sec card" id="secReview" open><summary><span data-icon="scan-line"></span>Revisión del diseño <small class="rv-count" id="reviewCount"></small></summary>
+        <div class="review-list" id="reviewList"></div>
+        <label class="check" title="Alterna piezas lejanas para que el calor no se junte en una zona. Dentro de cada pieza se respeta: primero lo de adentro, al final el contorno."><input type="checkbox" id="spreadOrder"> Orden alternado: repartir el calor</label>
+        <label class="check" title="Dónde se juntan recorridos cercanos en poco tiempo. Es una comparación relativa, no una temperatura."><input type="checkbox" id="heatView"> Ver concentración de calor (estimación relativa)</label>
+        <p class="note" id="pathStats"></p>
+      </details>
       <p class="note" id="colorNote" hidden></p>
       <div class="ignored" id="ignoredColors"></div>
     </section>

@@ -11,6 +11,8 @@ import {runNesting, autoThreads} from './nesting.js';
 import {createView} from './canvas.js';
 import {createMachine} from './machine.js';
 import {effectiveStep, interleavePlan, describeStep, motorUnits} from './resolution.js';
+import {reviewDesign, applyFix} from './review.js';
+import {heatEstimate, travelMm, pathLength} from './toolpath.js';
 import {migrateRotary, switchAccessory, accessoryOf, activeProfile, rotaryChecks, chuckScale, ACCESSORIES, storeActive} from './rotary-profiles.js';
 import {jobHash, PHASES, LIVE, ago} from './remote/job-state.js';
 import {initShell} from './shell.js';
@@ -196,6 +198,8 @@ const view = createView($('view'), {
   problems,
   head: () => machine?.head(),
   startRef: () => startRef(),
+  heat: () => heatForView(),
+  highlight: () => reviewHL,
   locked: () => !!S.nesting,
   select(ids) { S.selection = new Set(ids); paintSelection(); },
   toggleSelect(id) { S.selection.has(id) ? S.selection.delete(id) : S.selection.add(id); paintSelection(); },
@@ -1666,6 +1670,7 @@ function initFields() {
   $('btnRotaryModel').onclick = () => { const p = activeProfile(S.settings.rotary), r = S.settings.rotary, name = $('rotaryModel').value.trim().slice(0, 60); if (!p || !name || !(r.diameter > 0)) { toast('Escribe el nombre del modelo y el diámetro de la zona grabada.', 'warn'); return; } p.models = [...(p.models || []).filter((m) => m.name !== name), {name, diameter: r.diameter}].slice(-30); p.model = name; saveSettings(); paintRotary(); toast(`Modelo «${name}» guardado con Ø ${r.diameter} mm.`, 'ok'); };
   $('rotaryDir').onchange = () => { const p = activeProfile(S.settings.rotary); if (!p) return; p.direction = $('rotaryDir').value === 'inverse' ? 'inverse' : 'normal'; saveSettings(); afterSettings(); };
   $('btnRotarySample').onclick = rotarySampleDialog;
+  for (const id of ['spreadOrder', 'heatView']) $(id).onchange = () => { S.settings[id] = $(id).checked; saveSettings(); if (id !== 'heatView') { markDirty(); scheduleAnalysis(); } paintPathStats(); view.redraw(); };
   $('btnRotaryTest').onclick = addRotaryTest;
   $('btnRotarySheet').onclick = rotarySheet;
   $('btnRotaryCalc').onclick = rotaryCalc;
@@ -1858,6 +1863,82 @@ function analyzeSheet() {
   const eng = opById(FIXED.raster);
   if (eng.enabled && !eng.engrave?.halftone && design.images.length) box.append(el('div', 'warn', 'Hay fotos en la hoja: activa «Medio tono» en Configuración de grabado para que salgan con sombras.'));
   for (const w of a.warnings) box.append(el('div', 'warn', w));
+  paintReview(); schedulePathStats();
+}
+
+/* ------------------------------------------------------------ revisión del diseño y trayectorias */
+let reviewFindings = [], reviewHL = null, pathStats = null, pathTimer = null;
+function reviewNow() {
+  const design = currentBedDesign(S.sheet, {forMachine: false}); if (!design) return [];
+  const inst = sheetInstances(), bad = problems();
+  const pieces = inst.map((i) => { const p = partById.get(i.part); const b = p ? instanceBounds(p.geom, i) : null; return {name: p?.name || 'Pieza', partId: i.part, instId: i.id, bbox: b ? {x: b.x + S.settings.sheet.x, y: b.y + S.settings.sheet.y, width: b.width, height: b.height} : null}; });
+  const overlapping = new Set(inst.map((i, k) => (bad.has(i.id) ? k : -1)).filter((k) => k >= 0));
+  const ops = S.plan.operations.map((o) => ({id: o.id, name: o.name, type: o.type, enabled: o.enabled, count: roleCounts[OP_ROLE[o.id]] || 0, speed: o.speed, passes: o.passes, power: o.power}));
+  return reviewDesign({design, pieces, sheet: S.sheet, kerf: Number(S.settings.kerf) || 0, ops, board: S.settings.board, overlapping, tabs: !!S.settings.tabs?.enabled});
+}
+function paintReview() {
+  if (!$('reviewList')) return;
+  try { reviewFindings = reviewNow(); } catch (e) { logErr('revisión', e); reviewFindings = []; }
+  const SEVN = {error: 'Error', warn: 'Aviso', info: 'Nota'};
+  $('reviewCount').textContent = reviewFindings.length ? `${reviewFindings.length}` : '';
+  $('reviewList').replaceChildren(...(reviewFindings.length ? reviewFindings.slice(0, 30).map((f) => {
+    const d = el('div', 'rv-item ' + f.sev); d.append(el('span', 'sev', SEVN[f.sev]), el('span', 'who', `${f.piece} · hoja ${f.sheet + 1}`), el('p', '', f.reason));
+    const acts = el('div', 'acts');
+    if (f.bbox || f.instIds?.length) { const b = el('button', 'btn', 'Ver'); b.type = 'button'; b.title = 'Acerca la vista y lo marca en el lienzo'; b.onclick = () => locateFinding(f); acts.append(b); }
+    if (f.fix) { const b = el('button', 'btn', f.action); b.type = 'button'; b.onclick = () => fixFinding(f); acts.append(b); }
+    else if (f.kind === 'params') { const b = el('button', 'btn', 'Ir a la capa'); b.type = 'button'; b.onclick = () => { rightTab('blkLayers'); document.querySelector(`.op3[data-op="${f.opId}"] .js-speed`)?.focus(); }; acts.append(b); }
+    else acts.append(el('small', 'muted', f.action));
+    d.append(acts); return d;
+  }) : [el('p', 'rv-ok', sheetInstances().length ? 'Sin problemas en esta hoja: contornos cerrados, sin duplicados, sin piezas encimadas y parámetros válidos.' : 'La hoja está vacía.')]));
+}
+function locateFinding(f) {
+  const inst = f.instIds?.filter(Boolean) || [];
+  if (inst.length) { S.selection.clear(); for (const id of inst) S.selection.add(id); paintSelection(); }
+  reviewHL = f.bbox ? {x: f.bbox.x, y: f.bbox.y, width: f.bbox.width, height: f.bbox.height} : null;
+  if (reviewHL) view.zoomTo(reviewHL); else view.redraw();
+  clearTimeout(locateFinding.t); locateFinding.t = setTimeout(() => { reviewHL = null; view.redraw(); }, 6000);
+}
+/** Corrige con comparación antes/después, confirmación y deshacer (Ctrl+Z). Cambia el diseño de la pieza (todas sus copias). */
+async function fixFinding(f) {
+  const part = partById.get(f.partId); if (!part) return;
+  const after = {...part.geom, elements: applyFix(part.geom.elements, f)};
+  const fig = (geom, cap) => { const g = el('figure'); const t = thumb(geom); t.setAttribute('viewBox', '-26 -26 52 52'); g.append(t, el('figcaption', '', cap)); return g; };
+  const cmp = el('div', 'fix-compare'); cmp.append(fig(part.geom, 'Antes'), fig(after, 'Después'));
+  const ok = await modal(`${f.action} · ${part.name}`, [el('p', '', f.reason), cmp, el('p', 'note', `Cambia el diseño de «${part.name}»${f.copies > 1 ? ` (sus ${f.copies} copias en la hoja)` : ''}. Puedes deshacer con Ctrl+Z.`)], [{label: 'Cancelar', value: 'no'}, {label: f.action, value: 'yes', kind: 'primary'}]);
+  if (ok !== 'yes') return;
+  commit(); part.geom = after; refreshAll(); scheduleAnalysis();
+  toast(`${f.action}: listo. Ctrl+Z para deshacer.`, 'ok');
+}
+/** Trayectorias finales de corte y marcado (después de kerf y puentes): unificar y orden alternado, sin construir el trabajo. */
+function computePathStats() {
+  const design = currentBedDesign(S.sheet, {forMachine: true}); if (!design) return null;
+  const kerf = Number(S.settings.kerf) || 0, tabs = S.settings.tabs;
+  const els = kerf > 0 || tabs?.enabled ? compensateCut(design.elements, {kerf, tabs, offset: offsetRing}) : design.elements;
+  const byOp = new Map();
+  for (const e of els) { const r = (e.stroke && colorRole(e.stroke.color)); if (r !== 'cut' && r !== 'engrave') continue; const op = opById(r === 'cut' ? FIXED.cut : FIXED.engrave); if (!op?.enabled) continue; if (!byOp.has(op)) byOp.set(op, []); for (const s of e.subpaths) if (s.points.length > 1) byOp.get(op).push({points: s.points, closed: !!s.closed}); }
+  const ordered = (spread) => [...byOp.entries()].map(([op, paths]) => ({op, paths: smartOrder(paths, [0, 0], {spread}), speed: op.speed, passes: op.passes || 1}));
+  const near = ordered(false), spread = ordered(true);
+  // Lo que el optimizador de cortes (job-ops, verificado) ya quita de las trayectorias finales.
+  const cutData = lastAnalysis?.ops.find((o) => o.op.id === FIXED.cut)?.data, cutOp = opById(FIXED.cut);
+  const savedMm = cutData?.savedMm || 0, savedS = cutOp?.speed ? savedMm / cutOp.speed * (cutOp.passes || 1) : 0, optimized = !!cutData?.optimized;
+  const hN = heatEstimate(near), hS = heatEstimate(spread);
+  const tN = near.reduce((t, o) => t + travelMm(o.paths), 0), tS = spread.reduce((t, o) => t + travelMm(o.paths), 0);
+  return {savedMm, savedS, optimized, heatNear: hN, heatSpread: hS, travelNear: tN, travelSpread: tS, cutMm: near.reduce((t, o) => t + o.paths.reduce((u, p) => u + pathLength(p), 0) * o.passes, 0)};
+}
+function schedulePathStats() { clearTimeout(pathTimer); pathTimer = setTimeout(() => { try { pathStats = computePathStats(); } catch (e) { logErr('trayectorias', e); pathStats = null; } paintPathStats(); view.redraw(); }, 500); }
+function paintPathStats() {
+  const p = $('pathStats'); if (!p) return;
+  $('spreadOrder').checked = !!S.settings.spreadOrder; $('heatView').checked = !!S.settings.heatView;
+  if (!pathStats) { p.textContent = ''; return; }
+  const lines = [];
+  lines.push(pathStats.savedMm > 0.5 ? `Trayectorias finales: el optimizador de cortes ya quita ${fmt(pathStats.savedMm, 1)} mm repetidos (≈ ${fmtTime(pathStats.savedS)}) y lo verifica antes de enviar.` : `Trayectorias finales: sin tramos de corte repetidos${Number(S.settings.kerf) > 0 ? ' (con el kerf, las piezas ya no comparten orillas)' : ''}.`);
+  const hn = pathStats.heatNear.max, hs = pathStats.heatSpread.max, dT = pathStats.travelSpread - pathStats.travelNear;
+  if (hn > 0) lines.push(`Calor relativo (pico): por cercanía ${fmt(hn, 2)} · alternado ${fmt(hs, 2)} (${hs < hn ? `${Math.round((1 - hs / hn) * 100)}% menos` : 'sin mejora'}), a cambio de ${fmt(Math.max(0, dT) / 1000, 2)} m más de traslado. Estimación relativa: no son temperaturas.`);
+  p.textContent = lines.join(' ');
+}
+function heatForView() {
+  if (!S.settings.heatView || !pathStats) return null;
+  return S.settings.spreadOrder ? pathStats.heatSpread : pathStats.heatNear;
 }
 
 /* ------------------------------------------------------------ barra inferior y pestaña Producción */
@@ -2037,7 +2118,7 @@ async function buildJob({bed, mode, origin, profile, preview = false}) {
     interleave(job, job.operations.map((w) => ({op: w.sourceOp || {}})));
   }
   // Orden inteligente: pieza por pieza, de adentro hacia afuera, y por cercanía.
-  if (S.settings.smartOrder !== false) { let at = [0, 0]; for (const op of job.operations) if (op.type === 'vector' && op.paths.length) { op.paths = smartOrder(op.paths, at); const l = op.paths.at(-1); at = l.closed ? l.points[0] : l.points.at(-1); } }
+  if (S.settings.smartOrder !== false) { let at = [0, 0]; for (const op of job.operations) if (op.type === 'vector' && op.paths.length) { op.paths = smartOrder(op.paths, at, {spread: !!S.settings.spreadOrder}); const l = op.paths.at(-1); at = l.closed ? l.points[0] : l.points.at(-1); } }
   Object.defineProperty(job, 'analysis', {value: a, enumerable: false});
   job.summarySeconds = a.seconds;
   if (wireOrigin) job.wireOrigin = wireOrigin;

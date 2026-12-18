@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.31.0",
+ "version": "1.32.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,8 +12,8 @@
    "size": 4241
   },
   "package.json": {
-   "sha256": "854d1702f9446655d82a1437cc78cd602cdd8ba464e0dca36688c53ae842d750",
-   "size": 2053
+   "sha256": "f5ecebc496f8dc76d8321d3bb1606b8c2f9cef7bfe663e66d7840638c98bb532",
+   "size": 2082
   },
   "build/icon.png": {
    "sha256": "cb800ac604edf3a9452176bb8df50a41e2ac27ba7a0e5935c519aa68449ba539",
@@ -24,8 +24,8 @@
    "size": 1140
   },
   "renderer/app.js": {
-   "sha256": "1784b5a837e9f04919745aad10b5f7b2bf671adb1935388a1eb0b3e03fcc4f41",
-   "size": 313096
+   "sha256": "ad4ef4db9e4b6c25f863c395c547f280c318e4319b42073a86d26328e3e50df4",
+   "size": 320854
   },
   "renderer/boxgen/altar-model.js": {
    "sha256": "f07ce94b371551b7f942b6fff74965771d0112657d216dbcdfb2d9fdc37311a2",
@@ -140,19 +140,19 @@
    "size": 3908
   },
   "renderer/canvas.js": {
-   "sha256": "5791a6ab1c5a2ed804c7660929a4fc067aaefca6ca67675f839abf474b982110",
-   "size": 25015
+   "sha256": "b171921feae33d2521811a9d0af3202c60332202f36af68e17db2cdc16436e80",
+   "size": 26267
   },
   "renderer/changelog.js": {
-   "sha256": "5301389d0b54a21ccfb61b05125466e6579a595a78b1058aeaf6bfec5ea79b8c",
-   "size": 4006
+   "sha256": "21400f1feeaa6255c13ff37d5e23a6e33de8b0c4d6774aa6ad266b41468cdfcc",
+   "size": 4774
   },
   "renderer/connector/__pycache__/operations.cpython-313.pyc": {
-   "sha256": "91c728c9cad1e0c878a5405aa9f779beeedfb11c1c3bdcfd39f2c1a20bb62544",
+   "sha256": "83e23cfaa8cf4e138f41649fc0f7a3c4072ef0270a23e1f34b7b039edd295c53",
    "size": 18180
   },
   "renderer/connector/__pycache__/registration.cpython-313.pyc": {
-   "sha256": "4c3b9f8cafc8a2f691abe6b6e1457937d7129f1db16a8ec7a6a4400559b64654",
+   "sha256": "8eb4bba60840c7177965679537eb39d6bbfd04180409a4133c3651955bb7c0d5",
    "size": 5179
   },
   "renderer/connector/background.pyw": {
@@ -192,12 +192,12 @@
    "size": 2242
   },
   "renderer/index.html": {
-   "sha256": "26be86a3d0a24c7b1f0324f43ffe03284560b092828035ac5709e86203b7f22b",
-   "size": 44838
+   "sha256": "d7a9e9ae135c584d62c9ac8d8c9b176feb1d741846cadf77bff07e48814637b4",
+   "size": 45635
   },
   "renderer/job-extra.js": {
-   "sha256": "c1fbcffbc381118b25e191e44ab02764c60b2798a75ae3589f4d89b793cb5f04",
-   "size": 26310
+   "sha256": "93c86ef23fbf4f7d1f1e1488d7a9296d46c97bebf9045dd0447823450a86cb3f",
+   "size": 27004
   },
   "renderer/lib/cut-optimizer.js": {
    "sha256": "97aa03cc16a30e1091c057da8e08def41e1d14e86127249947d7a2092abba0bd",
@@ -224,8 +224,8 @@
    "size": 5779
   },
   "renderer/modern.css": {
-   "sha256": "85cd0209d80d8aa2f9f3c74bc35bf5906fd46002b3a26f54ead79a1634c69fbe",
-   "size": 20133
+   "sha256": "be2d1d7dd076f22a86bbd6f9f1c902fa8b6c7e36fd1b51bed7f1f89013184509",
+   "size": 21637
   },
   "renderer/nest-core.js": {
    "sha256": "c1a407e744d0dd7dd1d9fc6df31d7e5ad9ca0545a0f87cc28f4c4c5791b07ef8",
@@ -291,6 +291,10 @@
    "sha256": "2a25ad59bfd0fee00e5ed45bda78e7e81989ba68dd1a9dba510cd1bb7f59bd42",
    "size": 4468
   },
+  "renderer/review.js": {
+   "sha256": "1aece85d6eec0db228e9a6e04d8ff683e964ec638d2234776b139a3f5c875877",
+   "size": 7879
+  },
   "renderer/rotary-profiles.js": {
    "sha256": "e93f2f9d5277e66d9ff77aaccbadcbb011341c26c0519ed1c88cf4ee6bf6abd6",
    "size": 5000
@@ -319,6 +323,10 @@
    "sha256": "17359692c25195259234a3370f36272809a4e4e2f27abe0a6202909059734aed",
    "size": 20837
   },
+  "renderer/toolpath.js": {
+   "sha256": "958767e53ae7edf552f92ae117eabeef14ee6a1a9b757d4fbd23069e8c1ed68d",
+   "size": 6781
+  },
   "renderer/vendor/clipper.js": {
    "sha256": "a650c6946682edc1a64016f6553eeb5c32ce45eb7ca0ad5d8221961af011d97c",
    "size": 203786
@@ -344,6 +352,6 @@
    "size": 51907
   }
  },
- "notes": "1.31: panel derecho ordenado y lienzo más claro",
- "published": "2026-12-18T10:35:20.814Z"
+ "notes": "1.32: revisión del diseño antes de cortar",
+ "published": "2026-12-18T10:44:49.601Z"
 }
