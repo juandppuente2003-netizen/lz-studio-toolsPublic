@@ -10,8 +10,10 @@ for (const [i, sz] of SIZES.entries()) {
   try {
     const errors = []; pc.on('pageerror', (e) => errors.push(e.message)); pc.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     await closeModals(pc);
-    await importSvg(pc, 'parche-gorra.svg', parche, 11);
-    await pc.evaluate(() => window.__lznest.startNesting());
+    await importSvg(pc, 'parche-gorra.svg', parche);
+    await pc.waitForFunction(() => !window.__lznest.S.nesting, null, {timeout: 60000}); await closeModals(pc);
+    // Todo a la bandeja y 12 copias: el acomodo se aplica directo (sin comparar con uno anterior).
+    await pc.evaluate(() => { const L = window.__lznest, p = L.S.parts.at(-1); for (const i of L.S.instances) i.sheet = -1; for (let i = 0; i < 11; i++) L.S.instances.push({id: 'c' + i, part: p.id, x: 0, y: 0, rot: 0, sheet: -1}); L.startNesting(); });
     await pc.waitForFunction(() => !window.__lznest.S.nesting && window.__lznest.S.instances.some((i) => i.sheet >= 0), null, {timeout: 60000});
     await connectSim(pc).catch(() => {});
     await closeModals(pc); await sleep(800);
