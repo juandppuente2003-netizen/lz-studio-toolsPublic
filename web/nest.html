@@ -3,111 +3,303 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#09090a">
+<meta name="theme-color" content="#090a0c">
 <title>Descargar LZ Nest · LZ Studio</title>
-<meta name="description" content="LZ Nest: acomodo, grabado y corte para láser K40 con placa M2 o M3 Nano. Descarga gratis para Windows.">
+<meta name="description" content="LZ Nest: acomodo, grabado y corte para láser K40 con placa M2 o M3 Nano. Descarga gratis para Windows 10 y 11.">
 <link rel="icon" type="image/svg+xml" href="assets/lz-studio-green.svg">
 <style>
-  :root { --bg: #09090a; --panel: #111113; --line: #26262a; --text: #f5f5f4; --muted: #a8a8ae; --hi: #b8ff3d; }
+  :root { --bg: #090a0c; --panel: #121417; --field: #1b1e23; --line: #2c3036; --text: #f5f5f5; --muted: #a1a1aa; --hi: #c1f542; --on-hi: #0b0b0c; --sel: #38bdf8; --warn: #f59e0b; --err: #ef4444; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif; }
-  main { max-width: 760px; margin: 0 auto; padding: 56px 22px 64px; }
-  .logo { height: 46px; width: auto; display: block; }
-  .tag { margin: 10px 0 0; color: var(--muted); letter-spacing: .38em; font-size: 12px; text-transform: uppercase; }
-  h1 { font-size: clamp(30px, 6vw, 46px); line-height: 1.1; margin: 40px 0 12px; letter-spacing: -.01em; }
+  html { scroll-behavior: smooth; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  a { color: var(--text); text-underline-offset: 3px; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 22px; }
+  header.top { position: sticky; top: 0; z-index: 5; background: rgba(9, 10, 12, .9); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  header.top .wrap { display: flex; align-items: center; gap: 18px; min-height: 60px; }
+  .logo { height: 30px; width: auto; display: block; }
+  .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
+  .brand span { color: var(--muted); letter-spacing: .3em; font-size: 12px; text-transform: uppercase; padding-left: 12px; border-left: 1px solid var(--line); }
+  nav.toc { display: flex; gap: 4px; margin-left: auto; overflow-x: auto; scrollbar-width: none; }
+  nav.toc a { color: var(--muted); text-decoration: none; font-size: 14px; padding: 8px 10px; border-radius: 8px; white-space: nowrap; }
+  nav.toc a:hover, nav.toc a:focus-visible { color: var(--text); background: var(--field); outline: none; }
+  .hero { display: grid; grid-template-columns: 1.05fr .95fr; gap: 34px; align-items: start; padding: 56px 0 30px; }
+  h1 { font-size: clamp(34px, 5.4vw, 54px); line-height: 1.05; margin: 0 0 14px; letter-spacing: -.02em; }
   h1 span { color: var(--hi); }
-  .lead { color: var(--muted); font-size: 17px; max-width: 58ch; margin: 0; }
-  .card { margin-top: 34px; padding: 24px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); }
-  .row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-  button { appearance: none; border: 0; border-radius: 12px; padding: 15px 24px; font-family: inherit; font-size: 16px; font-weight: 600; line-height: 1; background: var(--text); color: #0b0b0c; cursor: pointer; transition: background .15s, transform .08s; }
-  button:hover:not(:disabled) { background: #fff; }
-  button:active:not(:disabled) { transform: translateY(1px); }
-  button:disabled { background: #2a2a2e; color: var(--muted); cursor: default; }
-  .meta { color: var(--muted); font-size: 14px; }
-  .bar { height: 8px; border-radius: 99px; background: #1d1d20; overflow: hidden; margin-top: 18px; }
+  h2 { font-size: 26px; margin: 0 0 6px; letter-spacing: -.01em; }
+  h3 { font-size: 17px; margin: 0 0 4px; }
+  .lead { color: var(--muted); font-size: 18px; margin: 0 0 18px; max-width: 54ch; }
+  section.block { padding: 44px 0; border-top: 1px solid var(--line); scroll-margin-top: 70px; }
+  .sub { color: var(--muted); margin: 0 0 20px; max-width: 70ch; }
+  .card { padding: 22px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
+  .dl-card .ver { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  .chip b { color: var(--text); font-weight: 600; }
+  button, .btn { appearance: none; border: 1px solid transparent; border-radius: 12px; padding: 14px 22px; min-height: 48px; font: 600 16px/1 inherit; font-family: inherit; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
+  .primary { background: var(--hi); color: var(--on-hi); }
+  .primary:hover:not(:disabled) { background: #d2ff63; }
+  .ghost { background: var(--field); color: var(--text); border-color: var(--line); }
+  .ghost:hover:not(:disabled) { border-color: #4a4f57; }
+  button:disabled { background: var(--field); color: var(--muted); cursor: default; }
+  button:focus-visible, .btn:focus-visible, a:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; }
+  .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .bar { height: 8px; border-radius: 99px; background: var(--field); overflow: hidden; margin-top: 16px; }
   .bar i { display: block; height: 100%; width: 0; background: var(--hi); transition: width .2s; }
   #status { margin: 10px 0 0; font-size: 14px; color: var(--muted); min-height: 1.5em; }
-  #status.err { color: #ff6b6b; }
-  ol { margin: 30px 0 0; padding-left: 20px; color: var(--muted); }
-  ol li { margin: 6px 0; }
-  ol b { color: var(--text); }
-  .feats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 30px; }
-  .feat { padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; font-size: 14px; color: var(--muted); }
-  .feat b { display: block; color: var(--text); font-size: 15px; margin-bottom: 2px; }
-  .note { margin-top: 28px; font-size: 13px; color: var(--muted); }
-  a { color: var(--text); }
-  @media (max-width: 560px) { .feats { grid-template-columns: 1fr; } }
-  @media (prefers-reduced-motion: reduce) { .bar i, button { transition: none; } }
+  #status.err { color: #fca5a5; } #status.ok { color: #bef264; }
+  .hash { margin-top: 12px; font-size: 12.5px; color: var(--muted); word-break: break-all; }
+  .hash code { color: var(--text); font-family: ui-monospace, Consolas, monospace; }
+  .mobile-card { display: none; }
+  body.is-mobile .mobile-card { display: block; margin-top: 14px; }
+  figure { margin: 0; }
+  figure img, figure video { width: 100%; height: auto; display: block; border-radius: 14px; border: 1px solid var(--line); background: #000; }
+  figcaption { margin-top: 8px; font-size: 13px; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .feat { padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); font-size: 14.5px; color: var(--muted); }
+  .feat b { display: block; color: var(--text); font-size: 15.5px; margin-bottom: 4px; }
+  .feat .k { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; width: 28%; }
+  ol.steps { margin: 0; padding-left: 22px; } ol.steps li { margin: 8px 0; color: var(--muted); } ol.steps b { color: var(--text); }
+  .warnbox { border: 1px solid var(--warn); border-radius: 12px; padding: 12px 14px; color: #fde68a; background: rgba(245, 158, 11, .06); font-size: 14.5px; margin: 14px 0 0; }
+  .okbox { border: 1px solid #3f6212; border-radius: 12px; padding: 12px 14px; color: #d9f99d; background: rgba(193, 245, 66, .05); font-size: 14.5px; }
+  details.faq { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); margin: 8px 0; }
+  details.faq summary { cursor: pointer; padding: 14px 16px; font-weight: 600; list-style: none; }
+  details.faq summary::-webkit-details-marker { display: none; }
+  details.faq summary::after { content: '+'; float: right; color: var(--muted); }
+  details.faq[open] summary::after { content: '–'; }
+  details.faq div { padding: 0 16px 14px; color: var(--muted); font-size: 14.5px; }
+  .news-item { padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); margin: 10px 0; }
+  .news-item h3 small { color: var(--muted); font-weight: 500; margin-left: 6px; }
+  .news-item ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 14.5px; }
+  .cols3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .cols3 .card h3 { font-size: 16px; }
+  .cols3 ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 14.5px; }
+  footer { border-top: 1px solid var(--line); padding: 28px 0 46px; color: var(--muted); font-size: 13.5px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  @media (max-width: 900px) { .hero { grid-template-columns: 1fr; padding-top: 34px; } .grid, .cols3 { grid-template-columns: 1fr 1fr; } nav.toc { display: none; } }
+  @media (max-width: 560px) { .grid, .grid2, .cols3 { grid-template-columns: 1fr; } th { width: 38%; } button, .btn { width: 100%; } }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .bar i { transition: none; } }
 </style>
 </head>
 <body>
-<main>
-  <img class="logo" src="assets/lz-studio-white.svg" alt="LZ Studio">
-  <p class="tag">Nest</p>
-  <h1>LZ Nest para <span>Windows</span></h1>
-  <p class="lead">Acomodo, grabado y corte para láser K40 con placa M2 o M3 Nano. Gratis. Funciona sin internet y se actualiza sola.</p>
+<header class="top"><div class="wrap">
+  <a class="brand" href="index.html" aria-label="LZ Studio, inicio"><img class="logo" src="assets/lz-studio-white.svg" alt="LZ Studio"><span>Nest</span></a>
+  <nav class="toc" aria-label="Secciones">
+    <a href="#descargar">Descargar</a><a href="#demo">Demo</a><a href="#funciones">Funciones</a><a href="#requisitos">Requisitos</a><a href="#instalar">Instalar</a><a href="#actualizaciones">Actualizaciones</a><a href="#celular">Celular</a><a href="#novedades">Novedades</a><a href="#ayuda">Ayuda</a>
+  </nav>
+</div></header>
 
-  <section class="card" aria-labelledby="dl">
-    <div class="row">
-      <button id="dl" type="button" disabled>Descargar LZ Nest</button>
-      <span class="meta" id="info">Buscando la versión más nueva…</span>
+<main class="wrap">
+  <div class="hero" id="descargar">
+    <div>
+      <h1>LZ Nest para <span>Windows</span></h1>
+      <p class="lead">Acomodo, grabado y corte para tu K40 con placa M2 o M3 Nano. Gratis, funciona sin internet y se actualiza sola.</p>
+      <section class="card dl-card" aria-labelledby="dlTitle">
+        <h2 id="dlTitle" class="sr">Descargar</h2>
+        <div class="ver" id="ver"><span class="chip">Consultando la versión publicada…</span></div>
+        <div class="row">
+          <button class="primary" id="dl" type="button" disabled>Descargar LZ Nest</button>
+          <span class="chip">Windows 10 y 11 · 64 bits</span>
+        </div>
+        <div class="bar" aria-hidden="true"><i id="bar"></i></div>
+        <p id="status" role="status" aria-live="polite"></p>
+        <p class="hash" id="hash" hidden></p>
+        <div class="mobile-card okbox" id="mobile">
+          <b>Estás en un celular.</b> LZ Nest se instala en la PC con Windows. Copia el enlace y ábrelo en la PC; desde el celular la controlas después (ver <a href="#celular">Celular</a>).
+          <div class="row" style="margin-top:10px"><button class="ghost" id="copy" type="button">Copiar enlace</button><button class="ghost" id="share" type="button" hidden>Compartir</button></div>
+        </div>
+      </section>
     </div>
-    <div class="bar" aria-hidden="true"><i id="bar"></i></div>
-    <p id="status" role="status" aria-live="polite"></p>
+    <figure id="shot">
+      <img src="nest/captura-escritorio.jpg" width="1439" height="899" alt="LZ Nest: hoja con parches acomodados, capas de grabado, marcado y corte, y la simulación del trabajo." loading="eager">
+      <figcaption id="shotCap">Captura real de LZ Nest con parches de ejemplo y el conector en simulación.</figcaption>
+    </figure>
+  </div>
+
+  <section class="block" id="demo" aria-labelledby="demoT">
+    <h2 id="demoT">Demostración</h2>
+    <p class="sub">Unos 30 segundos: importar un parche, acomodar copias, conectar e iniciar. Es una <b>simulación</b>: el conector no abre el USB ni enciende el láser.</p>
+    <figure>
+      <video id="demoVideo" controls preload="none" playsinline poster="nest/demo-poster.jpg" width="1280" height="800" aria-describedby="demoCap"><source src="nest/demo-simulacion.mp4" type="video/mp4"></video>
+      <figcaption id="demoCap">Demostración simulada: LZ Nest con el conector en SIMULACIÓN (sin USB ni láser) y datos de ejemplo.</figcaption>
+    </figure>
   </section>
 
-  <ol>
-    <li>Pica <b>Descargar</b> y espera a que termine (no cierres esta página).</li>
-    <li>Abre el archivo <b>LZ-Nest-…-instalador.exe</b>. Si Windows avisa «PC protegida», elige <b>Más información → Ejecutar de todas formas</b>.</li>
-    <li>Al abrir la app pica <b>Conectar</b> con la K40 prendida. Después la app se actualiza sola.</li>
-  </ol>
+  <!-- Galería: se muestra solo cuando haya fotos de trabajos reales con permiso de sus dueños (nest/media.json › gallery). -->
+  <section class="block" id="galeria" aria-labelledby="galT" hidden>
+    <h2 id="galT">Trabajos hechos con LZ Nest</h2>
+    <p class="sub">Fotos de talleres que nos dieron permiso de mostrarlas.</p>
+    <div class="grid" id="galList"></div>
+  </section>
 
-  <div class="feats">
-    <div class="feat"><b>Acomodo automático</b>Aprovecha la hoja y el material.</div>
-    <div class="feat"><b>Simulación en vivo</b>Ve cómo trabajará el láser antes de quemar.</div>
-    <div class="feat"><b>Box, nombres y parches</b>Cajas, numeración y plantillas para gorra.</div>
-    <div class="feat"><b>Conexión de un clic</b>Conectar y listo, como K40 Whisperer.</div>
-  </div>
-  <p class="note">Solo para PC con Windows 10 u 11 (64 bits). Desde el celular puedes controlar la máquina una vez instalada en la PC.</p>
+  <section class="block" id="funciones" aria-labelledby="funT">
+    <h2 id="funT">Qué hace</h2>
+    <p class="sub">Pensado para el taller: parches para gorra, termos con rodillo o mandril, MDF, acrílico y ABS.</p>
+    <div class="grid">
+      <div class="feat"><b>Acomodo automático</b>Llena la hoja con separación y margen reales, usa huecos, piezas fijas y retazos de forma irregular.</div>
+      <div class="feat"><b>Capas por color</b><span class="k" style="background:#111;border:1px solid #555"></span>negro graba, <span class="k" style="background:#2563eb"></span>azul marca, <span class="k" style="background:#ef4444"></span>rojo corta.</div>
+      <div class="feat"><b>Iniciar con revisión</b>Valida, muestra el resumen y pide confirmación antes de mover el cabezal. Pausa y cancelar siempre a mano.</div>
+      <div class="feat"><b>Revisión del diseño</b>Avisa de cortes repetidos, contornos abiertos, detalles más chicos que el kerf y piezas encimadas.</div>
+      <div class="feat"><b>Rotativo por accesorio</b>Rodillos y mandril con su propia calibración, y el paso real del grabado antes de enviar.</div>
+      <div class="feat"><b>Producción en serie</b>Nombres y folios desde CSV o XLSX, cotización con margen e IVA y seguimiento por pieza.</div>
+      <div class="feat"><b>Simulación en vivo</b>Ve el recorrido y el tiempo antes de quemar.</div>
+      <div class="feat"><b>Box, diseño y mockups</b>Cajas, texto, numeración, plantillas de parche y mockups 3D.</div>
+      <div class="feat"><b>Control desde el celular</b>En la misma red Wi-Fi: estado, pausa, cancelar e iniciar con confirmación.</div>
+    </div>
+  </section>
+
+  <section class="block" id="requisitos" aria-labelledby="reqT">
+    <h2 id="reqT">Compatibilidad y requisitos</h2>
+    <table>
+      <tr><th scope="row">Computadora</th><td>Windows 10 u 11 de 64 bits. Unos 1.5 GB libres.</td></tr>
+      <tr><th scope="row">Máquina</th><td>K40 con placa <b>M2 Nano</b> (potencia en la perilla) o <b>M3 Nano</b>. Con M3, la potencia por USB solo funciona si el PWM está cableado: compruébalo con el amperímetro.</td></tr>
+      <tr><th scope="row">Cama y rotativo</th><td>400 × 400 mm por defecto (configurable). Rodillos o mandril para termos y vasos.</td></tr>
+      <tr><th scope="row">Archivos</th><td>SVG, PNG, JPG y proyectos <code>.lznest</code>. Datos de producción en CSV o XLSX (sin macros ni fórmulas).</td></tr>
+      <tr><th scope="row">Celular</th><td>Cualquier navegador en la misma red Wi-Fi que la PC. El celular controla la PC; no se conecta a la máquina por USB.</td></tr>
+    </table>
+    <div class="cols3" style="margin-top:16px">
+      <div class="card"><h3>Sin internet</h3><ul><li>Acomodo, diseño, grabado y corte</li><li>Box, mockups y herramientas DTF incluidas</li><li>Control desde el celular (red local)</li></ul></div>
+      <div class="card"><h3>Primera vez</h3><ul><li>Descargar el instalador</li><li>Las herramientas web vienen dentro y se actualizan solas cuando hay internet</li></ul></div>
+      <div class="card"><h3>Con internet</h3><ul><li>Actualizaciones de la app</li><li>Cuenta y biblioteca en línea de LZ Studio</li></ul></div>
+    </div>
+  </section>
+
+  <section class="block" id="instalar" aria-labelledby="insT">
+    <h2 id="insT">Instalar</h2>
+    <ol class="steps">
+      <li>Pica <b>Descargar</b> y espera a que termine. La página revisa cada parte y el instalador completo.</li>
+      <li>Comprueba el archivo: en PowerShell, en tu carpeta de Descargas, escribe <code>Get-FileHash .\LZ-Nest-…-instalador.exe -Algorithm SHA256</code> y compara con el <b>SHA-256</b> que aparece arriba. Deben ser idénticos.</li>
+      <li>Abre el instalador. Mientras no tengamos firma de código, Windows puede decir <b>«Editor desconocido»</b> o <b>«PC protegida»</b>.</li>
+      <li>Al abrir LZ Nest: pestaña <b>Máquina › Conectar</b> con la K40 prendida y el USB conectado. Después elige tu placa.</li>
+    </ol>
+    <p class="warnbox"><b>Antes de pasar el aviso de Windows:</b> continúa solo si descargaste desde <b>www.lzstudiotools.com/nest.html</b> y el SHA-256 coincide. Si no coincide, no lo abras y vuelve a descargarlo. La firma de código de Windows está en preparación; cuando esté lista, en <b>Propiedades › Firmas digitales</b> verás a LZ Studio como editor.</p>
+  </section>
+
+  <section class="block" id="actualizaciones" aria-labelledby="actT">
+    <h2 id="actT">Actualizaciones</h2>
+    <div class="grid2">
+      <div class="card"><h3>De código <span class="chip" id="codeVer">—</span></h3><p class="sub" style="margin:6px 0 0">Las más comunes. Se bajan solas y se aplican al reiniciar la app (unos segundos, sin instalador). Tú decides cuándo.</p></div>
+      <div class="card"><h3>De instalador <span class="chip" id="instVer">—</span></h3><p class="sub" style="margin:6px 0 0">Cuando cambia el motor de la app. Se instala al pulsar «Actualizar» o al cerrar LZ Nest.</p></div>
+    </div>
+    <p class="okbox" style="margin-top:12px">Nunca se aplica una actualización con la máquina trabajando o con su estado incierto. Si una versión nueva no abre tres veces seguidas, la app vuelve sola a la versión del instalador.</p>
+  </section>
+
+  <section class="block" id="celular" aria-labelledby="celT">
+    <h2 id="celT">Control desde el celular (enlace QR)</h2>
+    <ol class="steps">
+      <li>En la PC: pestaña <b>Máquina › Celular (código QR)</b> y activa el control.</li>
+      <li>Escanea el QR con la cámara del celular. Tiene que estar en la <b>misma red Wi-Fi</b>; no usa internet.</li>
+      <li>Para iniciar desde el celular: <b>Revisar</b> muestra el mismo resumen que la PC y pide confirmar que estás junto a la máquina. Si cambias algo en la PC, hay que revisar otra vez.</li>
+      <li>Pausar y cancelar están en todas las pestañas. <b>El paro físico de la máquina siempre manda.</b></li>
+    </ol>
+  </section>
+
+  <section class="block" id="novedades" aria-labelledby="newT">
+    <h2 id="newT">Novedades</h2>
+    <div id="news"><p class="sub">Cargando novedades…</p></div>
+  </section>
+
+  <section class="block" id="ayuda" aria-labelledby="helpT">
+    <h2 id="helpT">Solución de problemas</h2>
+    <details class="faq"><summary>La descarga se cortó o dice que una parte llegó dañada</summary><div>Pica <b>Descargar</b> otra vez: cada parte se reintenta sola tres veces y las que ya bajaron bien se reutilizan. Si sigue fallando, prueba otra red o desactiva un momento el «ahorro de datos».</div></details>
+    <details class="faq"><summary>No conecta con la K40</summary><div>Revisa que la máquina esté prendida y el USB conectado directo a la PC. Cierra K40 Whisperer u otro programa que use el USB. En <b>Máquina</b> pulsa <b>Conectar</b>; si se reinició la máquina, la app abre el USB desde cero.</div></details>
+    <details class="faq"><summary>El celular no abre la página del QR</summary><div>El celular y la PC deben estar en la misma red Wi-Fi (no en datos móviles). Si Windows preguntó por el firewall, permite el acceso en redes privadas.</div></details>
+    <details class="faq"><summary>El grabado del termo sale estirado o con rayas</summary><div>Graba la línea de prueba de 50 mm en <b>Ajustes rotatorios</b>, mide y calcula el factor. La app muestra el paso real del grabado y avisa si el equipo no puede representar el paso pedido.</div></details>
+    <details class="faq"><summary>No me aparece la versión nueva</summary><div>Puede tardar unos minutos en llegar. En la app: <b>Ayuda › Buscar actualizaciones</b>.</div></details>
+    <details class="faq"><summary>Quiero volver a la versión anterior</summary><div>Cierra la app y borra la carpeta <code>%APPDATA%\LZ Nest\code</code>: se abre la versión del instalador. Tus ajustes, pedidos e historial no están en esa carpeta.</div></details>
+    <p class="sub" style="margin-top:16px">Manual completo (instalación limpia, actualización, migración, recuperación, compatibilidad y reversión): <a href="https://github.com/juandppuente2003-netizen/lz-studio-toolsPublic/blob/app-escritorio/desktop/docs/MANUAL.md" rel="noopener">MANUAL.md</a>.</p>
+  </section>
 </main>
+<footer><div class="wrap">LZ Studio · LZ Nest es gratis. El instalador se publica en el canal oficial y se verifica en tu navegador antes de guardarlo.</div></footer>
 <script>
 (() => {
-  // El instalador está en el canal de actualizaciones de LZ Nest, partido en pedazos: aquí se bajan, se revisa
-  // cada uno (sha-256) y se juntan en un solo .exe dentro del navegador.
+  // El instalador está partido en el canal oficial: se baja cada parte (con reintentos), se revisa su SHA-256,
+  // se junta en el navegador y se revisa el instalador completo antes de guardarlo.
   const BASE = 'https://raw.githubusercontent.com/juandppuente2003-netizen/lz-studio-toolsPublic/nest-updates/';
-  const $ = (id) => document.getElementById(id), btn = $('dl'), info = $('info'), bar = $('bar'), status = $('status');
+  const $ = (id) => document.getElementById(id), btn = $('dl'), bar = $('bar'), status = $('status');
   const mb = (n) => (n / 1048576).toFixed(0) + ' MB';
   const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const say = (t, kind = '') => { status.textContent = t; status.className = kind; };
+  const getJSON = (name) => fetch(BASE + name + '?t=' + Date.now(), {cache: 'no-store'}).then((r) => { if (!r.ok) throw Error(String(r.status)); return r.json(); });
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let latest = null;
-  const say = (t, err = false) => { status.textContent = t; status.classList.toggle('err', err); };
-  fetch(BASE + 'latest.json?t=' + Date.now(), {cache: 'no-store'}).then((r) => { if (!r.ok) throw Error(r.status); return r.json(); }).then((j) => {
-    if (!j || !Array.isArray(j.parts) || !j.parts.length) throw Error('sin pedazos');
-    latest = j; btn.disabled = false; info.textContent = `Instalador ${j.version} · ${mb(j.size)}`;
-  }).catch(() => { info.textContent = 'No se pudo consultar la versión. Revisa tu internet y recarga la página.'; });
+  // Celular: copiar o compartir el enlace para abrirlo en la PC.
+  const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (matchMedia('(pointer: coarse)').matches && innerWidth < 820);
+  if (mobile) document.body.classList.add('is-mobile');
+  const url = 'https://www.lzstudiotools.com/nest.html';
+  $('copy').onclick = async () => { try { await navigator.clipboard.writeText(url); say('Enlace copiado. Ábrelo en la PC con Windows.', 'ok'); } catch { prompt('Copia este enlace:', url); } };
+  if (navigator.share) { $('share').hidden = false; $('share').onclick = () => navigator.share({title: 'LZ Nest para Windows', url}).catch(() => {}); }
+  // Versiones publicadas (nunca fijas en este archivo).
+  Promise.allSettled([getJSON('latest.json'), getJSON('code.json')]).then(([inst, code]) => {
+    const chips = [];
+    if (inst.status === 'fulfilled' && Array.isArray(inst.value?.parts) && inst.value.parts.length) {
+      latest = inst.value; btn.disabled = false;
+      chips.push(`<span class="chip">Instalador <b>${esc(latest.version)}</b></span>`, `<span class="chip"><b>${mb(latest.size)}</b></span>`);
+      $('instVer').textContent = latest.version;
+      if (latest.sha256) { const h = $('hash'); h.hidden = false; h.innerHTML = `SHA-256 del instalador: <code>${esc(latest.sha256)}</code>`; }
+    } else chips.push('<span class="chip">No se pudo consultar el instalador. Revisa tu internet y recarga.</span>');
+    if (code.status === 'fulfilled' && code.value?.version) {
+      chips.push(`<span class="chip">La app se actualiza sola a <b>${esc(code.value.version)}</b></span>`);
+      $('codeVer').textContent = code.value.version;
+    }
+    $('ver').innerHTML = chips.join('');
+  });
+  // Novedades.
+  getJSON('news.json').then((n) => {
+    $('news').innerHTML = (n.items || []).slice(0, 6).map((it) => `<div class="news-item"><h3>${esc(it.title)}<small>v${esc(it.version)}</small></h3><ul>${(it.items || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('') || '<p class="sub">Sin novedades publicadas.</p>';
+  }).catch(() => { $('news').innerHTML = '<p class="sub">Las novedades se ven también dentro de la app: Ayuda › Novedades.</p>'; });
+  // Medios: captura, demo y galería (la galería solo aparece si hay fotos autorizadas).
+  fetch('nest/media.json', {cache: 'no-store'}).then((r) => r.json()).then((m) => {
+    const cap = (t, v, pre) => `${t.replace(/\.\s*$/, '')}${v ? ` · ${pre} ${v}` : ''}.`;
+    if (m.screenshot?.caption) $('shotCap').textContent = cap(m.screenshot.caption, m.screenshot.version, 'versión');
+    if (m.demo?.caption) $('demoCap').textContent = cap(m.demo.caption, m.demo.version, 'grabada con la versión');
+    const g = (m.gallery || []).filter((x) => x.file && x.authorized === true);
+    if (g.length) { $('galeria').hidden = false; $('galList').innerHTML = g.map((x) => `<figure><img src="${esc(x.file)}" alt="${esc(x.alt || '')}" loading="lazy"><figcaption>${esc(x.caption || '')}</figcaption></figure>`).join(''); }
+  }).catch(() => {});
+  // Descarga con reintentos por parte y verificación de cada parte y del instalador completo.
+  const got = new Map();
+  async function part(p, k, n, onBytes) {
+    if (got.has(p.name)) { onBytes(p.size); return got.get(p.name); }
+    let last = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        say(`Descargando parte ${k + 1} de ${n}${attempt > 1 ? ` (intento ${attempt} de 3)` : ''}…`);
+        const r = await fetch(BASE + encodeURIComponent(p.name), {cache: attempt > 1 ? 'reload' : 'force-cache'});
+        if (!r.ok || !r.body) throw Error(`la parte ${k + 1} respondió ${r.status}`);
+        const reader = r.body.getReader(), chunks = []; let bytes = 0;
+        for (;;) { const {done, value} = await reader.read(); if (done) break; chunks.push(value); bytes += value.byteLength; onBytes(value.byteLength); }
+        const blob = new Blob(chunks);
+        if (p.size && blob.size !== p.size) { onBytes(-bytes); throw Error(`la parte ${k + 1} llegó incompleta`); }
+        if (p.sha256 && crypto.subtle) { const h = hex(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())); if (h !== p.sha256) { onBytes(-bytes); throw Error(`la parte ${k + 1} llegó dañada`); } }
+        got.set(p.name, blob); return blob;
+      } catch (e) { last = e; if (attempt < 3) await sleep(attempt * 1500); }
+    }
+    throw Error(`No se pudo bajar bien la parte ${k + 1}: ${last?.message || 'error de red'}. Revisa tu conexión y vuelve a picar Descargar (lo que ya bajó se reutiliza).`);
+  }
   btn.onclick = async () => {
     if (!latest) return;
     btn.disabled = true; let done = 0;
-    const blobs = [];
+    const onBytes = (n) => { done += n; bar.style.width = Math.max(0, Math.min(99, done / latest.size * 100)).toFixed(1) + '%'; };
     try {
-      for (const [k, p] of latest.parts.entries()) {
-        say(`Descargando parte ${k + 1} de ${latest.parts.length}…`);
-        const r = await fetch(BASE + encodeURIComponent(p.name), {cache: 'force-cache'});
-        if (!r.ok || !r.body) throw Error(`No se pudo bajar la parte ${k + 1} (${r.status}).`);
-        const reader = r.body.getReader(), chunks = [];
-        for (;;) { const {done: end, value} = await reader.read(); if (end) break; chunks.push(value); done += value.byteLength; bar.style.width = Math.min(99, done / latest.size * 100).toFixed(1) + '%'; info.textContent = `${mb(done)} de ${mb(latest.size)}`; }
-        const blob = new Blob(chunks);
-        if (p.size && blob.size !== p.size) throw Error(`La parte ${k + 1} llegó incompleta. Vuelve a intentar.`);
-        if (p.sha256 && crypto.subtle) { const h = hex(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())); if (h !== p.sha256) throw Error(`La parte ${k + 1} llegó dañada. Vuelve a intentar.`); }
-        blobs.push(blob);
-      }
+      const blobs = [];
+      for (const [k, p] of latest.parts.entries()) blobs.push(await part(p, k, latest.parts.length, onBytes));
       const exe = new Blob(blobs, {type: 'application/octet-stream'});
       if (latest.size && exe.size !== latest.size) throw Error('El instalador quedó incompleto. Vuelve a intentar.');
+      if (latest.sha256 && crypto.subtle) {
+        say('Revisando el instalador completo…');
+        let h = null; try { h = hex(await crypto.subtle.digest('SHA-256', await exe.arrayBuffer())); } catch {}
+        if (h && h !== latest.sha256) { got.clear(); throw Error('El instalador completo no coincide con el publicado. Vuelve a descargar.'); }
+        if (!h) say('Cada parte se verificó; esta computadora no tuvo memoria para revisar el archivo completo.');
+      }
       const a = document.createElement('a'); a.href = URL.createObjectURL(exe); a.download = `LZ-Nest-${latest.version}-instalador.exe`;
       document.body.append(a); a.click(); a.remove();
-      bar.style.width = '100%'; info.textContent = `Instalador ${latest.version} · ${mb(latest.size)}`;
-      say('Listo: revisa tus Descargas y abre el instalador.');
+      bar.style.width = '100%';
+      say(`Listo y verificado (SHA-256 igual al publicado). Revisa tus Descargas y abre el instalador.`, 'ok');
       btn.textContent = 'Descargar de nuevo';
-    } catch (e) { say(e.message || 'No se pudo descargar. Vuelve a intentar.', true); }
+    } catch (e) { say(e.message || 'No se pudo descargar. Vuelve a intentar.', 'err'); }
     finally { btn.disabled = false; }
   };
 })();

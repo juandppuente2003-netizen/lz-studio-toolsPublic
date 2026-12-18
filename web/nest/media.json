@@ -1,0 +1,6 @@
+{
+  "demo": {"file": "nest/demo-simulacion.mp4", "poster": "nest/demo-poster.jpg", "version": "1.34.0", "seconds": 32, "simulation": true,
+    "caption": "Demostración simulada: LZ Nest con el conector en SIMULACIÓN (sin USB ni láser) y datos de ejemplo."},
+  "screenshot": {"file": "nest/captura-escritorio.jpg", "version": "1.34.0", "caption": "Captura real de LZ Nest con parches de ejemplo y el conector en simulación."},
+  "gallery": []
+}
