@@ -20,6 +20,22 @@
 </header>
 
 <div class="banner" id="banner" hidden></div>
+<div class="links" id="links" hidden>
+  <span class="lk" id="lkPc" title="Enlace del celular con la PC"><i></i>PC <b>…</b></span>
+  <span class="lk" id="lkK40" title="Enlace de la PC con la K40"><i></i>K40 <b>…</b></span>
+</div>
+<!-- Trabajo activo: visible en todas las pestañas mientras haya un trabajo -->
+<div class="card jobdock" id="jobDock" hidden>
+  <div class="row-h"><b id="jdPhase">Trabajando</b><small class="muted" id="jdAgo"></small></div>
+  <div class="prog"><div class="bar"><i id="jdBar"></i></div><div class="prog-txt"><span id="jdInfo"></span></div></div>
+  <div class="jd-btns">
+    <button class="b" id="jdPause" hidden>Pausar</button>
+    <button class="b" id="jdResume" hidden>Reanudar</button>
+    <button class="b" id="jdContinue" hidden>Continuar</button>
+    <button class="b danger" id="jdCancel" hidden>Cancelar</button>
+  </div>
+  <small class="muted">El paro físico de la máquina es el freno de verdad.</small>
+</div>
 
 <main id="pair" class="pair" hidden>
   <h1>Escanea el código de tu PC</h1>
@@ -140,6 +156,19 @@
   <input type="search" id="libQ" placeholder="Buscar material…">
   <div class="chips" id="libCats"></div>
   <div id="libList"></div>
+</dialog>
+
+<dialog id="rv" class="sheet rv" aria-labelledby="rvTitle">
+  <div class="sheet-h"><b id="rvTitle">Revisar antes de iniciar</b><button class="mini" id="rvClose">Cerrar</button></div>
+  <div class="rv-body">
+    <div class="rv-thumb" id="rvThumb" role="img" aria-label="Miniatura del trabajo"></div>
+    <dl class="rv-list" id="rvList"></dl>
+    <div id="rvOps" class="rv-ops"></div>
+    <p class="warnbox" id="rvWarn"></p>
+    <label class="linkrow present"><span><b>Estoy junto a la máquina</b><small class="muted">Tapa cerrada, extractor y agua funcionando, mano cerca del paro.</small></span><span class="sw"><input type="checkbox" id="rvPresent"><span></span></span></label>
+    <p class="small" id="rvMsg"></p>
+  </div>
+  <div class="rv-btns"><button class="b" id="rvNo">No iniciar</button><button class="b primary" id="rvGo" disabled>Iniciar este trabajo</button></div>
 </dialog>
 
 <nav class="tabs" id="tabs" hidden>

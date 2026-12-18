@@ -1,0 +1,3 @@
+A · run() devolvió undefined · órdenes /run: 0 → el celular no recibe un resultado real; runRemote ya había contestado ok:true.
+B · movimientos: 1 (goto 20,20) · /run: 0 → se movió antes de confirmar.
+C · busy=true · registro de trabajo para el celular: null · historial: 0 → el celular solo ve que desaparece el avance y lo anuncia como terminado.

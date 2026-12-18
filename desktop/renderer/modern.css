@@ -161,3 +161,13 @@ dialog:has(.dith-grid) > .modal, dialog:has(.dith-grid) form { width: min(860px,
 #blkBox .box-panel { gap: 10px; }
 .rtabs { grid-template-columns: none !important; grid-auto-flow: column; grid-auto-columns: 1fr; }
 .rtab[hidden] { display: none !important; }
+
+/* Barra del trabajo activo (todos los apartados) */
+.jobbar{position:fixed;left:50%;transform:translateX(-50%);top:52px;z-index:60;display:flex;align-items:center;gap:8px;padding:6px 8px 6px 12px;border-radius:10px;background:var(--panel,#121417);border:1px solid var(--line,#2c3036);box-shadow:0 8px 24px rgba(0,0,0,.35);max-width:calc(100vw - 24px);flex-wrap:wrap}
+.jobbar[hidden]{display:none}
+.jobbar .grow{flex:1 1 0;min-width:4px}
+.jobbar .jb-dot{width:9px;height:9px;border-radius:50%;background:#f59e0b;flex:none}
+.jobbar b{font-size:13px;white-space:nowrap}
+.jobbar .jb-info{font-size:12px;color:var(--muted,#a1a1aa);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:42ch}
+.jobbar .jb-stop{flex-basis:100%;font-size:11px;color:var(--muted,#a1a1aa);text-align:right}
+.jobbar .btn{min-height:32px}

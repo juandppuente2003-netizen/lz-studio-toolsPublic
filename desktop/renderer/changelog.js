@@ -1,5 +1,6 @@
 /** Novedades que se muestran una vez después de actualizar (las más nuevas primero). */
 export const CHANGELOG = [
+  ['1.29', 'Iniciar más seguro desde la PC y el celular', ['Con «Posición actual», el cabezal ya no se mueve antes de que confirmes: primero revisa, luego confirma y después posiciona.', 'El celular muestra el mismo resumen que la PC (miniatura, medidas, material, origen, capas, potencia y tiempo) y pide que confirmes que estás junto a la máquina. Si cambias algo en la PC, hay que revisar otra vez.', 'El celular solo dice «terminado» cuando la máquina lo confirma. Si se pierde la comunicación muestra la hora del último estado y no reenvía nada.', 'Barra del trabajo activo arriba, en todos los apartados, con Pausar y Cancelar.', 'Un doble toque o dos celulares a la vez ya no inician dos veces.']],
   ['1.28.1', 'Importar en tu carpeta de siempre', ['Importar abre directo en la carpeta de la que más importas.', 'La pestaña Caja también sale al usar «Llevar al Acomodo» desde Box.']],
   ['1.28', 'Ajustar la caja en el Acomodo', ['Al mandar una caja desde Box aparece la pestaña «Caja»: cambia medidas (exteriores o interiores), grosor, kerf, holguras y diente, y se vuelve a generar ahí mismo.']],
   ['1.27', 'Novedades', ['Al actualizar, esta ventana te cuenta qué cambió.']],

@@ -26,6 +26,17 @@
   <button class="btn icon" id="btnTheme" data-icon="sun" title="Tema claro u oscuro" aria-label="Cambiar tema"></button>
   <button class="btn icon" id="btnSettings" data-icon="settings" title="Ajustes de la app" aria-label="Ajustes"></button>
 </header>
+<div class="jobbar" id="jobBar" role="status" aria-live="polite" hidden>
+  <span class="jb-dot" aria-hidden="true"></span>
+  <b id="jobBarPhase">Trabajando</b><span class="jb-info" id="jobBarInfo"></span>
+  <span class="grow"></span>
+  <button class="btn" id="jbPause" type="button" data-icon="pause">Pausar</button>
+  <button class="btn" id="jbResume" type="button" data-icon="play">Reanudar</button>
+  <button class="btn" id="jbContinue" type="button" data-icon="play">Continuar</button>
+  <button class="btn" id="jbRecover" type="button" hidden>Recuperar</button>
+  <button class="btn danger" id="jbCancel" type="button" data-icon="square">Cancelar</button>
+  <small class="jb-stop">El paro físico de la máquina siempre funciona aparte.</small>
+</div>
 <nav class="rail" id="rail" aria-label="Apartados">
   <button class="rail-btn active" data-view="nest" title="Acomodo y corte en la K40"><span class="ri" data-icon="layout-grid"></span>Acomodo</button>
   <button class="rail-btn" data-view="design" title="Diseño: dibujar, texto, vectorizar, vinil y exportar"><span class="ri" data-icon="pen-tool"></span>Diseño</button>
