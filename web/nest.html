@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#09090a">
+<title>Descargar LZ Nest · LZ Studio</title>
+<meta name="description" content="LZ Nest: acomodo, grabado y corte para láser K40 con placa M2 o M3 Nano. Descarga gratis para Windows.">
+<link rel="icon" type="image/svg+xml" href="assets/lz-studio-green.svg">
+<style>
+  :root { --bg: #09090a; --panel: #111113; --line: #26262a; --text: #f5f5f4; --muted: #a8a8ae; --hi: #b8ff3d; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 56px 22px 64px; }
+  .logo { height: 46px; width: auto; display: block; }
+  .tag { margin: 10px 0 0; color: var(--muted); letter-spacing: .38em; font-size: 12px; text-transform: uppercase; }
+  h1 { font-size: clamp(30px, 6vw, 46px); line-height: 1.1; margin: 40px 0 12px; letter-spacing: -.01em; }
+  h1 span { color: var(--hi); }
+  .lead { color: var(--muted); font-size: 17px; max-width: 58ch; margin: 0; }
+  .card { margin-top: 34px; padding: 24px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); }
+  .row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  button { appearance: none; border: 0; border-radius: 12px; padding: 15px 24px; font-family: inherit; font-size: 16px; font-weight: 600; line-height: 1; background: var(--text); color: #0b0b0c; cursor: pointer; transition: background .15s, transform .08s; }
+  button:hover:not(:disabled) { background: #fff; }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:disabled { background: #2a2a2e; color: var(--muted); cursor: default; }
+  .meta { color: var(--muted); font-size: 14px; }
+  .bar { height: 8px; border-radius: 99px; background: #1d1d20; overflow: hidden; margin-top: 18px; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--hi); transition: width .2s; }
+  #status { margin: 10px 0 0; font-size: 14px; color: var(--muted); min-height: 1.5em; }
+  #status.err { color: #ff6b6b; }
+  ol { margin: 30px 0 0; padding-left: 20px; color: var(--muted); }
+  ol li { margin: 6px 0; }
+  ol b { color: var(--text); }
+  .feats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 30px; }
+  .feat { padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; font-size: 14px; color: var(--muted); }
+  .feat b { display: block; color: var(--text); font-size: 15px; margin-bottom: 2px; }
+  .note { margin-top: 28px; font-size: 13px; color: var(--muted); }
+  a { color: var(--text); }
+  @media (max-width: 560px) { .feats { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) { .bar i, button { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <img class="logo" src="assets/lz-studio-white.svg" alt="LZ Studio">
+  <p class="tag">Nest</p>
+  <h1>LZ Nest para <span>Windows</span></h1>
+  <p class="lead">Acomodo, grabado y corte para láser K40 con placa M2 o M3 Nano. Gratis. Funciona sin internet y se actualiza sola.</p>
+
+  <section class="card" aria-labelledby="dl">
+    <div class="row">
+      <button id="dl" type="button" disabled>Descargar LZ Nest</button>
+      <span class="meta" id="info">Buscando la versión más nueva…</span>
+    </div>
+    <div class="bar" aria-hidden="true"><i id="bar"></i></div>
+    <p id="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <ol>
+    <li>Pica <b>Descargar</b> y espera a que termine (no cierres esta página).</li>
+    <li>Abre el archivo <b>LZ-Nest-…-instalador.exe</b>. Si Windows avisa «PC protegida», elige <b>Más información → Ejecutar de todas formas</b>.</li>
+    <li>Al abrir la app pica <b>Conectar</b> con la K40 prendida. Después la app se actualiza sola.</li>
+  </ol>
+
+  <div class="feats">
+    <div class="feat"><b>Acomodo automático</b>Aprovecha la hoja y el material.</div>
+    <div class="feat"><b>Simulación en vivo</b>Ve cómo trabajará el láser antes de quemar.</div>
+    <div class="feat"><b>Box, nombres y parches</b>Cajas, numeración y plantillas para gorra.</div>
+    <div class="feat"><b>Conexión de un clic</b>Conectar y listo, como K40 Whisperer.</div>
+  </div>
+  <p class="note">Solo para PC con Windows 10 u 11 (64 bits). Desde el celular puedes controlar la máquina una vez instalada en la PC.</p>
+</main>
+<script>
+(() => {
+  // El instalador está en el canal de actualizaciones de LZ Nest, partido en pedazos: aquí se bajan, se revisa
+  // cada uno (sha-256) y se juntan en un solo .exe dentro del navegador.
+  const BASE = 'https://raw.githubusercontent.com/juandppuente2003-netizen/lz-studio-toolsPublic/nest-updates/';
+  const $ = (id) => document.getElementById(id), btn = $('dl'), info = $('info'), bar = $('bar'), status = $('status');
+  const mb = (n) => (n / 1048576).toFixed(0) + ' MB';
+  const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  let latest = null;
+  const say = (t, err = false) => { status.textContent = t; status.classList.toggle('err', err); };
+  fetch(BASE + 'latest.json?t=' + Date.now(), {cache: 'no-store'}).then((r) => { if (!r.ok) throw Error(r.status); return r.json(); }).then((j) => {
+    if (!j || !Array.isArray(j.parts) || !j.parts.length) throw Error('sin pedazos');
+    latest = j; btn.disabled = false; info.textContent = `Instalador ${j.version} · ${mb(j.size)}`;
+  }).catch(() => { info.textContent = 'No se pudo consultar la versión. Revisa tu internet y recarga la página.'; });
+  btn.onclick = async () => {
+    if (!latest) return;
+    btn.disabled = true; let done = 0;
+    const blobs = [];
+    try {
+      for (const [k, p] of latest.parts.entries()) {
+        say(`Descargando parte ${k + 1} de ${latest.parts.length}…`);
+        const r = await fetch(BASE + encodeURIComponent(p.name), {cache: 'force-cache'});
+        if (!r.ok || !r.body) throw Error(`No se pudo bajar la parte ${k + 1} (${r.status}).`);
+        const reader = r.body.getReader(), chunks = [];
+        for (;;) { const {done: end, value} = await reader.read(); if (end) break; chunks.push(value); done += value.byteLength; bar.style.width = Math.min(99, done / latest.size * 100).toFixed(1) + '%'; info.textContent = `${mb(done)} de ${mb(latest.size)}`; }
+        const blob = new Blob(chunks);
+        if (p.size && blob.size !== p.size) throw Error(`La parte ${k + 1} llegó incompleta. Vuelve a intentar.`);
+        if (p.sha256 && crypto.subtle) { const h = hex(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())); if (h !== p.sha256) throw Error(`La parte ${k + 1} llegó dañada. Vuelve a intentar.`); }
+        blobs.push(blob);
+      }
+      const exe = new Blob(blobs, {type: 'application/octet-stream'});
+      if (latest.size && exe.size !== latest.size) throw Error('El instalador quedó incompleto. Vuelve a intentar.');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(exe); a.download = `LZ-Nest-${latest.version}-instalador.exe`;
+      document.body.append(a); a.click(); a.remove();
+      bar.style.width = '100%'; info.textContent = `Instalador ${latest.version} · ${mb(latest.size)}`;
+      say('Listo: revisa tus Descargas y abre el instalador.');
+      btn.textContent = 'Descargar de nuevo';
+    } catch (e) { say(e.message || 'No se pudo descargar. Vuelve a intentar.', true); }
+    finally { btn.disabled = false; }
+  };
+})();
+</script>
+</body>
+</html>
