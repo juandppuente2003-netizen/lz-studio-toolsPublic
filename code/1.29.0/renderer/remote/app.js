@@ -1,10 +1,11 @@
 // LZ Nest · control desde el celular (misma red Wi-Fi). Solo manda órdenes a la PC: la PC decide y mueve la K40.
+import {announce, ago, PHASES, LIVE} from '/remote/job-state.js';
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 const hashKey = new URLSearchParams(location.hash.slice(1)).get('k');
 if (hashKey) { try { localStorage.setItem('lzk', hashKey); } catch {} history.replaceState(null, '', location.pathname); }
 const key = hashKey || (() => { try { return localStorage.getItem('lzk'); } catch { return null; } })();
-let S = null, es = null, lastLive = null, tab = 'estado', snapTimer = 0, imgKind = 'view', step = 5, retry = 0;
+let S = null, es = null, lastMsgAt = 0, tab = 'estado', snapTimer = 0, imgKind = 'view', step = 5, retry = 0;
 const fmt = (n, d = 1) => (Math.round(n * 10 ** d) / 10 ** d).toString();
 const money = (n) => '$' + (Number(n) || 0).toLocaleString('es-MX', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 
@@ -30,7 +31,7 @@ function connect() {
   $('pair').hidden = true; $('app').hidden = false; $('tabs').hidden = false;
   if (es) es.close();
   es = new EventSource(`/api/events?k=${encodeURIComponent(key)}`);
-  es.onmessage = (e) => { retry = 0; if (/^Sin conexión/.test($('banner').textContent)) banner(''); try { render(JSON.parse(e.data)); } catch (err) { console.error(err); } };
+  es.onmessage = (e) => { retry = 0; lastMsgAt = Date.now(); if (/^Sin conexión/.test($('banner').textContent)) banner(''); try { render(JSON.parse(e.data)); } catch (err) { console.error(err); } };
   es.onerror = () => {
     es.close();
     banner('Sin conexión con la PC · reintentando…', 'bad');
@@ -53,12 +54,15 @@ function render(s) {
   $('msg').textContent = s.msg || '';
   $('progWrap').hidden = !s.live;
   if (s.live) { const p = Math.round(s.live.frac * 100); $('bar').style.width = p + '%'; $('pct').textContent = p + '%'; $('liveTxt').textContent = s.live.paused ? 'en pausa' : s.live.text; }
-  if (lastLive && !s.live) { const cancel = /cancel/i.test(s.msg || ''); banner(cancel ? 'Trabajo cancelado.' : 'Trabajo terminado ✓', cancel ? 'warn' : 'ok', 15000); try { navigator.vibrate?.([200, 100, 200]); } catch {} }
-  lastLive = s.live;
+  // Fin del trabajo: solo cuando la PC lo confirmó con el resultado del conector, y una sola vez.
+  { let seen = null; try { seen = sessionStorage.getItem('lzEnd'); } catch {}
+    const a = announce(seen, s.job);
+    if (a) { banner(a.text, a.kind, 15000); try { sessionStorage.setItem('lzEnd', s.job.id); navigator.vibrate?.([200, 100, 200]); } catch {} } }
+  renderJob(s);
   for (const [id, k] of [['bStartConn', 'btnStartConnector'], ['bConnect', 'btnConnect'], ['bPause', 'btnPause'], ['bResume', 'btnResume'], ['bContinue', 'btnContinue'], ['bFrame', 'btnFrame'], ['bCancel', 'btnCancel']]) $(id).hidden = !c[k];
   // Iniciar: siempre visible; si no se puede, se dice por qué.
   const why = s.runWhy === 'off' ? 'Para iniciar cortes desde el celular, en la PC abre Láser › botón del celular 📱 y activa «Permitir iniciar cortes y confirmar avisos desde el celular». Se activa una sola vez.' : s.runWhy || '';
-  $('bRun').hidden = !!s.live; $('bRun').disabled = !!why;
+  $('bRun').hidden = !!s.live || jobLive(s); $('bRun').disabled = !!why || stale();
   $('runWhy').hidden = !why || !!s.live; $('runWhy').textContent = why;
   $('bQueue').hidden = !(c.btnQueue && s.sheets?.length > 1 && !s.live); $('bQueue').disabled = s.runWhy === 'off';
   // Aviso abierto en la PC
@@ -82,8 +86,8 @@ function render(s) {
   // Cámara
   $('camBtn').disabled = !s.camera; $('camToggle').textContent = s.camOn ? 'Apagar cámara' : 'Encender cámara';
   // Mover y ubicar
-  for (const b of document.querySelectorAll('[data-jog]')) b.disabled = !c.jogUp;
-  $('bHome').disabled = !c.btnHome; $('bUnlock').disabled = !c.btnUnlock;
+  for (const b of document.querySelectorAll('[data-jog]')) b.disabled = !c.jogUp || stale();
+  $('bHome').disabled = !c.btnHome || stale(); $('bUnlock').disabled = !c.btnUnlock || stale();
   $('headPos').textContent = s.head ? `Cabezal en X ${s.head[0].toFixed(1)} · Y ${s.head[1].toFixed(1)} mm` : 'Haz Home para que la app sepa dónde está el cabezal.';
   if (document.activeElement !== $('link')) $('link').checked = !!s.link?.on;
   $('linkNote').textContent = s.link?.on && s.link.note ? s.link.note : 'Con Home: las flechas mueven los dos; el láser queda en el punto que elijas abajo.';
@@ -91,7 +95,7 @@ function render(s) {
   if (document.activeElement !== $('origin')) $('origin').value = pl.origin === 'current' ? 'current' : 'home';
   if (document.activeElement !== $('ref')) $('ref').value = pl.ref || '0,0';
   $('refWrap').hidden = true; // el cabezal marca siempre la esquina superior izquierda; el pad lleva el cabezal a otros puntos
-  for (const b of document.querySelectorAll('#ppad .b')) b.disabled = !c.placePad;
+  for (const b of document.querySelectorAll('#ppad .b')) b.disabled = !c.placePad || stale();
   $('bPlaceHere').hidden = pl.origin !== 'current'; $('bPlaceHere').disabled = !c.placeHere;
   $('placeNote').textContent = pl.note || '';
   // Capas y opciones
@@ -106,6 +110,80 @@ function render(s) {
   $('bNest').disabled = !!s.nesting || !s.parts?.length || busy; $('bNest').textContent = s.nesting ? 'Acomodando…' : s.tray ? `Acomodar (${s.tray} en la bandeja)` : 'Acomodar';
   $('ordDot').hidden = !s.pendingOrders;
 }
+
+/* ------------------------------------------------------------ trabajo activo y enlaces */
+// Datos desactualizados: si la PC no manda estado en 5 s no se permiten movimientos ni iniciar.
+const stale = () => !lastMsgAt || Date.now() - lastMsgAt > 5000;
+const jobLive = (s) => !!s?.job && (LIVE.has(s.job.phase) || ['positioning', 'preparing', 'validating'].includes(s.job.phase)) && !s.job.end;
+function renderLinks() {
+  if (!S) return;
+  const pc = $('lkPc'), k = $('lkK40'), old = stale();
+  $('links').hidden = false;
+  pc.className = 'lk ' + (old ? 'bad' : 'ok'); pc.querySelector('b').textContent = old ? (lastMsgAt ? `sin datos desde ${new Date(lastMsgAt).toLocaleTimeString('es-MX')}` : 'sin conexión') : 'conectada';
+  const kOk = /conectad|simulaci/i.test(`${S.conn} ${S.pill}`) && !/sin conectar|apagado/i.test(S.pill || '');
+  k.className = 'lk ' + (S.uncertain ? 'warn' : kOk ? 'ok' : 'bad'); k.querySelector('b').textContent = old ? 'desconocido' : S.uncertain ? 'estado incierto' : kOk ? (/simulaci/i.test(S.pill) ? 'simulación' : 'conectada') : 'sin conectar';
+}
+function renderJob(s) {
+  const j = s.job, live = jobLive(s) || s.uncertain;
+  $('jobDock').hidden = !live;
+  if (!live) return;
+  const c = s.can || {}, old = stale();
+  $('jobDock').classList.toggle('bad', !!s.uncertain || j?.phase === 'unknown' || j?.phase === 'error');
+  $('jdPhase').textContent = old ? 'Sin datos de la PC' : s.uncertain && !jobLive(s) ? 'Estado incierto · revisa la máquina' : (PHASES[j.phase] || j.phase);
+  $('jdAgo').textContent = `último estado de la máquina ${ago(j?.lastStatusAt)}`;
+  const info = [];
+  if (j?.transferred != null && ['sending', 'running'].includes(j.phase)) info.push(`datos en la placa ${j.transferred}%`);
+  if (j?.estimated != null) info.push(`avance estimado ${j.estimated}%`);
+  if (s.live?.text) info.push(s.live.text);
+  if (old) info.unshift('Sin conexión con la PC: no se reenvía nada.');
+  $('jdInfo').textContent = info.join(' · ');
+  $('jdBar').style.width = (j?.estimated ?? j?.transferred ?? 0) + '%';
+  for (const [b, k] of [['jdPause', 'btnPause'], ['jdResume', 'btnResume'], ['jdContinue', 'btnContinue'], ['jdCancel', 'btnCancel']]) { $(b).hidden = !c[k]; $(b).disabled = old && b !== 'jdCancel'; }
+}
+setInterval(() => { renderLinks(); if (S) { renderJob(S); $('bRun').disabled = !!S.runWhy || stale(); } }, 1000);
+
+/* ------------------------------------------------------------ revisar e iniciar */
+let review = null, reqId = '';
+const newReq = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+async function openReview() {
+  if (stale()) { banner('Sin datos recientes de la PC. Espera a que se reconecte.', 'bad', 5000); return; }
+  $('bRun').disabled = true;
+  const r = await act({action: 'review'});
+  $('bRun').disabled = false;
+  if (!r) return;
+  review = r.review; reqId = newReq();   // una solicitud por revisión: un doble toque no inicia dos veces
+  const v = review, dl = $('rvList');
+  $('rvThumb').innerHTML = v.thumb;     // SVG generado por la PC con números y colores fijos
+  const row = (k, val) => { dl.append(el('dt', '', k), el('dd', '', val)); };
+  dl.replaceChildren();
+  row('Hoja', `${v.sheet} de ${v.sheets} · ${v.pieces} pieza${v.pieces === 1 ? '' : 's'}`);
+  row('Medidas', `${fmt(v.size[0])} × ${fmt(v.size[1])} mm`);
+  row('Material', v.material); row('Origen', v.origin); row('Antes de empezar', v.move);
+  row('Potencia', v.power); row('Tiempo mínimo', v.time);
+  if (v.rotary) row('Rotativo', v.rotary);
+  $('rvOps').replaceChildren(...v.ops.map((o) => { const d = el('div'); d.append(el('b', '', o.name), el('span', '', `${o.speed} mm/s · ${o.passes} pasada${o.passes === 1 ? '' : 's'}${o.power != null ? ` · ${o.power}%` : ''}`)); return d; }));
+  $('rvWarn').textContent = v.simulation ? 'El conector está en SIMULACIÓN: no se abrirá el USB.' : `El láser se encenderá.${v.pauses ? ` Se pausará ${v.pauses} vez${v.pauses === 1 ? '' : 'es'} para subir la perilla.` : ''}`;
+  $('rvPresent').checked = false; $('rvGo').disabled = true; $('rvMsg').textContent = '';
+  $('rv').showModal();
+}
+$('rvPresent').onchange = () => { $('rvGo').disabled = !$('rvPresent').checked; };
+$('rvNo').onclick = $('rvClose').onclick = () => { review = null; $('rv').close(); };
+$('rvGo').onclick = async () => {
+  if (!review || !$('rvPresent').checked) return;
+  if (stale()) { $('rvMsg').textContent = 'Sin datos recientes de la PC. No se envió.'; return; }
+  $('rvGo').disabled = true; $('rvNo').disabled = true; $('rvMsg').textContent = 'Enviando a la PC…';
+  try {
+    const r = await cmd({action: 'run', key: review.key, requestId: reqId, present: true});
+    $('rv').close(); review = null; banner('La PC inició el trabajo. Sigue su estado arriba.', 'ok', 5000);
+    return r;
+  } catch (e) {
+    $('rvMsg').textContent = e.message;
+    // Si la PC no contestó a tiempo no se vuelve a habilitar: el estado del trabajo dirá qué pasó.
+    if (/no contestó a tiempo/.test(e.message)) { $('rvNo').disabled = false; return; }
+    if (/cambió/.test(e.message)) { $('rvMsg').textContent = e.message + ' Cierra y vuelve a revisar.'; }
+    $('rvNo').disabled = false;
+  }
+};
 
 let opsKey = '';
 function renderOps(s) {
@@ -208,13 +286,17 @@ $('bContinue').onclick = () => act({action: 'press', id: 'btnContinue'}, 'Contin
 $('bFrame').onclick = () => act({action: 'press', id: 'btnFrame'}, 'Marco: el cabezal recorre el contorno con el láser apagado.');
 $('bConnect').onclick = () => act({action: 'press', id: 'btnConnect'});
 $('bStartConn').onclick = () => act({action: 'press', id: 'btnStartConnector'}, 'Iniciando el conector en la PC…');
-$('bCancel').onclick = () => { if (confirm('¿Cancelar el trabajo en curso?')) act({action: 'press', id: 'btnCancel'}, 'Se pidió cancelar. Si no se detiene, usa el paro físico.'); };
-$('bRun').onclick = () => { if (confirm(`¿Hay alguien junto a la máquina?\n\nSe va a cortar la hoja ${(S?.cur ?? 0) + 1} con lo que está en la PC.`)) act({action: 'run'}, 'Trabajo iniciado.'); };
+const askCancel = () => { if (confirm('¿Cancelar el trabajo en curso?')) act({action: 'press', id: 'btnCancel'}, 'Se pidió cancelar. Si no se detiene, usa el paro físico.'); };
+$('bCancel').onclick = askCancel; $('jdCancel').onclick = askCancel;
+$('jdPause').onclick = () => act({action: 'press', id: 'btnPause'}, 'Pausa pedida.');
+$('jdResume').onclick = () => act({action: 'press', id: 'btnResume'}, 'Reanudando…');
+$('jdContinue').onclick = () => act({action: 'press', id: 'btnContinue'}, 'Continuando…');
+$('bRun').onclick = openReview;
 $('bQueue').onclick = () => act({action: 'queue'});
 $('bHome').onclick = () => act({action: 'press', id: 'btnHome'});
 $('bUnlock').onclick = () => { if (confirm('¿Desbloquear el riel? Los motores quedan libres para mover el cabezal a mano y la app olvida la posición (luego haz Home).')) act({action: 'press', id: 'btnUnlock'}, 'Riel desbloqueado: mueve el cabezal a mano.'); };
 $('link').onchange = () => act({action: 'link', value: $('link').checked}, $('link').checked ? 'Láser y diseño vinculados.' : 'Ya no se mueven juntos.');
-for (const b of document.querySelectorAll('[data-jog]')) b.onclick = () => act({action: 'jog', dir: b.dataset.jog, step});
+for (const b of document.querySelectorAll('[data-jog]')) b.onclick = () => { if (stale()) { banner('Sin datos recientes de la PC: no se mueve.', 'bad', 4000); return; } act({action: 'jog', dir: b.dataset.jog, step}); };
 for (const b of document.querySelectorAll('#ppad .b')) b.onclick = () => act({action: 'place', f: b.dataset.f}, 'El cabezal va a ese punto del diseño (láser apagado).');
 $('bPlaceHere').onclick = () => act({action: 'press', id: 'placeHere'}, 'Inicio fijado donde está el cabezal.');
 $('origin').onchange = () => act({action: 'origin', value: $('origin').value});

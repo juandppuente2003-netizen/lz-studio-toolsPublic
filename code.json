@@ -1,31 +1,31 @@
 {
  "app": "lz-nest",
- "version": "1.28.1",
+ "version": "1.29.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
-   "sha256": "b5113f93ccbe8173ed3e84990228e069dddb57fa6f079874d6774433c9bcf321",
-   "size": 63724
+   "sha256": "9572799e0f7db09bc3b91ccbcf5119b7942adc636caed1e72c5a7583ec532e67",
+   "size": 64071
   },
   "preload.js": {
    "sha256": "4e3e22ebf3374db4cac188585d489d919953b7c3e5602e16bb16ca1a70e297ce",
    "size": 4241
   },
   "package.json": {
-   "sha256": "c590dbbbe4bb447f8bd0900962ade7fdcadb013cd0cd7d0f276aae08359f3ff1",
-   "size": 1990
+   "sha256": "ef39ca192051b0d9a7abfe1c00d3a459431150b10ba7c9536683b9f15df2f969",
+   "size": 2020
   },
   "build/icon.png": {
    "sha256": "cb800ac604edf3a9452176bb8df50a41e2ac27ba7a0e5935c519aa68449ba539",
    "size": 30423
   },
   "renderer/.impeccable/hook.cache.json": {
-   "sha256": "8dee97a8f0ae6e06b8a31de74446c11bfa4b95a8129c319a518df0dc8269f7a5",
+   "sha256": "4efc2197dba098e4d767e94288d9e66e2e8cee7aea8c81bd4e45eaa66484cb08",
    "size": 1140
   },
   "renderer/app.js": {
-   "sha256": "be9057c212fe38a7d8375c09229493b10a8813b737d4eb6a9f4c0ef624b9f1c1",
-   "size": 286071
+   "sha256": "8be65286c9d9c3879e9c1b04e6ca60bcea250cac003e506092eb8c6365515ede",
+   "size": 292372
   },
   "renderer/boxgen/altar-model.js": {
    "sha256": "f07ce94b371551b7f942b6fff74965771d0112657d216dbcdfb2d9fdc37311a2",
@@ -144,8 +144,16 @@
    "size": 24146
   },
   "renderer/changelog.js": {
-   "sha256": "00ce2d11abda610c3eac8bea681306fa2cab25bd78c8e544c8acfbb2d7e21942",
-   "size": 1884
+   "sha256": "42dbc4577c1355b09bb7746fee909ab649214286fc30952f3d8a1be9f0c85899",
+   "size": 2603
+  },
+  "renderer/connector/__pycache__/operations.cpython-313.pyc": {
+   "sha256": "64dba9b71549e8e0054508571390095b70eee2f68b9a90680e270e78a4bf88c5",
+   "size": 18180
+  },
+  "renderer/connector/__pycache__/registration.cpython-313.pyc": {
+   "sha256": "ac9983ef021df9752886e68166fc3c1d9d76f1fe4411fae4d97e4687facaf263",
+   "size": 5179
   },
   "renderer/connector/background.pyw": {
    "sha256": "b1388944f34d7504a75970a0104ccada105dbba5bde0a32c4a55e737d0df9ba2",
@@ -184,8 +192,8 @@
    "size": 2242
   },
   "renderer/index.html": {
-   "sha256": "d7823eaac8c0c3743646e6457459959adf1a8be3c37b797550bc23676138903b",
-   "size": 40876
+   "sha256": "d8ab0015bcf360a277a28171d0f322ae820d8d8a6ffc1e1bec021cedf8279ea1",
+   "size": 41633
   },
   "renderer/job-extra.js": {
    "sha256": "5b465072fc3a78d458bed98715f442b3d9b6c02fcc1c4028cecc87dc168a3d92",
@@ -208,16 +216,16 @@
    "size": 19595
   },
   "renderer/machine.js": {
-   "sha256": "ced64b626ecda6c0b645b46dbfec1a1b6db8f26bd4bd58d9c24a44bf659aa00d",
-   "size": 29908
+   "sha256": "8b005e7055d3b0b709c137064970ccd7fbd86d7061fb2939ae7ba0e5541407a1",
+   "size": 36986
   },
   "renderer/materials-look.js": {
    "sha256": "45b965498e7b989c88377f38bf2c0a4f84686d1c2744378afca0f1349010978b",
    "size": 5779
   },
   "renderer/modern.css": {
-   "sha256": "106d064b464243196c9c2834e6098a72dca83535215250339bdcb1e90bc35a9e",
-   "size": 14391
+   "sha256": "a23035644d65149f2b7a40c61b4e155d798730997509ec37bdc2ddf43e642678",
+   "size": 15216
   },
   "renderer/nest-core.js": {
    "sha256": "c1a407e744d0dd7dd1d9fc6df31d7e5ad9ca0545a0f87cc28f4c4c5791b07ef8",
@@ -252,12 +260,16 @@
    "size": 10950
   },
   "renderer/remote/app.js": {
-   "sha256": "77d286a957ce5647632fd9a567e43082fb75613a4b562a78600722ba190d8738",
-   "size": 21746
+   "sha256": "11f41b41cafda99cb0e84d9a35caa21ea7bb6b6bfadeb6030f9082c3dd2339d6",
+   "size": 27518
   },
   "renderer/remote/index.html": {
-   "sha256": "fab47dbd2ab159db256b3684386ac2b8382d5c6795dceda497e8de17b7017b96",
-   "size": 10823
+   "sha256": "409458061708fd86af46d46c941d58e45cb0490f6603aca7fec08183e04edd30",
+   "size": 12667
+  },
+  "renderer/remote/job-state.js": {
+   "sha256": "2c5e2bc83db6db11fc76e4abdcb5b03555975e94f027e11ef45dc218f91c8627",
+   "size": 5977
   },
   "renderer/remote/lz-studio.svg": {
    "sha256": "ae7b4256b163afaff63aef727f1db07126f9e11e025518d3164e2bc723e720d4",
@@ -268,8 +280,8 @@
    "size": 230
   },
   "renderer/remote/style.css": {
-   "sha256": "4ab7d851f51383cf9a2cccb6d65b1b3f3318844b99f2eaff88b63d07723442f8",
-   "size": 13888
+   "sha256": "cbd499e1e2a60347f930121118e48e74a2c0f8e1636f1414c1ef7c82dcd05453",
+   "size": 15791
   },
   "renderer/resume.js": {
    "sha256": "2a25ad59bfd0fee00e5ed45bda78e7e81989ba68dd1a9dba510cd1bb7f59bd42",
@@ -324,6 +336,6 @@
    "size": 51907
   }
  },
- "notes": "Importar abre directo en la carpeta de la que más importas. La pestaña Caja también sale con «Llevar al Acomodo».",
- "published": "2026-12-17T23:13:26.798Z"
+ "notes": "1.29: iniciar más seguro desde PC y celular",
+ "published": "2026-12-18T10:13:48.613Z"
 }

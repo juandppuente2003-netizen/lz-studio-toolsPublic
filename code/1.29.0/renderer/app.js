@@ -10,6 +10,7 @@ import {interleave, FIXED, fixedAssignment, renderEngrave, ENGRAVE_MAX_PIXELS, d
 import {runNesting, autoThreads} from './nesting.js';
 import {createView} from './canvas.js';
 import {createMachine} from './machine.js';
+import {jobHash, PHASES, LIVE, ago} from './remote/job-state.js';
 import {initShell} from './shell.js';
 import {ICONS} from './vendor/icons.js';
 import {adjustImage} from './imaging.js';
@@ -2410,11 +2411,36 @@ const machine = createMachine({
   api: lz.k40, $, buildJob, describeJob, toast, rotary: rotaryOn, registro, onJobDone: (d) => onJobDone(d), onJobStart: (d) => resumeRecord(d), homeOnConnect: () => S.settings.homeOnConnect !== false,
   // Factor real/estimado: mediana de los últimos trabajos reales terminados.
   startPoint: () => placeStart(),
+  // Huella de todo lo que cambia el trabajo: si cambia mientras se confirma, no se envía.
+  designKey: () => designKey(),
   manualRef: () => null, // el inicio es siempre la esquina superior izquierda
   timeFactor: () => { const r = loadHistory().filter((h) => !h.simulation && h.result !== 'cancelled' && h.seconds > 20 && h.estimated > 0).slice(0, 12).map((h) => h.seconds / h.estimated).sort((a, b) => a - b); return r.length >= 2 ? r[Math.floor(r.length / 2)] : 1.15; },
   confirm: async ({title, body, yes = 'Iniciar', no = 'No enviar'}) => (await modal(title, body, [{label: no, value: 'no'}, {label: yes, value: 'yes', kind: 'primary'}])) === 'yes',
-  onChange: () => { placeFollowJog(); view.redraw(); paintPlace(); paintLink?.(); linkAfterHome(); foldMachineSections(); },
+  onChange: () => { placeFollowJog(); view.redraw(); paintPlace(); paintLink?.(); linkAfterHome(); foldMachineSections(); paintJobBar(); },
 });
+const DESIGN_KEY_SKIP = new Set(['remote', 'seenVersion', 'matFavs', 'accent', 'brand', 'theme', 'look', 'panels', 'tab', 'zoom', 'importCounts']);
+function designKey() {
+  const settings = Object.fromEntries(Object.entries(S.settings).filter(([k]) => !DESIGN_KEY_SKIP.has(k)));
+  const inst = sheetInstances(), ids = new Set(inst.map((i) => i.part));
+  return jobHash({sheet: S.sheet, plan: S.plan, settings, origin: $('origin').value, inst: inst.map((i) => [i.part, i.x, i.y, i.rot, i.flip || 0]), parts: S.parts.filter((p) => ids.has(p.id)).map((p) => [p.id, p.geom]), place: place?.origin || null, reg: registro?.count?.() || 0});
+}
+/* Barra del trabajo activo: visible en todos los apartados mientras la máquina trabaja. El paro físico es aparte. */
+for (const [b, src] of [['jbPause', 'btnPause'], ['jbResume', 'btnResume'], ['jbContinue', 'btnContinue'], ['jbCancel', 'btnCancel'], ['jbRecover', 'btnRecover']]) $(b).onclick = () => { if (!$(src).disabled) $(src).click(); };
+setInterval(() => { if (!$('jobBar').hidden) paintJobBar(); }, 1000);
+function paintJobBar() {
+  const bar = $('jobBar'); if (!bar) return;
+  const j = machine.job, live = !!j && (LIVE.has(j.phase) || ['positioning', 'preparing'].includes(j.phase)) && machine.busy;
+  const show = live || machine.uncertain;
+  bar.hidden = !show; document.body.classList.toggle('has-jobbar', show);
+  if (!show) return;
+  $('jobBarPhase').textContent = machine.uncertain && !live ? 'Estado incierto' : (PHASES[j.phase] || j.phase);
+  const parts = [];
+  if (j?.transferred != null && ['sending', 'running'].includes(j.phase)) parts.push(`datos en la placa ${j.transferred}%`);
+  if (j?.estimated != null && j.mode === 'cut') parts.push(`avance estimado ${j.estimated}%`);
+  parts.push(`último estado ${ago(j?.lastStatusAt)}`);
+  $('jobBarInfo').textContent = parts.join(' · ');
+  for (const [b, src] of [['jbPause', 'btnPause'], ['jbResume', 'btnResume'], ['jbContinue', 'btnContinue'], ['jbCancel', 'btnCancel'], ['jbRecover', 'btnRecover']]) { $(b).hidden = $(src).hidden || ($(src).disabled && b !== 'jbCancel'); $(b).disabled = $(src).disabled; }
+}
 
 /* ------------------------------------------------------------ caja de Box en el Acomodo */
 // Una caja mandada desde Box guarda sus medidas y ajustes. Aquí se cambian (medidas, interior/exterior, grosor,
@@ -2658,6 +2684,7 @@ function remoteState() {
     modal: d.open ? {title: $('modalTitle').textContent, text: $('modalBody').innerText.slice(0, 600), buttons: [...$('modalActions').children].map((b) => ({label: b.textContent, value: b.value, kind: b.classList.contains('primary') ? 'primary' : b.classList.contains('danger') ? 'danger' : ''}))} : null,
     camera: cam.ready(), camOn: !!cam.on,
     runWhy: remoteRunWhy(),
+    job: machine.job, uncertain: machine.uncertain,
     sheets: [...new Set(S.instances.filter((i) => i.sheet >= 0).map((i) => i.sheet))].sort((a, b) => a - b).map((k) => ({k, n: S.instances.filter((i) => i.sheet === k).length})), cur: S.sheet,
     tray: S.instances.filter((i) => i.sheet < 0).length, nesting: !!S.nesting,
     parts: S.parts.map((p) => ({id: p.id, name: p.name, copies: S.instances.filter((i) => i.part === p.id).length, w: Math.round(p.geom.width * 10) / 10, h: Math.round(p.geom.height * 10) / 10})),
@@ -2669,23 +2696,61 @@ function remoteState() {
 /** Por qué no se puede iniciar ahora (para explicarlo en el celular). */
 function remoteRunWhy() {
   if (!S.settings.remote?.allowRun) return 'off';
+  if (machine.uncertain) return 'El estado del último trabajo quedó incierto: revisa la máquina y pulsa Recuperar en la PC.';
   if (machine.busy) return 'La máquina está trabajando.';
   if (!canPress('btnRun')) return !machine.idle ? 'Conecta la máquina primero.' : !sheetInstances().length ? 'La hoja actual está vacía.' : 'La máquina no está lista (revisa el bloque Láser en la PC).';
   if ($('modal').open) return 'Hay un aviso abierto en la PC (respóndelo arriba).';
   return '';
+}
+/** Resumen del trabajo para el celular: lo mismo que la confirmación de la PC, en datos. */
+function remoteReview(rv) {
+  const j = rv.job, s = j.summary || {}, b = s.bounds || {x: 0, y: 0, width: 0, height: 0}, m3 = S.settings.board === 'M3';
+  // Miniatura: trayectorias del trabajo (vector) y áreas de grabado, en coordenadas de la cama.
+  const pad = 2, vb = [b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad].map((v) => Math.round(v * 100) / 100);
+  const COLORS = {Corte: '#ef4444', Marcado: '#2563eb', Grabado: '#111'};
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.join(' ')}"><rect x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}" fill="#fff"/>`, n = 0;
+  for (const op of j.operations || []) {
+    const color = COLORS[Object.keys(COLORS).find((k) => (op.name || '').includes(k))] || '#555';
+    if (op.type === 'raster' && op.raster) { const r = op.raster, sz = r.sizeMm || [r.width * (r.step || 1) * 0.0254, r.height * (r.step || 1) * 0.0254]; svg += `<rect x="${r.x}" y="${r.y}" width="${sz[0]}" height="${sz[1]}" fill="#111" opacity=".55"/>`; continue; }
+    for (const pth of op.paths || []) { if (n++ > 4000) break; svg += `<polyline fill="none" stroke="${color}" stroke-width="${Math.max(0.3, b.width / 300)}" points="${(pth.points || []).map(([x, y]) => `${Math.round(x * 10) / 10},${Math.round(y * 10) / 10}`).join(' ')}"/>`; }
+  }
+  svg += '</svg>';
+  const org = $('origin').value;
+  return {
+    key: rv.key, sheet: S.sheet + 1, sheets: Math.max(1, new Set(S.instances.filter((i) => i.sheet >= 0).map((i) => i.sheet)).size), pieces: s.pieces || 0,
+    size: [Math.round(b.width * 10) / 10, Math.round(b.height * 10) / 10], at: [Math.round(b.x * 10) / 10, Math.round(b.y * 10) / 10], thumb: svg,
+    material: currentMaterial()?.name || 'Sin material',
+    origin: org === 'current' ? 'Posición actual del cabezal' : org === 'registro' ? 'Corte a registro' : 'Desde Home',
+    move: rv.sp ? `Antes de cortar, el cabezal va a X ${fmt(rv.sp[0])} · Y ${fmt(rv.sp[1])} mm (inicio guardado).` : rv.anchorGo ? `Antes de cortar, el cabezal va a X ${fmt(rv.anchorGo[0])} · Y ${fmt(rv.anchorGo[1])} mm (esquina del diseño).` : 'El cabezal no se mueve antes de empezar.',
+    power: m3 ? `M3: potencia por USB (% del máximo ${S.settings.maxPower || 100}%)` : 'M2: potencia en la perilla del panel',
+    ops: (s.ops || []).map((o) => ({name: o.name, speed: o.speed, passes: o.passes, power: m3 ? o.power : null})),
+    seconds: Math.round(j.summarySeconds || 0), time: fmtTime(j.summarySeconds || 0),
+    rotary: S.settings.rotary?.enabled ? `${S.settings.rotary.type === 'chuck' ? 'Mandril' : 'Rodillos'} · Ø ${fmt(S.settings.rotary.diameter || 0)} mm · Y × ${S.settings.rotary.scale}` : '',
+    pauses: S.settings.board === 'M2' ? (s.pauses || 0) : 0,
+    simulation: !!machine.machine?.simulation,
+  };
 }
 const REMOTE_PRESS = new Set(['btnConnect', 'btnStartConnector', 'btnHome', 'btnFrame', 'btnPause', 'btnResume', 'btnContinue', 'btnCancel', 'placeHere', 'btnUnlock']);
 async function runRemote(cmd) {
   const ok = (extra = {}) => ({ok: true, ...extra}), no = (error) => ({ok: false, error});
   switch (cmd.action) {
     case 'press': if (!REMOTE_PRESS.has(cmd.id)) return no('Botón no permitido.'); if (!canPress(cmd.id)) return no('Ese botón no está disponible ahora.'); $(cmd.id).click(); return ok();
+    case 'review': {
+      // Resumen para confirmar en el celular. No mueve nada ni envía nada.
+      if (!cmd.allowRun) return no('Iniciar desde el celular está apagado en la PC.');
+      const why = remoteRunWhy(); if (why) return no(why === 'off' ? 'Iniciar desde el celular está apagado en la PC.' : why);
+      const rv = await machine.review('cut');
+      return ok({review: remoteReview(rv)});
+    }
     case 'run': {
       if (!cmd.allowRun) return no('Iniciar desde el celular está apagado en la PC.');
-      if (!canPress('btnRun')) return no('La máquina no está lista para iniciar.');
+      if (!cmd.present) return no('Confirma que hay alguien junto a la máquina.');
+      if (typeof cmd.key !== 'string' || !cmd.key) return no('Revisa el trabajo en el celular antes de iniciar.');
       if ($('modal').open) return no('Hay un aviso abierto en la PC.');
-      toast('Trabajo iniciado desde el celular.', 'warn', 8000);
-      machine.run('cut', {skipConfirm: true}).catch((e) => logErr('remote', e));
-      return ok();
+      // La confirmación del celular vale solo para el trabajo exacto que revisó (misma llave) y una sola vez por solicitud.
+      const r = await machine.run('cut', {expectKey: cmd.key, requestId: typeof cmd.requestId === 'string' ? cmd.requestId.slice(0, 80) : null, source: 'phone', meta: {name: `Hoja ${S.sheet + 1}`, sheet: S.sheet}});
+      if (r.ok) toast('Trabajo iniciado desde el celular.', 'warn', 8000);
+      return r.ok ? ok({jobId: r.jobId, phase: r.phase}) : {ok: false, error: r.error, jobId: r.jobId || null, phase: r.phase};
     }
     case 'jog': {
       const id = {up: 'jogUp', down: 'jogDown', left: 'jogLeft', right: 'jogRight'}[cmd.dir]; if (!id) return no('Dirección inválida.');
@@ -3526,5 +3591,5 @@ function devBridge() {
     session: {save: async (t) => { session = t; }, load: async () => null}, app: {onBeforeClose() {}, close() {}, version: async () => 'dev'}};
 }
 
-window.__lznest = {dlg: {textDialog, openSettings, traceDialog, offsetDialog, arrayDialog, probetaDialog, quoteDialog, orderDialog, cameraCalibrate, cameraToggle}, S, paintSelection: () => paintSelection(), selBounds: () => selectionBounds(), importFiles, startNesting, buildJob, machine, problems, view, serialize, load, copySelection, pasteClip, compensate: compensateCut, setLive: (v) => { liveOverride = v; }};
+window.__lznest = {dlg: {textDialog, openSettings, traceDialog, offsetDialog, arrayDialog, probetaDialog, quoteDialog, orderDialog, cameraCalibrate, cameraToggle}, S, paintSelection: () => paintSelection(), selBounds: () => selectionBounds(), importFiles, startNesting, buildJob, machine, applyRemote, problems, view, serialize, load, copySelection, pasteClip, compensate: compensateCut, setLive: (v) => { liveOverride = v; }};
 boot();

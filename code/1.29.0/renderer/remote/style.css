@@ -137,3 +137,22 @@ dialog.sheet::backdrop { background: rgba(0,0,0,.55); }
 :root[data-brand=lz] .steps button.on, :root[data-brand=lz] .seg button.on, :root[data-brand=lz] .chips button.on { border-color: var(--hi); }
 :root[data-brand=lz] .hd { box-shadow: 0 1px 0 color-mix(in srgb, var(--hi) 25%, transparent); }
 :root[data-brand=lz] input[type=checkbox], :root[data-brand=lz] input[type=range] { accent-color: var(--hi); }
+
+/* Etapa 1: enlaces, trabajo activo y revisión antes de iniciar */
+.links { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 16px 6px; font-size: 12px; color: var(--muted); }
+.links .lk { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line); }
+.links .lk i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.links .lk.ok i { background: #22c55e; } .links .lk.warn i { background: #f59e0b; } .links .lk.bad i { background: #ef4444; }
+.jobdock { position: sticky; top: calc(env(safe-area-inset-top) + 4px); z-index: 5; margin: 0 12px 10px; border: 1px solid #f59e0b; }
+.jobdock .jd-btns { display: flex; gap: 8px; margin: 8px 0 6px; } .jobdock .jd-btns .b { flex: 1; min-height: 48px; }
+.jobdock.bad { border-color: #ef4444; }
+.rv .rv-body { overflow: auto; flex: 1; }
+.rv-thumb { background: #fff; border-radius: 10px; min-height: 140px; max-height: 34dvh; display: grid; place-items: center; overflow: hidden; }
+.rv-thumb svg { width: 100%; max-height: 34dvh; }
+.rv-list { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 12px 0; font-size: 14px; } .rv-list dt { color: var(--muted); } .rv-list dd { margin: 0; font-weight: 600; }
+.rv-ops { display: grid; gap: 6px; font-size: 14px; } .rv-ops div { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--s2); }
+.rv .warnbox { margin: 10px 0; padding: 10px 12px; border-radius: 10px; border: 1px solid #f59e0b; color: #f5f5f5; font-size: 13.5px; }
+.rv-btns { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; padding-top: 10px; } .rv-btns .b { min-height: 54px; }
+dialog.rv[open] { display: flex; flex-direction: column; }
+/* Objetivos táctiles de al menos 44 × 44 px */
+.mini, .steps button, .seg button, .chips button { min-height: 44px; }

@@ -478,7 +478,7 @@ const keyOk = (k) => { if (!remote.key || typeof k !== 'string' || k.length !== 
 function remoteCmd(cmd, ms = 15000) {
   return new Promise((resolve) => {
     if (!win || win.isDestroyed()) { resolve({ok: false, error: 'La app no está lista.'}); return; }
-    const id = ++remote.seq, t = setTimeout(() => { remote.waits.delete(id); resolve({ok: false, error: 'La PC no respondió.'}); }, ms);
+    const id = ++remote.seq, t = setTimeout(() => { remote.waits.delete(id); resolve({ok: false, timeout: true, error: cmd.action === 'run' ? 'La PC no contestó a tiempo. No vuelvas a pulsar Iniciar: revisa abajo el estado del trabajo.' : 'La PC no respondió.'}); }, ms);
     remote.waits.set(id, (r) => { clearTimeout(t); resolve(r); });
     win.webContents.send('remote:cmd', id, cmd);
   });
@@ -519,7 +519,9 @@ async function remoteHandler(req, res) {
       if (typeof cmd.action !== 'string') return send(400, {error: 'Orden inválida.'});
       if ((cmd.action === 'run' || (cmd.action === 'modal' && cmd.kind === 'primary')) && !remote.allowRun) return send(403, {error: 'Iniciar desde el celular está apagado. Actívalo en la PC: Láser › Control desde el celular.'});
       logLine('remote', `${remote.lastIp}: ${cmd.action}${cmd.id ? ' ' + cmd.id : ''}`);
-      return send(200, await remoteCmd({...cmd, allowRun: remote.allowRun}));
+      // Iniciar espera el resultado real (validar, posicionar y ejecutar); revisar arma el trabajo sin moverlo.
+      const wait = cmd.action === 'run' ? 150000 : cmd.action === 'review' ? 90000 : 15000;
+      return send(200, await remoteCmd({...cmd, allowRun: remote.allowRun}, wait));
     }
     if (p === '/api/upload' && req.method === 'POST') {
       const name = String(url.searchParams.get('name') || 'diseño').replace(/[\\/:*?"<>|]/g, '_').slice(0, 80);
