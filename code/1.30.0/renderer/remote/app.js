@@ -161,8 +161,9 @@ async function openReview() {
   row('Material', v.material); row('Origen', v.origin); row('Antes de empezar', v.move);
   row('Potencia', v.power); row('Tiempo mínimo', v.time);
   if (v.rotary) row('Rotativo', v.rotary);
+  if (v.step) row('Paso del grabado', v.step);
   $('rvOps').replaceChildren(...v.ops.map((o) => { const d = el('div'); d.append(el('b', '', o.name), el('span', '', `${o.speed} mm/s · ${o.passes} pasada${o.passes === 1 ? '' : 's'}${o.power != null ? ` · ${o.power}%` : ''}`)); return d; }));
-  $('rvWarn').textContent = v.simulation ? 'El conector está en SIMULACIÓN: no se abrirá el USB.' : `El láser se encenderá.${v.pauses ? ` Se pausará ${v.pauses} vez${v.pauses === 1 ? '' : 'es'} para subir la perilla.` : ''}`;
+  $('rvWarn').textContent = [v.simulation ? 'El conector está en SIMULACIÓN: no se abrirá el USB.' : `El láser se encenderá.${v.pauses ? ` Se pausará ${v.pauses} vez${v.pauses === 1 ? '' : 'es'} para subir la perilla.` : ''}`, ...(v.warnings || [])].join(' ');
   $('rvPresent').checked = false; $('rvGo').disabled = true; $('rvMsg').textContent = '';
   $('rv').showModal();
 }

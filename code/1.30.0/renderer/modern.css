@@ -171,3 +171,15 @@ dialog:has(.dith-grid) > .modal, dialog:has(.dith-grid) form { width: min(860px,
 .jobbar .jb-info{font-size:12px;color:var(--muted,#a1a1aa);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:42ch}
 .jobbar .jb-stop{flex-basis:100%;font-size:11px;color:var(--muted,#a1a1aa);text-align:right}
 .jobbar .btn{min-height:32px}
+
+/* Etapa 2: rotativo y resolución */
+#engLoupe{width:100%;max-width:520px;height:auto;border-radius:8px;border:1px solid var(--line,#2c3036);background:#fff;display:block;margin:4px 0 8px}
+ul.checks{list-style:none;margin:6px 0;padding:0;display:grid;gap:4px;font-size:12.5px}
+ul.checks li{padding:6px 8px;border-radius:6px;border-left:3px solid #a1a1aa;background:rgba(255,255,255,.03)}
+ul.checks li.warn{border-color:#f59e0b} ul.checks li.error{border-color:#ef4444} ul.checks li.ok{border-color:#22c55e}
+ul.checks li::before{font-weight:700;margin-right:6px} ul.checks li.warn::before{content:'Aviso'} ul.checks li.error::before{content:'Error'} ul.checks li.info::before{content:'Nota'} ul.checks li.ok::before{content:'Listo'}
+table.samples{width:100%;border-collapse:collapse;font-size:12.5px} table.samples th,table.samples td{padding:5px 6px;border-bottom:1px solid var(--line,#2c3036);text-align:left;white-space:nowrap} table.samples td.diff{color:#f59e0b;font-weight:600}
+.samples-wrap{overflow:auto;max-height:46vh}
+#rotaryDlg .inline-field{display:flex;gap:6px;align-items:center}
+#rotaryDlg .inline-field input{flex:1 1 auto;min-width:0;width:auto}
+#engStepReal.warn{color:#f59e0b}

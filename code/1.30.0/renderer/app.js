@@ -10,6 +10,8 @@ import {interleave, FIXED, fixedAssignment, renderEngrave, ENGRAVE_MAX_PIXELS, d
 import {runNesting, autoThreads} from './nesting.js';
 import {createView} from './canvas.js';
 import {createMachine} from './machine.js';
+import {effectiveStep, interleavePlan, describeStep, motorUnits} from './resolution.js';
+import {migrateRotary, switchAccessory, accessoryOf, activeProfile, rotaryChecks, chuckScale, ACCESSORIES, storeActive} from './rotary-profiles.js';
 import {jobHash, PHASES, LIVE, ago} from './remote/job-state.js';
 import {initShell} from './shell.js';
 import {ICONS} from './vendor/icons.js';
@@ -45,7 +47,13 @@ const DEFAULTS = {
   kerf: 0, tabs: {enabled: false, count: 2, width: 0.6},
   settingsVersion: 2,
 };
-const mergeSettings = (v) => ({...DEFAULTS, materials: structuredClone(DEFAULT_MATERIALS), ...v, bed: {...DEFAULTS.bed, ...v?.bed}, sheet: {...DEFAULTS.sheet, ...v?.sheet}, rotary: {...DEFAULTS.rotary, ...v?.rotary}, tabs: {...DEFAULTS.tabs, ...v?.tabs}});
+const mergeSettings = (v) => {
+  const out = {...DEFAULTS, materials: structuredClone(DEFAULT_MATERIALS), ...v, bed: {...DEFAULTS.bed, ...v?.bed}, sheet: {...DEFAULTS.sheet, ...v?.sheet}, rotary: {...DEFAULTS.rotary, ...v?.rotary}, tabs: {...DEFAULTS.tabs, ...v?.tabs}};
+  // Perfiles por accesorio (1.30). Se guarda una copia del rotativo anterior para poder volver atrás.
+  const m = migrateRotary(out.rotary); out.rotary = m.rotary;
+  if (m.migrated && !out.rotaryBackupV1) out.rotaryBackupV1 = m.backup;
+  return out;
+};
 
 /* ------------------------------------------------------------ estado */
 const S = {
@@ -68,7 +76,7 @@ const geomOf = (id) => partById.get(id)?.geom;
 function loadSettings() {
   // v2: el taller usa la M3 (las versiones anteriores guardaban la M2 por defecto).
   try { const v = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); if (v) { if (!(v.settingsVersion >= 2)) { v.board = 'M3'; v.settingsVersion = 2; } if (v.setupDone === undefined) v.setupDone = true; /* quien ya la usaba no ve el asistente */ return mergeSettings(v); } } catch {}
-  return structuredClone(DEFAULTS);
+  const fresh = structuredClone(DEFAULTS); fresh.rotary = migrateRotary(fresh.rotary).rotary; return fresh;
 }
 function ensureMaterials() {
   if (!Array.isArray(S.settings.materials)) S.settings.materials = [];
@@ -1535,11 +1543,65 @@ function paintRotary() {
   $('rotaryNote').textContent = chuck + (circ ? `Circunferencia: ${fmt(circ)} mm. ` : '') + `El eje Y se multiplica por ${r.scale}: 10 mm en el objeto = ${fmt(10 * r.scale, 2)} mm de motor.` + (st && mst !== st ? ` El paso del grabado se compensa (${mst} en vez de ${st} milésimas de motor) para que las líneas queden juntas sobre el objeto, sin rayas.` : '') + ' Home: deja el puente (eje Y) arriba en su tope antes de conectar el rotativo y así Home solo mueve el cabezal; luego usa las flechas para colocarlo. Otra forma: Desbloquear riel y colocar cabezal y objeto a mano. Baja la velocidad de grabado si el objeto patina.';
   $('rotaryBadge').hidden = !r.enabled;
   $('rotaryBadge').textContent = `ROTATIVO · Y × ${r.scale}`;
+  paintRotaryProfile();
   if (r.enabled) $('origin').value = 'current';
   machine?.paint();
 }
+/** Perfil del accesorio, modelo, sentido, resolución efectiva y revisiones en el diálogo del rotativo. */
+function paintRotaryProfile() {
+  const r = S.settings.rotary; if (!$('rotaryProfile') || !r.profiles) return;
+  storeActive(r);
+  const acc = accessoryOf(r), p = activeProfile(r) || {};
+  $('rotaryProfile').textContent = acc === 'flat' ? '' : `Perfil «${ACCESSORIES[acc]}»: guarda su factor, diámetro, modelo, sentido y paso. ${p.calib ? `Calibrado el ${new Date(p.calib.at).toLocaleDateString('es-MX')} (la línea midió ${fmt(p.calib.measured)} mm${p.calib.diameter ? `, Ø ${fmt(p.calib.diameter)} mm` : ''}).` : 'Sin calibrar todavía.'}`;
+  if (document.activeElement !== $('rotaryModel')) $('rotaryModel').value = p.model || '';
+  $('rotaryModels').replaceChildren(...(p.models || []).map((m) => new Option(`Ø ${m.diameter} mm`, m.name)));
+  $('rotaryDir').value = p.direction === 'inverse' ? 'inverse' : 'normal';
+  const si = stepInfo();
+  $('rotaryStepInfo').textContent = si ? `Grabado: ${describeStep(si.e)}. Es un cálculo con los datos que se envían, no una medición.` : '';
+  const checks = currentRotaryChecks();
+  $('rotaryChecks').replaceChildren(...(checks.length ? checks : (r.enabled ? [{level: 'ok', text: 'Tamaño, circunferencia, bordes y origen en orden.'}] : [])).map((c) => el('li', c.level, c.text)));
+}
+/** Muestras guardadas del accesorio activo: parámetros + lo medido, para comparar contra los ajustes actuales. */
+async function rotarySampleDialog() {
+  const r = S.settings.rotary, p = activeProfile(r);
+  if (!p || !r.enabled) { toast('Activa el rotativo para guardar muestras de ese accesorio.', 'info'); return; }
+  const eng = opById(FIXED.raster), si = stepInfo(), last = loadHistory().find((h) => !h.simulation && h.result !== 'cancelled');
+  const cur = {at: Date.now(), model: p.model || '', diameter: r.diameter || 0, scale: r.scale, direction: p.direction || 'normal', stepMm: si?.e.effectiveMm ?? null, lpi: si?.e.lpi ?? null, speed: eng?.speed ?? null, passes: eng?.passes ?? null, power: S.settings.board === 'M3' ? eng?.power ?? null : null, estimated: lastAnalysis?.seconds ? Math.round(lastAnalysis.seconds) : null, origin: $('origin').value};
+  const measured = numIn('', 0, 2000), circ = numIn('', 0, 2000), real = numIn(last?.seconds ? Math.round(last.seconds) : '', 0, 1e6), edges = el('select'), note = el('input');
+  for (const [v, t] of [['', '—'], ['bien', 'Bien'], ['corridos', 'Corridos o encimados'], ['cortados', 'Cortados / faltan']]) edges.append(new Option(t, v));
+  note.maxLength = 120; note.placeholder = 'Notas (bordes, rayas, material…)';
+  const rows = [cur, ...(p.samples || [])];
+  const cols = [['Fecha', (x) => new Date(x.at).toLocaleDateString('es-MX')], ['Modelo', (x) => x.model || '—'], ['Ø mm', (x) => x.diameter], ['Factor', (x) => x.scale], ['Sentido', (x) => (x.direction === 'inverse' ? 'invertido' : 'normal')], ['Paso mm', (x) => x.stepMm ?? '—'], ['lpi', (x) => x.lpi ?? '—'], ['mm/s', (x) => x.speed ?? '—'], ['Pasadas', (x) => x.passes ?? '—'], ['Potencia', (x) => (x.power == null ? '—' : x.power + '%')], ['Estimado', (x) => (x.estimated ? fmtTime(x.estimated) : '—')], ['Real', (x) => (x.real ? fmtTime(x.real) : '—')], ['Línea 50 mm', (x) => (x.measured ? fmt(x.measured) + ' mm' : '—')], ['Circunf.', (x) => (x.circ ? fmt(x.circ) + ' mm' : '—')], ['Bordes', (x) => x.edges || '—'], ['Origen', (x) => (x.origin === 'current' ? 'cabezal' : x.origin || '—')], ['Notas', (x) => x.note || '']];
+  const table = el('table', 'samples'), head = el('tr');
+  for (const [h] of cols) head.append(el('th', '', h));
+  table.append(head);
+  rows.forEach((x, i) => { const tr = el('tr'); for (const [h, f] of cols) { const v = String(f(x)), td = el('td', i && !['Fecha', 'Notas', 'Real', 'Línea 50 mm', 'Circunf.', 'Bordes'].includes(h) && v !== String(f(cur)) ? 'diff' : '', i ? v : h === 'Fecha' ? 'Ahora' : v); tr.append(td); } table.append(tr); });
+  const wrap = el('div', 'samples-wrap'); wrap.append(table);
+  const grid = el('div', 'grid2'); grid.append(labeled('La línea de 50 mm midió (mm)', measured), labeled('Circunferencia medida (mm)', circ), labeled('Tiempo real (s)', real), labeled('Bordes', edges));
+  const body = [el('p', 'note', `Accesorio: ${ACCESSORIES[accessoryOf(r)]}. La primera fila son los ajustes actuales; en amarillo, lo que cambió en cada muestra guardada.`), wrap, el('h3', '', 'Guardar muestra con los ajustes actuales'), grid, labeled('Notas', note)];
+  const ans = await modal('Muestras del rotativo', body, [{label: 'Cerrar', value: 'no'}, {label: 'Guardar muestra', value: 'yes', kind: 'primary'}]);
+  if (ans !== 'yes') return;
+  p.samples = [{...cur, measured: Number(measured.value) || null, circ: Number(circ.value) || null, real: Number(real.value) || null, edges: edges.value, note: note.value.trim()}, ...(p.samples || [])].slice(0, 40);
+  saveSettings(); toast('Muestra guardada en este accesorio.', 'ok');
+}
 /** Paso de línea en el motor para que, sobre el objeto, las líneas queden al paso elegido (el eje Y va escalado). */
-const rotaryStep = (step) => (rotaryOn() ? Math.max(1, Math.round(step * (S.settings.rotary.scale || 1))) : step);
+const rotaryStep = (step) => (rotaryOn() ? motorUnits(step, S.settings.rotary.scale || 1) : step);
+/** Paso pedido contra paso efectivo del grabado y avisos de pasadas intercaladas (predicción, no medición). */
+function stepInfo(op = opById(FIXED.raster)) {
+  if (!op) return null;
+  const factor = rotaryOn() ? S.settings.rotary.scale || 1 : 1, e = effectiveStep({stepUnits: op.step, factor});
+  const inter = op.interleave && op.passes > 1 ? interleavePlan({motorStep: e.motorUnits, passes: op.passes, factor}) : null;
+  const warnings = [];
+  if (!e.representable) warnings.push(`Paso del grabado: el equipo no puede representar ${e.requestedMm} mm${factor !== 1 ? ` con el factor ${factor}` : ''}; quedará en ${e.effectiveMm} mm (${e.lpi} líneas/pulgada, ${e.deviationPct > 0 ? '+' : ''}${e.deviationPct}%).`);
+  if (inter && (inter.repeated.length || inter.fullLine.length)) warnings.push(`Pasadas intercaladas: ${[...inter.repeated.map(([a, b]) => `la ${b} cae en la misma línea que la ${a}`), ...inter.fullLine.map((k) => `la ${k} se corre una línea completa`)].join('; ')}. Esas pasadas no agregan resolución (solo repiten).`);
+  return {e, inter, factor, warnings};
+}
+/** Revisiones del rotativo con el diseño actual (sin escalar). */
+function currentRotaryChecks() {
+  if (!rotaryOn()) return [];
+  const d = currentBedDesign(S.sheet, {forMachine: false}), sb = S.settings.sheet;
+  return rotaryChecks(S.settings.rotary, d ? {height: d.bbox.height, top: d.bbox.y, bottom: d.bbox.y + d.bbox.height} : {}, {y: sb.y, height: sb.height}, $('origin').value);
+}
 function addRotaryTest() {
   if (S.nesting) return;
   // Línea vertical de 50 mm con marcas de 10 mm arriba y abajo: se mide la distancia entre marcas.
@@ -1570,6 +1632,7 @@ function rotaryCalc() {
   const next = Math.round(r.scale * 50 / m * 10000) / 10000;
   if (!(next >= 0.05 && next <= 20)) { toast('Esa medida da un factor fuera de rango. Revisa la prueba.', 'warn'); return; }
   if (r.type === 'chuck') { if (!(r.diameter > 0)) { toast('Con mandril, escribe primero el diámetro del objeto con el que hiciste la prueba.', 'warn'); return; } r.chuckK = next * r.diameter; }
+  const prof = activeProfile(r); if (prof) prof.calib = {measured: m, scaleBefore: r.scale, scale: next, diameter: r.diameter || 0, model: prof.model || '', at: Date.now()};
   r.scale = next; $('rotaryMeasured').value = '';
   paintFields(); saveSettings(); afterSettings();
   toast(`Factor nuevo: ${next}. Repite la prueba si quieres confirmarlo.`, 'ok', 6000);
@@ -1589,8 +1652,19 @@ function initFields() {
   bindNumber('rotaryDiameter', ['rotary', 'diameter'], {min: 0, max: 300});
   // Mandril: el objeto gira con el eje, así que el factor depende del diámetro (factor × diámetro = constante).
   $('rotaryDiameter').addEventListener('change', () => { const r = S.settings.rotary; if (r.type === 'chuck' && r.chuckK > 0 && r.diameter > 0) { r.scale = Math.round(r.chuckK / r.diameter * 10000) / 10000; saveSettings(); paintFields(); afterSettings(); } });
-  $('rotaryType').onchange = () => { S.settings.rotary.type = $('rotaryType').value; saveSettings(); paintRotary(); };
-  $('rotaryOn').onchange = () => { S.settings.rotary.enabled = $('rotaryOn').checked; saveSettings(); paintRotary(); scheduleAnalysis(); };
+  // Cambiar de accesorio guarda los valores del actual y restaura los propios del nuevo (factor, diámetro, paso…).
+  const toAccessory = (next) => {
+    const eng = opById(FIXED.raster), step = switchAccessory(S.settings.rotary, next, eng?.step ?? null);
+    if (eng && step && step !== eng.step) { eng.step = step; markDirty(); paintPlan(); }
+    saveSettings(); paintFields(); afterSettings();
+    toast(`${ACCESSORIES[next]}: se cargaron sus propios ajustes${next === 'flat' ? '' : ` (factor ${S.settings.rotary.scale})`}.`, 'info', 5000);
+  };
+  $('rotaryType').onchange = () => toAccessory(S.settings.rotary.enabled ? $('rotaryType').value : 'flat');
+  $('rotaryOn').onchange = () => toAccessory($('rotaryOn').checked ? $('rotaryType').value : 'flat');
+  $('rotaryModel').onchange = () => { const p = activeProfile(S.settings.rotary); if (!p) return; const v = $('rotaryModel').value.trim().slice(0, 60); p.model = v; const m = (p.models || []).find((x) => x.name === v); if (m) { S.settings.rotary.diameter = m.diameter; $('rotaryDiameter').value = m.diameter; $('rotaryDiameter').dispatchEvent(new Event('change')); } saveSettings(); paintRotary(); };
+  $('btnRotaryModel').onclick = () => { const p = activeProfile(S.settings.rotary), r = S.settings.rotary, name = $('rotaryModel').value.trim().slice(0, 60); if (!p || !name || !(r.diameter > 0)) { toast('Escribe el nombre del modelo y el diámetro de la zona grabada.', 'warn'); return; } p.models = [...(p.models || []).filter((m) => m.name !== name), {name, diameter: r.diameter}].slice(-30); p.model = name; saveSettings(); paintRotary(); toast(`Modelo «${name}» guardado con Ø ${r.diameter} mm.`, 'ok'); };
+  $('rotaryDir').onchange = () => { const p = activeProfile(S.settings.rotary); if (!p) return; p.direction = $('rotaryDir').value === 'inverse' ? 'inverse' : 'normal'; saveSettings(); afterSettings(); };
+  $('btnRotarySample').onclick = rotarySampleDialog;
   $('btnRotaryTest').onclick = addRotaryTest;
   $('btnRotarySheet').onclick = rotarySheet;
   $('btnRotaryCalc').onclick = rotaryCalc;
@@ -1697,12 +1771,26 @@ function initEngraveDialog() {
   const paint = () => {
     const o = op(), s = e();
     $('engStep').value = (o.step / 1000).toFixed(3); $('engStepMm').textContent = `= ${(o.step * 0.0254).toFixed(4)} mm · ${Math.round(1000 / o.step)} líneas por pulgada`;
+    { const si = stepInfo(o); $('engStepReal').textContent = si ? `${describeStep(si.e)}${si.inter ? ` · intercalado: ${si.inter.distinct === 1 ? '1 posición distinta' : `${si.inter.distinct} posiciones distintas`} por línea` : ''}.${si.warnings.length ? ' ' + si.warnings.join(' ') : ''} Cálculo con los datos que se envían, no un diagnóstico de rayas.` : ''; $('engStepReal').classList.toggle('warn', !!si?.warnings.length); drawLoupe(si); }
     $('engHalftone').checked = s.halftone; $('engDpi').value = String(s.dpi); $('engDither').value = s.dither || 'fs';
     $('engBlack').value = s.black; $('engWhite').value = s.white; $('engTrans').value = s.transition;
     $('engBlackV').textContent = `(${s.black})`; $('engWhiteV').textContent = `(${s.white})`; $('engTransV').textContent = `(${s.transition})`;
     for (const id of ['engDpi', 'engDither', 'engBlack', 'engWhite', 'engTrans']) $(id).disabled = !s.halftone;
     $('engInterleave').checked = !!o.interleave; $('engBidir').checked = o.bidirectional !== false;
     drawCurve();
+  };
+  // Ampliación: 1 mm del eje Y sobre el objeto. Arriba, líneas pedidas; abajo, las que el equipo puede hacer.
+  const drawLoupe = (si) => {
+    const c = $('engLoupe'); if (!c || !si) return;
+    const ctx = c.getContext('2d'), W = c.width, H = c.height, span = 1, X = (mm) => 10 + mm / span * (W - 20);
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); ctx.font = '13px Segoe UI, sans-serif'; ctx.textAlign = 'left';
+    ctx.fillStyle = '#444'; ctx.fillText(`Pedido: ${si.e.requestedMm} mm`, 10, 16); ctx.fillText(`Efectivo: ${si.e.effectiveMm} mm`, 10, 74);
+    const tick = (x, y0, y1, color, w = 2) => { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke(); };
+    for (let mm = 0; mm <= span + 1e-9; mm += si.e.requestedMm) tick(X(mm), 24, 56, '#999');
+    const PASS = ['#111', '#2563eb', '#ef4444', '#16a34a', '#a855f7', '#f59e0b'];
+    const passes = si.inter ? si.inter.passes : [{onObjectMm: 0}];
+    passes.forEach((ps, k) => { for (let mm = ps.onObjectMm % si.e.effectiveMm; mm <= span + 1e-9; mm += si.e.effectiveMm * (si.inter ? 1 : 1)) tick(X(mm), 82 + k * 3, 120, PASS[k % PASS.length], si.inter ? 1.5 : 2); });
+    ctx.fillStyle = '#666'; ctx.textAlign = 'right'; ctx.fillText('1 mm ampliado', W - 10, 16);
   };
   const drawCurve = () => {
     const c = $('engCurve'), ctx = c.getContext('2d'), W = c.width, H = c.height, s = e(), pad = 18;
@@ -1735,7 +1823,8 @@ function currentBedDesign(k = S.sheet, {forMachine = true, post = null} = {}) {
   const insts = sheetInstances(k);
   if (!insts.length) return null;
   const parts = new Map(S.parts.map((p) => [p.id, p.geom]));
-  return bedDesign(parts, insts, {offset: [S.settings.sheet.x, S.settings.sheet.y], scaleY: forMachine && rotaryOn() && !post ? S.settings.rotary.scale : 1, post, name: `${S.projectPath ? S.projectPath.split(/[\\/]/).pop().replace(/\.lznest$/, '') : 'LZ Nest'} · hoja ${k + 1}`});
+  const mirror = forMachine && rotaryOn() && !post && activeProfile(S.settings.rotary)?.direction === 'inverse';
+  return bedDesign(parts, insts, {offset: [S.settings.sheet.x, S.settings.sheet.y], scaleY: forMachine && rotaryOn() && !post ? S.settings.rotary.scale : 1, post, mirrorH: mirror ? S.settings.sheet.height : 0, name: `${S.projectPath ? S.projectPath.split(/[\\/]/).pop().replace(/\.lznest$/, '') : 'LZ Nest'} · hoja ${k + 1}`});
 }
 function analyzeSheet() {
   syncPlan(); paintPlan();
@@ -1981,13 +2070,22 @@ function describeJob(job, {origin, simulation, profile}) {
     el('p', '', origin === 'registro' ? `Corte a registro: girado ${fmt(registro.fit().angle, 2)}° y alineado a ${registro.count()} puntos (error máximo ${fmt(registro.fit().max, 2)} mm).${machine.head() ? ' Ya hiciste Home: va directo, sin repetirlo.' : ' Hará Home antes.'}` : origin === 'home' ? (machine.head() ? `Cortará desde X ${fmt(s.bounds.x)} · Y ${fmt(s.bounds.y)} mm. Ya hiciste Home: va directo al diseño, sin repetirlo, y al terminar regresa a donde arrancó, no a Home.` : `Hará Home y cortará desde X ${fmt(s.bounds.x)} · Y ${fmt(s.bounds.y)} mm.`) : 'Empezará en la posición actual del cabezal (sin Home).'),
   ];
   { const c = sheetCost(job.summarySeconds); if (c.total > 0) body.push(el('p', '', `Costo aproximado: material ${money(c.material)} + máquina ${money(c.machine)} = ${money(c.total)}.`)); }
-  if (S.settings.rotary.enabled) body.push(el('p', '', `Rotativo: eje Y × ${S.settings.rotary.scale}. Empieza donde dejaste el cabezal y el objeto.`));
+  if (S.settings.rotary.enabled) body.push(el('p', '', `Rotativo (${ACCESSORIES[accessoryOf(S.settings.rotary)]}${activeProfile(S.settings.rotary)?.model ? ' · ' + activeProfile(S.settings.rotary).model : ''}): eje Y × ${S.settings.rotary.scale}${activeProfile(S.settings.rotary)?.direction === 'inverse' ? ', sentido invertido' : ''}. Empieza donde dejaste el cabezal y el objeto.`));
+  for (const w of jobWarnings()) body.push(el('p', 'warnbox', w));
   const inter = s.ops.filter((o) => o.interleave && o.passes > 1);
   if (inter.length) body.push(el('p', '', `${inter.map((o) => o.name).join(', ')}: ${inter.length === 1 ? 'pasadas intercaladas' : 'pasadas intercaladas'} (cada pasada se corre una fracción de línea).`));
   if (profile.board === 'M2' && s.pauses) body.push(el('p', 'warnbox', `Se pausará ${s.pauses} vez${s.pauses === 1 ? '' : 'es'} antes del corte: sube la perilla de potencia y pulsa Continuar.`));
   if (simulation) body.push(el('p', 'warnbox', 'El conector está en SIMULACIÓN: no se abrirá el USB.'));
   else body.push(el('p', 'warnbox', 'El láser se encenderá. Ten la tapa cerrada, el extractor y el agua funcionando y la mano cerca del paro.'));
   return {title: 'Iniciar trabajo', body};
+}
+
+/** Avisos antes de enviar: paso que no se puede representar, pasadas que se repiten y revisiones del rotativo. */
+function jobWarnings() {
+  const out = [], eng = opById(FIXED.raster);
+  if (eng?.enabled && roleCounts?.[OP_ROLE[FIXED.raster]]) out.push(...(stepInfo(eng)?.warnings || []));
+  out.push(...currentRotaryChecks().filter((c) => c.level !== 'info').map((c) => c.text));
+  return out;
 }
 
 /* ------------------------------------------------------------ corte a registro */
@@ -2727,6 +2825,8 @@ function remoteReview(rv) {
     seconds: Math.round(j.summarySeconds || 0), time: fmtTime(j.summarySeconds || 0),
     rotary: S.settings.rotary?.enabled ? `${S.settings.rotary.type === 'chuck' ? 'Mandril' : 'Rodillos'} · Ø ${fmt(S.settings.rotary.diameter || 0)} mm · Y × ${S.settings.rotary.scale}` : '',
     pauses: S.settings.board === 'M2' ? (s.pauses || 0) : 0,
+    warnings: jobWarnings(),
+    step: opById(FIXED.raster)?.enabled && roleCounts?.[OP_ROLE[FIXED.raster]] ? describeStep(stepInfo().e) : '',
     simulation: !!machine.machine?.simulation,
   };
 }

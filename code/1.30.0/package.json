@@ -1,7 +1,7 @@
 {
   "name": "lz-nest",
   "productName": "LZ Nest",
-  "version": "1.29.0",
+  "version": "1.30.0",
   "description": "Acomodo de piezas y control de la K40 para LZ Studio Tools",
   "author": "LZ Studio Tools",
   "license": "UNLICENSED",
@@ -9,7 +9,7 @@
   "main": "boot.js",
   "scripts": {
     "sync": "node scripts/sync-lib.mjs && node scripts/sync-connector.mjs",
-    "test": "node scripts/sync-lib.mjs && node scripts/sync-connector.mjs && node test/nest.test.mjs && node test/parts.test.mjs && node test/rotary.test.mjs && node test/kerf.test.mjs && node test/machine.test.mjs && node test/stress.mjs",
+    "test": "node scripts/sync-lib.mjs && node scripts/sync-connector.mjs && node test/nest.test.mjs && node test/parts.test.mjs && node test/rotary.test.mjs && node test/kerf.test.mjs && node test/machine.test.mjs && node test/resolution.test.mjs && node test/stress.mjs",
     "dev": "node scripts/sync-lib.mjs && node scripts/dev-server.mjs",
     "start": "node scripts/sync-lib.mjs && node scripts/sync-connector.mjs && electron .",
     "dist": "node scripts/sync-lib.mjs && node scripts/sync-connector.mjs && node scripts/web-seed.mjs && electron-builder --win dir && node scripts/installer.mjs"

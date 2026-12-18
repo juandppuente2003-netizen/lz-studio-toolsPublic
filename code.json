@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.29.0",
+ "version": "1.30.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,8 +12,8 @@
    "size": 4241
   },
   "package.json": {
-   "sha256": "ef39ca192051b0d9a7abfe1c00d3a459431150b10ba7c9536683b9f15df2f969",
-   "size": 2020
+   "sha256": "568c6a52d3760a955ad4376ec94fa174a1c0c4a5e7aa7f7c0889e83d7cc7549b",
+   "size": 2053
   },
   "build/icon.png": {
    "sha256": "cb800ac604edf3a9452176bb8df50a41e2ac27ba7a0e5935c519aa68449ba539",
@@ -24,8 +24,8 @@
    "size": 1140
   },
   "renderer/app.js": {
-   "sha256": "8be65286c9d9c3879e9c1b04e6ca60bcea250cac003e506092eb8c6365515ede",
-   "size": 292372
+   "sha256": "cc6286b0bf22e9ee27504262ee165a9161889fb78b86e3c0b152383263671aa5",
+   "size": 304019
   },
   "renderer/boxgen/altar-model.js": {
    "sha256": "f07ce94b371551b7f942b6fff74965771d0112657d216dbcdfb2d9fdc37311a2",
@@ -144,15 +144,15 @@
    "size": 24146
   },
   "renderer/changelog.js": {
-   "sha256": "42dbc4577c1355b09bb7746fee909ab649214286fc30952f3d8a1be9f0c85899",
-   "size": 2603
+   "sha256": "ad4acf6e589597b7d5f59e68725253c67301c69e129fd5b68479f21cd5f7d2b9",
+   "size": 3299
   },
   "renderer/connector/__pycache__/operations.cpython-313.pyc": {
-   "sha256": "64dba9b71549e8e0054508571390095b70eee2f68b9a90680e270e78a4bf88c5",
+   "sha256": "c1c1c67cfa362aa5e19e2a319f0bea6913721417a3c4f180f0de793db4561507",
    "size": 18180
   },
   "renderer/connector/__pycache__/registration.cpython-313.pyc": {
-   "sha256": "ac9983ef021df9752886e68166fc3c1d9d76f1fe4411fae4d97e4687facaf263",
+   "sha256": "5430e0db82aecf05f1516fcad24bec6fab0710a57f250c6e0784f48412502096",
    "size": 5179
   },
   "renderer/connector/background.pyw": {
@@ -192,12 +192,12 @@
    "size": 2242
   },
   "renderer/index.html": {
-   "sha256": "d8ab0015bcf360a277a28171d0f322ae820d8d8a6ffc1e1bec021cedf8279ea1",
-   "size": 41633
+   "sha256": "87f969122c75d4a8f3b285c8e7429c35b0ddb7f74326ae8c26fff4a6941e8f96",
+   "size": 42760
   },
   "renderer/job-extra.js": {
-   "sha256": "5b465072fc3a78d458bed98715f442b3d9b6c02fcc1c4028cecc87dc168a3d92",
-   "size": 26143
+   "sha256": "c1fbcffbc381118b25e191e44ab02764c60b2798a75ae3589f4d89b793cb5f04",
+   "size": 26310
   },
   "renderer/lib/cut-optimizer.js": {
    "sha256": "97aa03cc16a30e1091c057da8e08def41e1d14e86127249947d7a2092abba0bd",
@@ -224,8 +224,8 @@
    "size": 5779
   },
   "renderer/modern.css": {
-   "sha256": "a23035644d65149f2b7a40c61b4e155d798730997509ec37bdc2ddf43e642678",
-   "size": 15216
+   "sha256": "f6dc20d2bd9515128922c841f36f68715dc55fa0df7a80c9f203114e2f59cb38",
+   "size": 16414
   },
   "renderer/nest-core.js": {
    "sha256": "c1a407e744d0dd7dd1d9fc6df31d7e5ad9ca0545a0f87cc28f4c4c5791b07ef8",
@@ -244,8 +244,8 @@
    "size": 18
   },
   "renderer/parts.js": {
-   "sha256": "d9a6b76f8387b85b7262607b688b0607187def328e0a4fa779adc1e0ad6478c5",
-   "size": 9104
+   "sha256": "dd5a045a06e0fb25f4dd5ec2d95a06ae2b7eee4a6bd3e0fdde8e2bc9255b5954",
+   "size": 9318
   },
   "renderer/preview.js": {
    "sha256": "a6de33f79c95cd353170a6f024f5e7bab729ab74e339cd757f0f4cce19e9b1fa",
@@ -260,8 +260,8 @@
    "size": 10950
   },
   "renderer/remote/app.js": {
-   "sha256": "11f41b41cafda99cb0e84d9a35caa21ea7bb6b6bfadeb6030f9082c3dd2339d6",
-   "size": 27518
+   "sha256": "d9d97818fb8b447ddd3ac6583f9b0f601e22aad7e0ea0780e455461e4e332d66",
+   "size": 27600
   },
   "renderer/remote/index.html": {
    "sha256": "409458061708fd86af46d46c941d58e45cb0490f6603aca7fec08183e04edd30",
@@ -283,9 +283,17 @@
    "sha256": "cbd499e1e2a60347f930121118e48e74a2c0f8e1636f1414c1ef7c82dcd05453",
    "size": 15791
   },
+  "renderer/resolution.js": {
+   "sha256": "6ee05847298f8d1cf32894083a40eac7644be6fe491df695be0ecde656fe994d",
+   "size": 3187
+  },
   "renderer/resume.js": {
    "sha256": "2a25ad59bfd0fee00e5ed45bda78e7e81989ba68dd1a9dba510cd1bb7f59bd42",
    "size": 4468
+  },
+  "renderer/rotary-profiles.js": {
+   "sha256": "e93f2f9d5277e66d9ff77aaccbadcbb011341c26c0519ed1c88cf4ee6bf6abd6",
+   "size": 5000
   },
   "renderer/shell.js": {
    "sha256": "9405fc7a29234293184334d265dee2f3412a362559b33ac4280abc004695df40",
@@ -336,6 +344,6 @@
    "size": 51907
   }
  },
- "notes": "1.29: iniciar más seguro desde PC y celular",
- "published": "2026-12-18T10:13:48.613Z"
+ "notes": "1.30: rotativo por accesorio y resolución real",
+ "published": "2026-12-18T10:20:56.446Z"
 }

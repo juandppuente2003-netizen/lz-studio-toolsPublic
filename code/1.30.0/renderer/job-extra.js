@@ -19,8 +19,10 @@ export function interleave(job, sent, bed = job.bed) {
       const dir = bottom + shift * 0.0254 > bed.height - 1e-6 && wire.raster.y - shift * 0.0254 >= 0 ? -1 : 1;
       const copy = {...wire, passes: 1, name: `${wire.name} · pasada ${k + 1}/${n}`, raster: {...wire.raster, y: Math.round((wire.raster.y + dir * shift * 0.0254) * 1e4) / 1e4}};
       if (k) delete copy.pauseBefore;
-      if (used.has(shift)) copy.name += ' (misma línea)';
-      used.add(shift);
+      // Misma línea: el corrimiento repite otra pasada o equivale a una línea completa (no agrega resolución).
+      const phase = ((shift % step) + step) % step;
+      if (used.has(phase)) copy.name += ' (misma línea)';
+      used.add(phase);
       out.push(copy);
     }
   });
