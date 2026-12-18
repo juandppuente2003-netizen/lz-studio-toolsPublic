@@ -4262,7 +4262,7 @@ async function boot() {
   const getStudio = () => (studio ||= initStudio({lz, toast, modal, svgDpi: () => 96,
     sendToNest: async (files) => { shellRef.show('nest'); await importFiles(files); toast(`Diseño en el Acomodo (${files.length} archivo${files.length === 1 ? '' : 's'}). Acomódalo y pulsa Iniciar cuando estés listo (nada se envía solo).`, 'ok', 8000); }}));
   window.__lzstudio = () => getStudio()._();
-  const shell = initShell({lz, toast, importDesigns: importFiles, busy: () => machine.busy, onShowNest: () => { view.redraw(); liveSim?.refresh(); paintResume(); }, onShowOrders: () => paintOrders(), onShowDesign: () => getStudio().show(), onFromBox: (n) => {
+  const shell = initShell({lz, toast, importDesigns: importFiles, busy: () => machine.busy || machine.uncertain, onShowNest: () => { view.redraw(); liveSim?.refresh(); paintResume(); }, onShowOrders: () => paintOrders(), onShowDesign: () => getStudio().show(), onFromBox: (n) => {
     showLaser();
     toast(`Box: ${n} hoja${n === 1 ? '' : 's'} lista${n === 1 ? '' : 's'} en el Acomodo, en su misma posición. Revisa y pulsa «Iniciar trabajo» (nada se envía solo).`, 'ok', 10000);
   }});
@@ -4276,7 +4276,8 @@ async function boot() {
     }
     try { await lz.session.save(sessionText()); await lz.prefs?.save(JSON.stringify(S.settings)); } catch {}
     // Si hay una versión nueva descargada, se instala al cerrar y la app vuelve a abrir.
-    if (!machine.busy && shell.updateReady && shell.updateKind !== 'code' && await shell.installNow()) return; // la de código se aplica sola al volver a abrir
+    // Nunca con la máquina trabajando o con su estado incierto.
+    if (!machine.busy && !machine.uncertain && shell.updateReady && shell.updateKind !== 'code' && await shell.installNow()) return; // la de código se aplica sola al volver a abrir
     lz.app.close();
   });
   refreshAll();

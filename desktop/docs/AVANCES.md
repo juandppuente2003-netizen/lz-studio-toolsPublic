@@ -131,3 +131,19 @@ filas con 1 repetida → 100 piezas con nombres distintos en 3 hojas, sin encima
 (65 pendientes) y terminada; 2 rechazadas repuestas en la hoja 4; 100/100 buenas, 4 consumos (3 + reposición) y el cobro
 al cliente sin cambios.
 🟡 Los cortes del caso se registraron como terminados desde la prueba (sin máquina real).
+
+## Etapa 7 · Descarga, actualizaciones y documentación · 2.0.0
+✅ `web/nest.html` (rama main) rediseñada: identidad LZ Studio, captura real de 1.34 y demo de 32 s grabada de la app con
+   el conector en SIMULACIÓN (marcada en el video y en el pie), funciones, compatibilidad y requisitos, qué funciona sin
+   internet / la primera vez / con internet, instalación con comprobación SHA-256 (sin recomendar saltarse avisos sin
+   verificar el origen), actualizaciones, celular (QR), novedades, solución de problemas y enlace al manual. En celular:
+   copiar o compartir el enlace. Galería preparada y oculta hasta tener fotos autorizadas (`nest/media.json`).
+✅ Versión y tamaño del instalador desde `latest.json`, versión de la app desde `code.json`, novedades desde `news.json`
+   (lo genera `publish-update.mjs`). Ninguna versión fija en el HTML.
+✅ Descarga: 3 intentos por parte con espera creciente, reutiliza partes ya verificadas, SHA-256 de cada parte y del
+   instalador completo, mensajes claros. Probado: 468 MB en 14 s, SHA-256 idéntico al publicado.
+✅ Firma de código lista (`scripts/sign-windows.mjs`, `docs/FIRMA-WINDOWS.md`): credenciales solo por variables de entorno.
+   Estado: PENDIENTE (no hay certificado).
+✅ `docs/MANUAL.md`: instalación limpia, actualización, migración, recuperación, compatibilidad y reversión.
+✅ Las actualizaciones (botón y al cerrar) no se aplican con la máquina trabajando ni con estado incierto.
+⏳ Publicar la página en la web oficial: el push a `main` fue bloqueado por el modo automático; espera aprobación.

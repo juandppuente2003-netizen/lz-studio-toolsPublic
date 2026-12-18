@@ -37,6 +37,11 @@ for (const rel of list) {
   codeFiles[rel] = {sha256: createHash('sha256').update(buf).digest('hex'), size: buf.length};
 }
 writeFileSync(join(out, 'code.json'), JSON.stringify({app: 'lz-nest', version, electron, files: codeFiles, notes, published}, null, 1) + '\n');
+// Novedades para la página de descarga (la lee nest.html; no hace falta tocar el HTML en cada versión).
+try {
+  const {CHANGELOG} = await import(new URL('../renderer/changelog.js', import.meta.url));
+  writeFileSync(join(out, 'news.json'), JSON.stringify({version, published, items: CHANGELOG.slice(0, 8).map(([v, title, items]) => ({version: v, title, items}))}, null, 1) + '\n');
+} catch (e) { console.log('Sin news.json:', e.message); }
 writeFileSync(join(out, 'vercel.json'), JSON.stringify({git: {deploymentEnabled: false}}, null, 2) + '\n');
 writeFileSync(join(out, 'README.md'), `# Actualizaciones de LZ Nest\n\nCanal que lee la app de escritorio. Versión publicada: ${version}.\n`);
 console.log(JSON.stringify({version, parts: parts.length, sha256: info?.sha256 || null, codeFiles: Object.keys(codeFiles).length, electron}));
