@@ -186,7 +186,48 @@ export function setup(input) {
   const shapes = input.items.map((it) => ({key: it.key, rings: it.rings, area: Math.abs(it.area) || 1, angles: it.rotate === false ? [0] : angles, masks: new Map()}));
   const instances = [];
   input.items.forEach((it, s) => { for (let c = 0; c < Math.max(0, it.copies | 0); c++) instances.push({shape: s, copy: c}); });
-  return {cell, pad, radius, block, W, H, shapes, instances, maxSheets: Math.max(1, input.maxSheets | 0 || 99), sheetArea: input.sheet.width * input.sheet.height, spacing, margin};
+  // sheetSpecs[k] (opcional): hoja k con contorno irregular (retazo) y/u obstáculos (piezas bloqueadas, zonas inútiles),
+  // en mm de la hoja. Sin sheetSpecs el acomodo es idéntico al de siempre.
+  const specs = Array.isArray(input.sheetSpecs) ? input.sheetSpecs : [];
+  return {cell, pad, radius, block, W, H, shapes, instances, maxSheets: Math.max(1, input.maxSheets | 0 || 99), sheetArea: input.sheet.width * input.sheet.height, spacing, margin, specs, blanks: new Map()};
+}
+
+const pip = ([x, y], r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+const segDist = ([px, py], [ax, ay], [bx, by]) => { const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy; const t = L ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L)) : 0; return Math.hypot(px - ax - t * dx, py - ay - t * dy); };
+/** Marca una máscara como ocupada (sin salirse de la hoja). */
+function blockMask(sheet, m, gx, gy) {
+  const {W, H, occ} = sheet, rows = new Set();
+  for (let k = 0; k < m.spans.length; k += 3) {
+    const j = gy + m.spans[k]; if (j < 0 || j >= H) continue;
+    const a = Math.max(0, gx + m.spans[k + 1]), b = Math.min(W, gx + m.spans[k + 1] + m.spans[k + 2]);
+    if (b > a) { occ.fill(1, j * W + a, j * W + b); rows.add(j); }
+  }
+  for (const j of rows) sheet.refreshRow(j);
+}
+/** Hoja en blanco de la posición k: margen, contorno del retazo y obstáculos ya marcados. Se calcula una vez. */
+export function blankFor(P, k) {
+  const key = P.specs[k] ? k : -1;
+  if (P.blanks.has(key)) return P.blanks.get(key);
+  const sh = new Sheet(P.W, P.H, P.block), spec = P.specs[k];
+  if (spec?.outline?.length > 2) {
+    // Fuera del contorno, o más cerca de su orilla que el margen, no se puede poner pieza (conservador: + ¾ de celda).
+    const ring = spec.outline, edge = Math.max(0, P.margin - Math.floor(P.radius + 1e-9) * P.cell) + 0.75 * P.cell;
+    for (let j = 0; j < P.H; j++) for (let i = 0; i < P.W; i++) {
+      const c = [(i + 0.5) * P.cell, (j + 0.5) * P.cell];
+      let bad = !pip(c, ring);
+      if (!bad) for (let a = 0, b = ring.length - 1; a < ring.length; b = a++) if (segDist(c, ring[b], ring[a]) < edge) { bad = true; break; }
+      if (bad) sh.occ[j * P.W + i] = 1;
+    }
+    for (let j = 0; j < P.H; j++) sh.refreshRow(j);
+  }
+  for (const rings of spec?.obstacles || []) {
+    if (!rings?.length) continue;
+    const m = rasterize(rings, 0, P.cell, P.pad, P.radius), gx = Math.floor(m.ox / P.cell), gy = Math.floor(m.oy / P.cell);
+    // La rejilla de la hoja no coincide con la de la máscara: se marca también corrida una celda (conservador).
+    for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) blockMask(sh, m, gx + dx, gy + dy);
+  }
+  P.blanks.set(key, sh);
+  return sh;
 }
 
 /**
@@ -242,7 +283,7 @@ export function evaluate(P, order, rot, {tryAll = false, square = false} = {}) {
     for (let si = 0; si < sheets.length && !best; si++) tryOn(si);
     // Hoja nueva solo si no cupo en ninguna existente.
     if (!best && sheets.length < P.maxSheets) {
-      sheets.push((P.blank ||= new Sheet(P.W, P.H, P.block)).clone());
+      sheets.push(blankFor(P, sheets.length).clone());
       tryOn(sheets.length - 1);
       if (!best) sheets.pop();
     }
@@ -256,7 +297,7 @@ export function evaluate(P, order, rot, {tryAll = false, square = false} = {}) {
   const fitness = unplaced * 1e15 + Math.max(0, sheets.length - 1) * 1e10 + (last ? last.maxRow * (P.W + 1) + last.maxCol : 0);
   const partArea = placements.reduce((s, p) => s + P.shapes[P.instances[p.index].shape].area, 0);
   const usedArea = sheets.length ? (sheets.length - 1) * P.sheetArea + (last.maxRow * P.cell) * (P.W * P.cell) : 0;
-  return {fitness, placements, unplaced, sheets: sheets.length, usage: usedArea ? partArea / usedArea : 0,
+  return {fitness, placements, unplaced, sheets: sheets.length, usage: usedArea ? partArea / usedArea : 0, partArea,
     used: last ? {height: Math.min(P.H, last.maxRow) * P.cell, width: Math.min(P.W, last.maxCol) * P.cell} : null};
 }
 

@@ -12,6 +12,8 @@ import {createView} from './canvas.js';
 import {createMachine} from './machine.js';
 import {effectiveStep, interleavePlan, describeStep, motorUnits} from './resolution.js';
 import {reviewDesign, applyFix} from './review.js';
+import {createOffcutStore, detectOutline, suggestMaterial, rectOutline, ringArea as ocArea, ringBox as ocBox, STATUS as OC_STATUS} from './offcuts.js';
+import {applyH} from './camera.js';
 import {heatEstimate, travelMm, pathLength} from './toolpath.js';
 import {migrateRotary, switchAccessory, accessoryOf, activeProfile, rotaryChecks, chuckScale, ACCESSORIES, storeActive} from './rotary-profiles.js';
 import {jobHash, PHASES, LIVE, ago} from './remote/job-state.js';
@@ -163,12 +165,18 @@ let problemCache = {key: '', set: new Set()};
 const atBoxPos = (i) => !!i.boxPos && i.sheet === i.boxPos[3] && i.rot === i.boxPos[2] && Math.abs(i.x - i.boxPos[0]) < 1e-6 && Math.abs(i.y - i.boxPos[1]) < 1e-6;
 function problems() {
   const list = sheetInstances();
-  const key = JSON.stringify([list.map((i) => [i.id, i.x, i.y, i.rot]), sheetBox().width, sheetBox().height]);
+  const key = JSON.stringify([list.map((i) => [i.id, i.x, i.y, i.rot]), sheetBox().width, sheetBox().height, S.settings.offcutSheet?.id || '']);
   if (key === problemCache.key) return problemCache.set;
   const bad = new Set(), sb = sheetBox();
   const data = list.map((i) => { const rings = placedRings(i); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const r of rings) for (const p of r) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); } return {i, rings, box: {x0, y0, x1, y1}}; });
   for (const d of data) if (d.box.x0 < -1e-6 || d.box.y0 < -1e-6 || d.box.x1 > sb.width + 1e-6 || d.box.y1 > sb.height + 1e-6) bad.add(d.i.id);
   const inMat = (p, rings) => rings.reduce((c, r) => pointInRing(p, r) ? !c : c, false);
+  // Retazo: cada pieza dentro del contorno y fuera de las zonas inútiles.
+  const oc = activeOffcut();
+  if (oc) for (const d of data) {
+    const rings = placedRings(d.i), pts = rings.flat();
+    if (pts.some((p) => !pointInRing(p, oc.outline)) || oc.unusable.some((u) => pts.some((p) => pointInRing(p, u)) || u.some((q) => inMat(q, rings)))) bad.add(d.i.id);
+  }
   const cross = (a, b, c, d) => { const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); return o(a, b, c) * o(a, b, d) < -1e-9 && o(c, d, a) * o(c, d, b) < -1e-9; };
   for (let a = 0; a < data.length; a++) for (let b = a + 1; b < data.length; b++) {
     const A = data[a], B = data[b];
@@ -199,6 +207,8 @@ const view = createView($('view'), {
   head: () => machine?.head(),
   startRef: () => startRef(),
   heat: () => heatForView(),
+  sheetOutline: () => { const o = activeOffcut(); return o ? {outline: o.outline, unusable: o.unusable} : null; },
+  lockedBoxes: () => sheetInstances().filter((i) => i.locked).map((i) => instanceBounds(geomOf(i.part), i)),
   highlight: () => reviewHL,
   locked: () => !!S.nesting,
   select(ids) { S.selection = new Set(ids); paintSelection(); },
@@ -532,11 +542,18 @@ function rotateSelection(deg) {
 function moveSel(dx, dy) {
   const b = selectionBounds(), sh = S.settings.sheet, bed = S.settings.bed;
   if (b) { const x0 = b.x + sh.x, y0 = b.y + sh.y; dx = Math.max(-x0, Math.min(dx, bed.width - (x0 + b.width))); dy = Math.max(-y0, Math.min(dy, bed.height - (y0 + b.height))); if (b.width > bed.width) dx = -x0; if (b.height > bed.height) dy = -y0; }
-  for (const i of S.instances) if (S.selection.has(i.id)) { i.x += dx; i.y += dy; }
+  for (const i of S.instances) if (S.selection.has(i.id) && !i.locked) { i.x += dx; i.y += dy; }
   paintSelection();
   return [dx, dy];
 }
-function nudge(dx, dy) { if (!S.selection.size || S.nesting) return; commit(); for (const i of S.instances) if (S.selection.has(i.id)) { i.x += dx; i.y += dy; } afterLayoutChange(); linkFollow(); }
+function nudge(dx, dy) { if (!S.selection.size || S.nesting) return; commit(); for (const i of S.instances) if (S.selection.has(i.id) && !i.locked) { i.x += dx; i.y += dy; } afterLayoutChange(); linkFollow(); }
+/** Bloquear: la pieza se queda donde está; el acomodo pone las demás alrededor. */
+function toggleLock(on = null) {
+  const sel = S.instances.filter((i) => S.selection.has(i.id) && i.sheet >= 0); if (!sel.length) return;
+  const next = on ?? !sel.every((i) => i.locked);
+  commit(); for (const i of sel) i.locked = next || undefined;
+  refreshAll(); toast(next ? `${sel.length} pieza${sel.length === 1 ? '' : 's'} fija${sel.length === 1 ? '' : 's'}: el acomodo no ${sel.length === 1 ? 'la' : 'las'} mueve.` : 'Piezas liberadas.', 'info');
+}
 function deleteSelection() {
   if (!S.selection.size || S.nesting) return;
   commit(); S.instances = S.instances.filter((i) => !S.selection.has(i.id)); S.selection.clear(); refreshAll();
@@ -588,6 +605,7 @@ window.addEventListener('keydown', (e) => {
   const step = e.shiftKey ? 10 : 1;
   switch (e.key) {
     case 'r': case 'R': rotateSelection(e.shiftKey ? -90 : 90); break;
+    case 'l': case 'L': if (!e.ctrlKey && !e.metaKey) toggleLock(); break;
     case '[': rotateSelection(-15); break;
     case ']': rotateSelection(15); break;
     case 'Delete': case 'Backspace': deleteSelection(); break;
@@ -832,6 +850,7 @@ function openContextMenu(ev, inst, mm = null) {
     if (sel.some((i) => partById.get(i.part)?.source?.path)) add('Recargar desde el archivo', reloadDesigns, {key: 'Ctrl+R'});
     add('Cortar', () => copySelection(true), {key: 'Ctrl+X'});
     add('Duplicar', duplicateSelection, {key: 'Ctrl+D'});
+    if (sel.some((i) => i.sheet >= 0)) add(sel.every((i) => i.locked) ? 'Desbloquear (el acomodo la puede mover)' : 'Bloquear en su lugar (el acomodo no la mueve)', () => toggleLock(), {key: 'L'});
     add('Girar 90° a la derecha', () => rotateSelection(90), {key: 'R'});
     add('Girar 90° a la izquierda', () => rotateSelection(-90), {key: 'Shift+R'});
     add('Espejo horizontal', () => mirrorSelection(true));
@@ -1428,7 +1447,7 @@ async function layerPopover(id) {
 function nestItems({fill = null} = {}) {
   const s = S.settings, items = [];
   for (const p of S.parts) {
-    const count = fill ? (p.id === fill.part ? fill.copies : 0) : S.instances.filter((i) => i.part === p.id).length;
+    const count = fill ? (p.id === fill.part ? fill.copies : 0) : S.instances.filter((i) => i.part === p.id && !i.locked).length;
     if (!count) continue;
     // Sin huecos: solo el contorno exterior (el anillo de mayor área).
     const rings = s.useHoles ? p.geom.rings : [p.geom.rings.reduce((a, r) => (Math.abs(area(r)) > Math.abs(area(a)) ? r : a), p.geom.rings[0])];
@@ -1444,8 +1463,10 @@ function startNesting({fill = null} = {}) {
   const s = S.settings;
   const items = nestItems({fill});
   if (!items.length) { toast('No hay piezas para acomodar. Importa un diseño primero.', 'warn'); return; }
+  const oc = activeOffcut();
   const input = {sheet: {width: s.sheet.width, height: s.sheet.height}, spacing: s.spacing, margin: s.margin, cell: s.precision,
-    rotationStep: s.rotation, maxSheets: fill ? 1 : s.multiSheet ? 50 : 1, items};
+    rotationStep: s.rotation, maxSheets: fill || oc ? 1 : s.multiSheet ? 50 : 1, items, sheetSpecs: nestSheetSpecs(fill)};
+  const before = fill ? null : layoutOf(S.instances.filter((i) => i.sheet >= 0 && !i.locked).map((i) => ({key: i.part, sheet: i.sheet, x: i.x, y: i.y, deg: i.rot})));
   const total = items.reduce((a, it) => a + it.copies, 0);
   const t0 = performance.now();
   $('btnNest').hidden = true; $('btnStopNest').hidden = false; $('nestLive').hidden = false; $('trayBanner').hidden = true;
@@ -1468,38 +1489,255 @@ function startNesting({fill = null} = {}) {
       const lines = [best ? `${total - best.unplaced} de ${total} piezas · ${best.sheets} hoja${best.sheets === 1 ? '' : 's'}` : 'Buscando…', `${evaluations.toLocaleString('es')} pruebas · ${threads} hilo${threads === 1 ? '' : 's'} · ${(elapsed / 1000).toFixed(1)} s`];
       $('liveMeta').append(...lines.flatMap((l, i) => i ? [document.createElement('br'), document.createTextNode(l)] : [document.createTextNode(l)]));
     },
-    onDone({best: r, evaluations, reason, ms}) {
+    onDone({best: r, bests, evaluations, reason, ms}) {
       S.nesting = null; view.setGhost(null); liveSim?.refresh();
       $('btnNest').hidden = false; $('btnStopNest').hidden = true; $('nestLive').hidden = true;
       if (reason.startsWith('error:')) { toast('El acomodo falló: ' + reason.slice(6), 'err'); refreshAll(); return; }
       if (!r) { toast('No se encontró acomodo.', 'warn'); refreshAll(); return; }
+      const after = layoutOf(r.placements), total0 = total;
+      const finish = (chosen) => {
+      const r = chosen, mt = layoutOf(r.placements);
       applyNest(r, {fill});
       const res = $('nestResult'); res.hidden = false; res.replaceChildren();
       const lines = [
-        ['Aprovechamiento', Math.round(r.usage * 100) + '% (sobre el área usada)'],
-        ['Hojas', String(r.sheets)],
-        ['Colocadas', `${total - r.unplaced} de ${total}${fill ? ' (llenado)' : ''}`],
+        ['Colocadas', `${total0 - r.unplaced} de ${total0}${fill ? ' (llenado)' : ''}${r.unplaced ? ` · ${r.unplaced} pendientes en la bandeja` : ''}`],
+        ['De la hoja completa', `${Math.round(mt.sheetPct * 100)}% (${r.sheets} hoja${r.sheets === 1 ? '' : 's'}${activeOffcut() ? ', retazo' : ''})`],
+        ['De la franja usada', `${Math.round(r.usage * 100)}%`],
+        ['Sobrante reutilizable', mt.reusable ? `${fmt(mt.reusable.width)} × ${fmt(mt.reusable.height)} mm` : 'ninguno útil'],
+        ['Área desperdiciada', `${fmt(mt.waste / 100, 0)} cm²`],
+        ...(before && before.placed ? [['Contra el acomodo anterior', compareText(before, mt)]] : []),
         ['Parte usada de la última hoja', r.used ? `${fmt(r.used.width)} × ${fmt(r.used.height)} mm` : '—'],
         ['Búsqueda', `${evaluations.toLocaleString('es')} pruebas en ${(ms / 1000).toFixed(1)} s${reason === 'stopped' ? ' (detenida)' : ''}`],
       ];
       for (const [k, v] of lines) { const d = el('div'); d.append(document.createTextNode(k + ': '), el('b', '', v)); res.append(d); }
       if (r.unplaced && !fill) toast(`${r.unplaced} pieza${r.unplaced === 1 ? '' : 's'} no caben en la hoja (más grandes que la hoja o sin hojas extra). Quedan en la bandeja.`, 'warn', 8000);
       status(`Acomodo listo: las piezas ocupan ${Math.round(r.usage * 100)}% de la franja usada (abajo, el % de la hoja completa).`);
+      };
+      // Si ya había un acomodo, se conserva hasta aceptar el nuevo: se comparan las alternativas.
+      if (before && before.placed && !fill) proposeLayouts(before, bests?.length ? bests : [r], total0).then((pick) => { if (pick) finish(pick); else { view.setGhost(null); status('Se conservó el acomodo anterior.'); refreshAll(); } });
+      else finish(r);
     },
   });
   S.nesting = run; liveSim?.refresh();
   status(`Acomodando ${total} piezas en ${run.threads} hilo${run.threads === 1 ? '' : 's'}…`);
 }
+/* ------------------------------------------------------------ retazos, piezas fijas y comparación de acomodos */
+const offcuts = createOffcutStore();
+function activeOffcut() {
+  const a = S.settings.offcutSheet; if (!a?.id) return null;
+  const o = offcuts.get(a.id); return o && o.status !== 'usado' ? o : null;
+}
+/** Hojas especiales para el acomodo: piezas fijas como obstáculos y, si hay retazo, su contorno y zonas inútiles. */
+function nestSheetSpecs(fill = null) {
+  const specs = [], oc = activeOffcut(), at = (k) => (specs[k] ||= {obstacles: []});
+  for (const i of S.instances) if (i.locked && i.sheet >= 0) { const k = fill ? (i.sheet === S.sheet ? 0 : -1) : i.sheet; if (k >= 0) at(k).obstacles.push(placedRings(i)); }
+  if (oc) { at(0).outline = oc.outline; for (const u of oc.unusable) at(0).obstacles.push([u]); }
+  return specs;
+}
+/** Métricas de un acomodo: colocadas, hojas, % de la hoja completa, sobrante reutilizable, desperdicio y traslado. */
+function layoutOf(pl) {
+  const sb = sheetBox(), oc = activeOffcut(), m = S.settings.margin || 0, sp = S.settings.spacing || 0;
+  const usable = oc ? oc.area : sb.width * sb.height;
+  const sheets = [...new Set(pl.map((p) => p.sheet))].sort((a, b) => a - b), last = sheets.at(-1);
+  let partArea = 0, usedH = 0, travel = 0;
+  const centers = new Map();
+  for (const p of pl) {
+    const g = geomOf(p.key); if (!g) continue; partArea += g.area;
+    const b = instanceBounds(g, {x: p.x, y: p.y, rot: p.deg});
+    if (p.sheet === last) usedH = Math.max(usedH, b.y + b.height);
+    if (!centers.has(p.sheet)) centers.set(p.sheet, []); centers.get(p.sheet).push([b.x + b.width / 2, b.y + b.height / 2]);
+  }
+  // Traslado aproximado: recorrido por cercanía entre los centros de las piezas, desde (0,0).
+  for (const list of centers.values()) { let at = [0, 0]; const rest = list.slice(); while (rest.length) { let k = 0, d = Infinity; rest.forEach((c, i) => { const e = Math.hypot(c[0] - at[0], c[1] - at[1]); if (e < d) { d = e; k = i; } }); travel += d; at = rest.splice(k, 1)[0]; } }
+  const full = sheets.length * usable, freeH = sb.height - usedH - sp - m;
+  const reusable = !oc && sheets.length && freeH >= 30 ? {width: Math.max(0, sb.width - 2 * m), height: freeH} : null;
+  const waste = Math.max(0, full - partArea - (reusable ? reusable.width * reusable.height : 0));
+  return {placed: pl.length, sheets: sheets.length, partArea, sheetPct: full ? partArea / full : 0, reusable, waste, travelS: travel / 120};
+}
+function compareText(a, b) {
+  const parts = [];
+  if (b.sheets !== a.sheets) parts.push(`${b.sheets < a.sheets ? '' : '+'}${b.sheets - a.sheets} hoja${Math.abs(b.sheets - a.sheets) === 1 ? '' : 's'}`);
+  parts.push(`${b.waste <= a.waste ? 'ahorra' : 'gasta'} ${fmt(Math.abs(a.waste - b.waste) / 100, 0)} cm² de material`);
+  parts.push(`traslado ${b.travelS <= a.travelS ? '−' : '+'}${fmtTime(Math.abs(a.travelS - b.travelS))}`);
+  return parts.join(' · ');
+}
+/** Muestra el acomodo anterior y las alternativas nuevas; nada cambia hasta aceptar. Devuelve la elegida o null. */
+async function proposeLayouts(before, cands, total) {
+  const seen = new Set(), alts = [];
+  for (const r of cands.slice().sort((a, b) => a.fitness - b.fitness)) { const k = `${r.unplaced}|${r.sheets}|${Math.round(r.used?.height || 0)}|${Math.round(r.usage * 100)}`; if (seen.has(k)) continue; seen.add(k); alts.push({r, m: layoutOf(r.placements)}); if (alts.length === 3) break; }
+  const rows = [{name: 'Anterior', m: before, r: null}, ...alts.map((a, i) => ({name: `Opción ${String.fromCharCode(65 + i)}`, ...a}))];
+  // Ganador por criterio entre TODAS las filas (incluido el anterior), para no presumir una mejora que no hay.
+  const bestBy = (f) => rows.reduce((b, x) => (f(x.m) < f(b.m) - 1e-9 ? x : b), rows[0]);
+  const wins = new Map([[bestBy((m) => m.waste), 'menos desperdicio'], [bestBy((m) => m.travelS), 'menos traslado']]);
+  const fewer = bestBy((m) => m.sheets * 1e9 - m.placed); wins.set(fewer, [wins.get(fewer), 'menos hojas'].filter(Boolean).join(' · '));
+  const table = el('table', 'samples'), head = el('tr');
+  for (const h of ['', 'Colocadas', 'Hojas', 'Hoja completa', 'Sobrante útil', 'Desperdicio', 'Traslado', '']) head.append(el('th', '', h));
+  table.append(head);
+  const pick = (i) => { const r = rows[i].r; view.setGhost(r ? r.placements.filter((p) => p.sheet === Math.min(S.sheet, r.sheets - 1)).map((p, k) => ({id: 'g' + k, part: p.key, x: p.x, y: p.y, rot: p.deg})) : null); };
+  rows.forEach((x, i) => {
+    const tr = el('tr'), radio = el('input'); radio.type = 'radio'; radio.name = 'nestAlt'; radio.value = String(i); radio.checked = i === 1; radio.onchange = () => pick(i);
+    const lab = el('label'); lab.append(radio, document.createTextNode(' ' + x.name)); const td0 = el('td'); td0.append(lab); tr.append(td0);
+    for (const v of [`${x.m.placed} de ${total}`, String(x.m.sheets), `${Math.round(x.m.sheetPct * 100)}%`, x.m.reusable ? `${fmt(x.m.reusable.width, 0)} × ${fmt(x.m.reusable.height, 0)} mm` : '—', `${fmt(x.m.waste / 100, 0)} cm²`, fmtTime(x.m.travelS), [i ? '' : 'el que tienes ahora', wins.get(x) || ''].filter(Boolean).join(' · ')]) tr.append(el('td', '', v));
+    table.append(tr);
+  });
+  pick(1);
+  const wrap = el('div', 'samples-wrap'); wrap.append(table);
+  const ans = await modal('Comparar acomodos', [el('p', '', 'Tu acomodo actual se conserva hasta que aceptes otro. En el lienzo ves la opción marcada.'), wrap, el('p', 'note', 'Traslado: estimación del recorrido sin láser entre piezas. Desperdicio: hoja completa menos piezas y menos el sobrante reutilizable.')], [{label: 'Conservar el anterior', value: 'no'}, {label: 'Usar la opción marcada', value: 'yes', kind: 'primary'}]);
+  const i = Number(document.querySelector('input[name=nestAlt]:checked')?.value || 1);
+  view.setGhost(null);
+  return ans === 'yes' && i > 0 ? rows[i].r : null;
+}
+/** Usar un retazo como hoja (o volver a la hoja completa). */
+function useOffcut(o) {
+  const sh = S.settings.sheet;
+  if (o) { S.settings.offcutSheet = {id: o.id, prev: S.settings.offcutSheet?.prev || {width: sh.width, height: sh.height}}; sh.width = o.width; sh.height = o.height; }
+  else { const prev = S.settings.offcutSheet?.prev; S.settings.offcutSheet = null; if (prev) { sh.width = prev.width; sh.height = prev.height; } }
+  problemCache.key = ''; paintFields(); saveSettings(); afterSettings(); paintOffcutNote();
+  toast(o ? `Hoja = retazo «${offcutName(o)}» (${fmt(o.width)} × ${fmt(o.height)} mm). Acomoda para usarlo.` : 'De vuelta a la hoja completa.', 'info');
+}
+const offcutName = (o) => `${o.materialName || 'Material'}${o.thickness && !/\bmm\b/.test(o.materialName || '') ? ' ' + o.thickness + ' mm' : ''} · ${fmt(o.width, 0)}×${fmt(o.height, 0)} mm`;
+function paintOffcutNote() {
+  const n = $('offcutNote'); if (!n) return;
+  const o = activeOffcut(); n.replaceChildren();
+  if (!o) { n.textContent = offcuts.available().length ? `${offcuts.available().length} disponible${offcuts.available().length === 1 ? '' : 's'}` : ''; return; }
+  n.append(document.createTextNode(`Usando retazo ${offcutName(o)} · `));
+  const b = el('button', 'linkbtn', 'volver a la hoja completa'); b.type = 'button'; b.onclick = () => useOffcut(null); n.append(b);
+}
+const ocSvg = (o, size = 120) => {
+  const w = o.width || 1, h = o.height || 1, ring = (r) => 'M' + r.map((p) => p.join(' ')).join('L') + 'Z';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 ${w + 4} ${h + 4}" width="${size}" height="${Math.round(size * (h + 4) / (w + 4))}"><path d="${ring(o.outline)}" fill="#c49a6c" stroke="#111" stroke-width="${Math.max(w, h) / 150}"/>${o.unusable.map((u) => `<path d="${ring(u)}" fill="#ef4444" fill-opacity=".5"/>`).join('')}</svg>`;
+  const img = el('img'); img.alt = 'Contorno del retazo'; img.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg); return img;
+};
+/** Biblioteca de retazos. */
+async function offcutsDialog() {
+  ensureMaterials();
+  const mats = S.settings.materials || [];
+  const box = el('div', 'oc-dlg'), listBox = el('div', 'oc-list'), filter = el('select');
+  filter.append(new Option('Todos los materiales', ''), ...mats.map((m) => new Option(m.name, m.id)));
+  const showUsed = el('input'); showUsed.type = 'checkbox';
+  const paintList = () => {
+    const items = offcuts.list.filter((o) => (!filter.value || o.material === filter.value) && (showUsed.checked || o.status !== 'usado'));
+    listBox.replaceChildren(...(items.length ? items.map((o) => {
+      const c = el('div', 'oc-card ' + o.status);
+      const info = el('div', 'oc-info');
+      info.append(el('b', '', offcutName(o)), el('small', '', `${fmt(o.area / 100, 0)} cm² útiles${o.unusable.length ? ` · ${o.unusable.length} zona${o.unusable.length === 1 ? '' : 's'} inútil${o.unusable.length === 1 ? '' : 'es'}` : ''}`), el('small', '', `${o.location ? '📍 ' + o.location + ' · ' : ''}${new Date(o.date).toLocaleDateString('es-MX')} · ${OC_STATUS[o.status]}${o.reservedFor ? ` para el pedido #${o.reservedFor}` : ''}${o.consumedBy ? ` (${o.consumedBy === 'manual' ? 'a mano' : 'tras un corte'})` : ''}`));
+      if (o.photo) { const ph = el('img', 'oc-photo'); ph.alt = 'Foto del retazo'; ph.src = o.photo; info.append(ph); }
+      const acts = el('div', 'oc-acts'), btn = (t, f, kind = '') => { const b = el('button', 'btn small ' + kind, t); b.type = 'button'; b.onclick = f; acts.append(b); };
+      if (o.status !== 'usado') {
+        btn(activeOffcut()?.id === o.id ? 'En uso como hoja' : 'Usar como hoja', () => { useOffcut(o); $('modal').close('no'); }, 'primary');
+        if (o.status === 'reservado') btn('Liberar reserva', () => { offcuts.release(o.id); paintList(); });
+        else btn('Reservar para pedido…', async () => { const n = prompt('Número de pedido:', ''); if (n === null) return; offcuts.reserve(o.id, Number(n) || n); paintList(); });
+        btn('Marcar como usado', () => { if (confirm('¿Marcar este retazo como usado? Ya no aparecerá como disponible.')) { offcuts.consume(o.id, 'manual'); if (activeOffcut() === null && S.settings.offcutSheet?.id === o.id) useOffcut(null); paintList(); } });
+      }
+      btn('Borrar', () => { if (confirm('¿Borrar este retazo de la biblioteca?')) { if (S.settings.offcutSheet?.id === o.id) useOffcut(null); offcuts.remove(o.id); paintList(); } }, 'danger');
+      c.append(ocSvg(o), info, acts); return c;
+    }) : [el('p', 'muted', 'No hay retazos con ese filtro. Agrega uno abajo.')]));
+    paintOffcutNote();
+  };
+  filter.onchange = paintList; showUsed.onchange = paintList;
+  // Agregar
+  const mat = el('select'); mat.append(new Option('— Material —', ''), ...mats.map((m) => new Option(m.name, m.id)));
+  if (S.settings.material) mat.value = S.settings.material;
+  const thick = numIn(currentMaterial()?.thickness || 3, 0, 50, 0.1), loc = el('input'); loc.type = 'text'; loc.placeholder = 'Ubicación (p. ej. rack 2)'; loc.maxLength = 60;
+  const mode = el('select'); for (const [v, t] of [['rect', 'Rectángulo'], ['draw', 'Dibujar el contorno'], ['svg', 'Importar SVG (rojo = contorno, otros = zonas inútiles)'], ['cam', 'Detectar con la cámara']]) mode.append(new Option(t, v));
+  const W = numIn(300, 10, 2000, 1), H = numIn(200, 10, 2000, 1), photo = el('input'); photo.type = 'file'; photo.accept = 'image/*';
+  const drawBox = el('div', 'oc-draw'), note = el('p', 'note');
+  let drawn = {outline: [], unusable: [], zone: null, mode: 'outline'};
+  const cv = el('canvas'); cv.width = 420; cv.height = 300; cv.className = 'oc-canvas';
+  const bed = S.settings.bed, k = Math.min(cv.width / bed.width, cv.height / bed.height);
+  const paintDraw = () => {
+    const g = cv.getContext('2d'); g.fillStyle = '#1b1e23'; g.fillRect(0, 0, cv.width, cv.height);
+    g.strokeStyle = '#2c3036'; for (let x = 0; x <= bed.width; x += 50) { g.beginPath(); g.moveTo(x * k, 0); g.lineTo(x * k, bed.height * k); g.stroke(); } for (let y = 0; y <= bed.height; y += 50) { g.beginPath(); g.moveTo(0, y * k); g.lineTo(bed.width * k, y * k); g.stroke(); }
+    const ring = (r, stroke, fill, close = true) => { if (!r.length) return; g.beginPath(); g.moveTo(r[0][0] * k, r[0][1] * k); for (const p of r.slice(1)) g.lineTo(p[0] * k, p[1] * k); if (close) g.closePath(); if (fill) { g.fillStyle = fill; g.fill(); } g.strokeStyle = stroke; g.lineWidth = 2; g.stroke(); for (const p of r) { g.fillStyle = stroke; g.fillRect(p[0] * k - 2, p[1] * k - 2, 4, 4); } };
+    ring(drawn.outline, '#c1f542', 'rgba(193,245,66,.12)', drawn.mode !== 'outline');
+    for (const u of drawn.unusable) ring(u, '#ef4444', 'rgba(239,68,68,.25)');
+    if (drawn.zone) ring([drawn.zone], '#ef4444', null, false);
+    note.textContent = drawn.mode === 'outline' ? `Clic para agregar puntos del contorno (${drawn.outline.length}). Mínimo 3.` : 'Zona inútil: clic en dos esquinas opuestas.';
+  };
+  cv.onclick = (e) => {
+    const r = cv.getBoundingClientRect(), p = [Math.round((e.clientX - r.left) * cv.width / r.width / k), Math.round((e.clientY - r.top) * cv.height / r.height / k)];
+    if (drawn.mode === 'outline') drawn.outline.push(p);
+    else if (!drawn.zone) drawn.zone = p; else { const [a, b] = [drawn.zone, p]; drawn.unusable.push([[Math.min(a[0], b[0]), Math.min(a[1], b[1])], [Math.max(a[0], b[0]), Math.min(a[1], b[1])], [Math.max(a[0], b[0]), Math.max(a[1], b[1])], [Math.min(a[0], b[0]), Math.max(a[1], b[1])]]); drawn.zone = null; }
+    paintDraw();
+  };
+  const dBtns = el('div', 'row gap wrap'), dbtn = (t, f) => { const b = el('button', 'btn small', t); b.type = 'button'; b.onclick = () => { f(); paintDraw(); }; dBtns.append(b); };
+  dbtn('Deshacer punto', () => { if (drawn.mode === 'outline') drawn.outline.pop(); else if (drawn.zone) drawn.zone = null; else drawn.unusable.pop(); });
+  dbtn('Contorno', () => { drawn.mode = 'outline'; }); dbtn('Agregar zona inútil', () => { drawn.mode = 'zone'; }); dbtn('Borrar todo', () => { drawn = {outline: [], unusable: [], zone: null, mode: 'outline'}; });
+  const svgIn = el('input'); svgIn.type = 'file'; svgIn.accept = '.svg,image/svg+xml';
+  svgIn.onchange = async () => { const f = svgIn.files[0]; if (!f) return; try { const d = await importSVG(await f.text(), {name: f.name}); const rings = []; for (const e2 of d.elements) for (const sp of e2.subpaths) if (sp.closed && sp.points.length > 2) rings.push({pts: sp.points, red: (e2.stroke && colorRole(e2.stroke.color) === 'cut') || (e2.fill && colorRole(e2.fill.color) === 'cut')}); const outer = rings.filter((r) => r.red).sort((a, b) => ocArea(b.pts) - ocArea(a.pts))[0]; if (!outer) { note.textContent = 'No encontré un contorno rojo cerrado en el SVG.'; return; } drawn = {outline: outer.pts, unusable: rings.filter((r) => r !== outer && !r.red).map((r) => r.pts), zone: null, mode: 'zone'}; paintDraw(); note.textContent = `Contorno importado: ${fmt(ocBox(outer.pts).width)} × ${fmt(ocBox(outer.pts).height)} mm${drawn.unusable.length ? `, ${drawn.unusable.length} zona(s) inútil(es)` : ''}. Revisa y guarda.`; } catch (err) { note.textContent = 'No se pudo leer el SVG: ' + err.message; } };
+  const camBtn = el('button', 'btn small', 'Detectar ahora'); camBtn.type = 'button';
+  const camNote = el('p', 'note');
+  camBtn.onclick = () => {
+    const det = detectOffcutWithCamera(); if (det.error) { camNote.textContent = det.error; return; }
+    drawn = {outline: det.outline, unusable: [], zone: null, mode: 'zone'}; paintDraw();
+    const sug = det.suggest;
+    camNote.textContent = `Contorno detectado (${det.note} Confianza ${Math.round(det.confidence * 100)}%). Ajusta los puntos si hace falta y confirma.${sug.options.length ? ` Por el color podría ser: ${sug.options.map((o) => o.name).join(', ')} (incertidumbre ${sug.uncertainty}). Elige tú el material: los parámetros del láser nunca salen de la imagen.` : ''}`;
+  };
+  const sw = () => { const m = mode.value; rectRow.hidden = m !== 'rect'; drawBox.hidden = m === 'rect'; svgIn.hidden = m !== 'svg'; camRow.hidden = m !== 'cam'; dBtns.hidden = m === 'rect'; paintDraw(); };
+  mode.onchange = sw;
+  const rectRow = el('div', 'grid2'); rectRow.append(labeled('Ancho (mm)', W), labeled('Alto (mm)', H));
+  const camRow = el('div', 'row gap wrap'); camRow.append(camBtn, camNote);
+  drawBox.append(cv, dBtns, svgIn, camRow, note);
+  const addBtn = el('button', 'btn primary', 'Guardar retazo'); addBtn.type = 'button';
+  addBtn.onclick = async () => {
+    const outline = mode.value === 'rect' ? rectOutline(Number(W.value) || 0, Number(H.value) || 0) : drawn.outline;
+    if (!mat.value) { toast('Elige el material del retazo.', 'warn'); return; }
+    if (outline.length < 3 || ocArea(outline) < 100) { toast('El contorno necesita al menos 3 puntos y algo de área.', 'warn'); return; }
+    let ph = ''; if (photo.files[0]) ph = await shrinkPhoto(photo.files[0]).catch(() => '');
+    const m = mats.find((x) => x.id === mat.value);
+    offcuts.add({material: mat.value, materialName: m?.name || '', thickness: Number(thick.value) || 0, outline, unusable: mode.value === 'rect' ? [] : drawn.unusable, photo: ph, location: loc.value.trim()});
+    drawn = {outline: [], unusable: [], zone: null, mode: 'outline'}; paintDraw(); paintList(); toast('Retazo guardado.', 'ok');
+  };
+  const top = el('div', 'row gap wrap'); const su = el('label', 'check'); su.append(showUsed, document.createTextNode(' Ver usados')); top.append(filter, su);
+  const add = el('details', 'sec card'); add.append(el('summary', '', 'Agregar retazo'));
+  const g2 = el('div', 'grid2'); g2.append(labeled('Material', mat), labeled('Espesor (mm)', thick), labeled('Ubicación', loc), labeled('Foto (opcional)', photo));
+  add.append(g2, labeled('Contorno', mode), rectRow, drawBox, addBtn);
+  box.append(top, listBox, add);
+  paintList(); sw();
+  await modal('Retazos', [box], [{label: 'Cerrar', value: 'no'}]);
+}
+async function shrinkPhoto(file) {
+  const im = await loadImage(URL.createObjectURL(file)), k = Math.min(1, 320 / Math.max(im.naturalWidth || im.width, im.naturalHeight || im.height));
+  const c = document.createElement('canvas'); c.width = Math.round((im.naturalWidth || im.width) * k); c.height = Math.round((im.naturalHeight || im.height) * k);
+  c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.7);
+}
+/** Detección asistida: rectifica la imagen de la cámara a la cama (calibración de 4 puntos) y busca el contorno. */
+function detectOffcutWithCamera() {
+  if (!cam.on || !cam.ready()) return {error: 'Enciende la cámara (Máquina › Cámara) y vuelve a intentar.'};
+  if (!camH) return {error: 'Calibra la cámara primero (Máquina › Cámara › Calibrar): sin calibración no hay escala.'};
+  const bed = S.settings.bed, step = 2, w = Math.floor(bed.width / step), h = Math.floor(bed.height / step);
+  const vw = cam.video.videoWidth, vh = cam.video.videoHeight, src = document.createElement('canvas'); src.width = vw; src.height = vh;
+  const sg = src.getContext('2d', {willReadFrequently: true}); sg.drawImage(cam.video, 0, 0); const px = sg.getImageData(0, 0, vw, vh).data;
+  const gray = new Uint8Array(w * h), rgb = [];
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const [u, v] = applyH(camH, [(i + 0.5) * step, (j + 0.5) * step]), x = Math.min(vw - 1, Math.max(0, Math.round(u * vw))), y = Math.min(vh - 1, Math.max(0, Math.round(v * vh))), o = (y * vw + x) * 4;
+    gray[j * w + i] = Math.round(0.299 * px[o] + 0.587 * px[o + 1] + 0.114 * px[o + 2]); rgb.push([px[o], px[o + 1], px[o + 2]]);
+  }
+  const d = detectOutline(gray, w, h, {step});
+  if (!d) return {error: 'No se distingue el material de la cama (poco contraste). Dibuja el contorno a mano.'};
+  // Color promedio dentro del contorno, solo para sugerir material.
+  let n = 0; const sum = [0, 0, 0];
+  for (let j = 0; j < h; j += 2) for (let i = 0; i < w; i += 2) if (pointInRing([(i + 0.5) * step, (j + 0.5) * step], d.outline)) { const c = rgb[j * w + i]; sum[0] += c[0]; sum[1] += c[1]; sum[2] += c[2]; n++; }
+  const avg = n ? sum.map((v) => v / n) : [128, 128, 128];
+  const swatches = (S.settings.materials || []).map((m) => ({id: m.id, name: m.name, color: (String(SWATCH?.[lookForMaterial(m)] || '').match(/#[0-9a-f]{6}/i) || [null])[0]}));
+  return {...d, suggest: suggestMaterial(avg, swatches)};
+}
+/** Después de un corte real en un retazo: confirmar que se usó (se descuenta una sola vez). */
+async function offcutAfterJob(result) {
+  const o = activeOffcut(); if (!o || result === 'cancelled' || result === 'simulated') return;
+  const ans = await modal('¿Se usó el retazo?', [el('p', '', `El trabajo terminó sobre el retazo «${offcutName(o)}». ¿Lo marco como usado en el inventario?`), el('p', 'note', 'Solo se descuenta una vez. Si te sobró un pedazo útil, regístralo como retazo nuevo.')], [{label: 'Todavía no', value: 'no'}, {label: 'Sí, marcar como usado', value: 'yes', kind: 'primary'}]);
+  if (ans === 'yes' && offcuts.consume(o.id, machine.job?.id || 'trabajo')) { useOffcut(null); toast('Retazo marcado como usado.', 'ok'); }
+}
 function applyNest(r, {fill}) {
   commit();
   if (fill) {
     // Llenar: se reemplazan las piezas de la hoja actual por el llenado.
-    S.instances = S.instances.filter((i) => i.sheet !== S.sheet);
+    S.instances = S.instances.filter((i) => i.sheet !== S.sheet || i.locked);
     for (const p of r.placements) S.instances.push({id: uid('i'), part: p.key, sheet: S.sheet, x: p.x, y: p.y, rot: p.deg});
   } else {
     const byPart = new Map();
-    for (const i of S.instances) { if (!byPart.has(i.part)) byPart.set(i.part, []); byPart.get(i.part).push(i); }
-    const next = [];
+    for (const i of S.instances) { if (i.locked) continue; if (!byPart.has(i.part)) byPart.set(i.part, []); byPart.get(i.part).push(i); }
+    const next = S.instances.filter((i) => i.locked);
     for (const p of r.placements) { const pool = byPart.get(p.key); const inst = pool.shift(); next.push({...inst, sheet: p.sheet, x: p.x, y: p.y, rot: p.deg}); }
     for (const pool of byPart.values()) for (const inst of pool) next.push({...inst, sheet: -1, x: 0, y: 0, rot: 0});
     S.instances = next;
@@ -2478,6 +2716,7 @@ function paintMaint() {
 let queue = null;
 function onJobDone({result, seconds, estimated, simulation, meta}) {
   resumeFinished(result);
+  setTimeout(() => offcutAfterJob(simulation ? 'simulated' : result), 1500);
   if (result !== 'cancelled') chime();
   const name = meta?.name || 'Trabajo', cost = meta?.sheet !== undefined ? sheetCost(seconds, meta.sheet) : null;
   addHistory({date: Date.now(), name, result, seconds, estimated, simulation, material: currentMaterial()?.name || '', cost: cost ? cost.total : null});
@@ -3149,7 +3388,7 @@ function commandList() {
     ['Grabar por zonas (activar / desactivar)', 'Grabado', () => { const c = $('engraveZones'); c.checked = !c.checked; c.dispatchEvent(new Event('change')); toast(`Grabar por zonas: ${c.checked ? 'activado' : 'desactivado'}.`, 'info'); }],
     ['Plantilla de parche para gorra…', 'Herramientas', () => capTemplateDialog()], ['Hacer una caja (Box)', 'Secciones', () => document.querySelector('.rail-btn[data-view=box]')?.click()],
     ['Texto variable y numeración (nombres, folios)…', 'Herramientas', () => variableTextDialog()], ['Comparar tramados de una foto…', 'Imagen', () => ditherCompareDialog()], ['Ajustar imagen (brillo, contraste, nitidez)…', 'Imagen', () => imageAdjustDialog()],
-    ['Panel de capas', 'Ver', () => rightTab('blkLayers')], ['Panel Posicionar', 'Ver', () => rightTab('blkLaser')], ['Panel Máquina', 'Ver', () => rightTab('blkMachine')], ['Panel Producción', 'Ver', () => { rightTab('blkProd'); paintProd(); }], ['Pantalla completa (F11)', 'Ver', () => toggleFullscreen()]];
+    ['Panel de capas', 'Ver', () => rightTab('blkLayers')], ['Retazos (sobrantes)…', 'Acomodo', () => offcutsDialog()], ['Bloquear o liberar la selección', 'Acomodo', () => toggleLock()], ['Panel Posicionar', 'Ver', () => rightTab('blkLaser')], ['Panel Máquina', 'Ver', () => rightTab('blkMachine')], ['Panel Producción', 'Ver', () => { rightTab('blkProd'); paintProd(); }], ['Pantalla completa (F11)', 'Ver', () => toggleFullscreen()]];
   for (const [label, group, run, off] of extra) out.push({label, group, key: '', run, off});
   return out;
 }
@@ -3622,6 +3861,7 @@ function initTabs() {
   // Ya no hay pestañas: Capas y Láser siempre están a la vista. Se consulta el conector al volver a la app (solo lectura).
   window.addEventListener('focus', () => { if (!machine.busy) machine.probe().catch(() => {}); });
   $('btnRemote2').onclick = () => remoteDialog();
+  $('btnOffcuts').onclick = () => offcutsDialog(); paintOffcutNote();
   $('btnSimToggle').onclick = () => { const c = (S.settings.liveSim ||= {open: true, speed: 'auto'}); c.open = !c.open; saveSettings(); liveSim?.refresh(); liveSim?.schedule(); };
   $('btnPreview3').onclick = () => $('btnPreview2').click();
   $('rtProd').addEventListener('click', () => { paintMaint(); paintProd(); });
@@ -3865,5 +4105,5 @@ function devBridge() {
     session: {save: async (t) => { session = t; }, load: async () => null}, app: {onBeforeClose() {}, close() {}, version: async () => 'dev'}};
 }
 
-window.__lznest = {dlg: {textDialog, openSettings, traceDialog, offsetDialog, arrayDialog, probetaDialog, quoteDialog, orderDialog, cameraCalibrate, cameraToggle}, S, paintSelection: () => paintSelection(), selBounds: () => selectionBounds(), importFiles, startNesting, buildJob, machine, applyRemote, problems, view, serialize, load, copySelection, pasteClip, compensate: compensateCut, setLive: (v) => { liveOverride = v; }};
+window.__lznest = {dlg: {textDialog, openSettings, traceDialog, offsetDialog, arrayDialog, probetaDialog, quoteDialog, orderDialog, cameraCalibrate, cameraToggle}, S, paintSelection: () => paintSelection(), selBounds: () => selectionBounds(), importFiles, startNesting, buildJob, machine, applyRemote, offcuts, useOffcut, offcutAfterJob, toggleLock, problems, view, serialize, load, copySelection, pasteClip, compensate: compensateCut, setLive: (v) => { liveOverride = v; }};
 boot();

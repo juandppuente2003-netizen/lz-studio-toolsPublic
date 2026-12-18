@@ -8,19 +8,21 @@ export function runNesting(input, {threads = 0, timeLimitMs = 30000, earlyStopMs
   const n = threads > 0 ? threads : autoThreads();
   const workers = [];
   let best = null, evaluations = 0, finished = 0, stopped = false;
+  const bests = new Array(n).fill(null); // mejor solución de cada hilo (para comparar alternativas)
   const counts = new Array(n).fill(0);
   const start = performance.now();
   const end = (reason) => {
     if (stopped) return; stopped = true;
     for (const w of workers) w.terminate();
     clearInterval(timer);
-    onDone?.({best, evaluations: counts.reduce((a, b) => a + b, 0), reason, ms: performance.now() - start});
+    onDone?.({best, bests: bests.filter(Boolean), evaluations: counts.reduce((a, b) => a + b, 0), reason, ms: performance.now() - start});
   };
   for (let i = 0; i < n; i++) {
     const w = new Worker(new URL('./nest-worker.js', import.meta.url), {type: 'module'});
     w.onmessage = (e) => {
       const m = e.data;
       if (m.type === 'best' || m.type === 'tick') counts[i] = m.evaluations;
+      if (m.type === 'best') bests[i] = m.result;
       if (m.type === 'best' && (!best || m.result.fitness < best.fitness)) { best = m.result; onBest?.(best); }
       if (m.type === 'error') { end('error:' + m.message); }
       if (m.type === 'done' && ++finished === n) end('time');

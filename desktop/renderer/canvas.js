@@ -110,6 +110,16 @@ export function createView(canvas, host) {
     ctx.strokeStyle = COLORS.sheetLine; ctx.lineWidth = 1.5 * px; ctx.strokeRect(sheet.x, sheet.y, sheet.width, sheet.height);
     if (host.margin() > 0) { ctx.setLineDash([4 * px, 4 * px]); ctx.strokeStyle = COLORS.margin; ctx.lineWidth = px; const m = host.margin(); ctx.strokeRect(sheet.x + m, sheet.y + m, sheet.width - 2 * m, sheet.height - 2 * m); ctx.setLineDash([]); }
 
+    // Retazo: fuera del contorno se oscurece; las zonas inútiles en rojo.
+    const so = host.sheetOutline?.();
+    if (so) {
+      ctx.save(); ctx.translate(sheet.x, sheet.y);
+      const ring = (r) => { ctx.moveTo(r[0][0], r[0][1]); for (const p of r.slice(1)) ctx.lineTo(p[0], p[1]); ctx.closePath(); };
+      ctx.beginPath(); ctx.rect(0, 0, sheet.width, sheet.height); ring(so.outline); ctx.fillStyle = 'rgba(9,10,12,.6)'; ctx.fill('evenodd');
+      ctx.beginPath(); ring(so.outline); ctx.strokeStyle = '#c1f542'; ctx.lineWidth = 1.5 * px; ctx.setLineDash([6 * px, 4 * px]); ctx.stroke(); ctx.setLineDash([]);
+      for (const u of so.unusable) { ctx.beginPath(); ring(u); ctx.fillStyle = 'rgba(239,68,68,.28)'; ctx.fill(); ctx.strokeStyle = '#ef4444'; ctx.lineWidth = px; ctx.stroke(); }
+      ctx.restore();
+    }
     const items = ghost || host.visibleInstances();
     const sel = ghost ? new Set() : host.selection(), bad = ghost ? new Set() : host.problems();
     for (const inst of items) {
@@ -168,6 +178,13 @@ export function createView(canvas, host) {
     if (head) {
       ctx.strokeStyle = '#4ea3ff'; ctx.lineWidth = 1.5 * px;
       ctx.beginPath(); ctx.arc(head[0], head[1], 4 * px, 0, Math.PI * 2); ctx.moveTo(head[0] - 9 * px, head[1]); ctx.lineTo(head[0] + 9 * px, head[1]); ctx.moveTo(head[0], head[1] - 9 * px); ctx.lineTo(head[0], head[1] + 9 * px); ctx.stroke();
+    }
+    // Piezas fijas (bloqueadas): el acomodo no las mueve.
+    if (!ghost) for (const b of host.lockedBoxes?.() || []) {
+      const x = b.x + sheet.x, y = b.y + sheet.y;
+      ctx.strokeStyle = '#a1a1aa'; ctx.lineWidth = 1.2 * px; ctx.setLineDash([3 * px, 3 * px]); ctx.strokeRect(x - 1, y - 1, b.width + 2, b.height + 2); ctx.setLineDash([]);
+      ctx.font = `700 ${10 * px}px Inter LZ, Segoe UI, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; const t = 'FIJA', w = ctx.measureText(t).width + 6 * px;
+      ctx.fillStyle = 'rgba(9,10,12,.85)'; ctx.fillRect(x - 1, y - 1, w, 13 * px); ctx.fillStyle = '#f5f5f5'; ctx.fillText(t, x + 2 * px, y + 1 * px);
     }
     // Concentración de calor RELATIVA (estimación por cercanía y tiempo entre recorridos; no es temperatura).
     const heat = host.heat?.();

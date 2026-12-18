@@ -87,3 +87,26 @@ Pruebas: `test/review.test.mjs` (en `npm test`); `test/e2e-stage4.mjs` (14 OK: d
 deshacer, 320 → 280 mm en trayectorias finales con el optimizador, orden alternado sin perder corte, sin errores JS).
 🟡 Pendiente de validar en material: si el orden alternado reduce de verdad deformación o quemado (no hay medición).
 ⏳ No se implementó unir cortes en la capa de marcado (el optimizador existente trabaja en la de corte).
+
+## Etapa 5 · Acomodo y sobrantes · 1.33.0
+✅ Motor (`nest-core.js`): `sheetSpecs` por hoja con contorno irregular y obstáculos (piezas fijas, zonas inútiles),
+   marcados de forma conservadora en la rejilla. Sin `sheetSpecs` el acomodo es idéntico al anterior.
+✅ Retazos (`renderer/offcuts.js` + diálogo): material, espesor, medidas, contorno (rectángulo, dibujado, SVG o cámara),
+   zonas inútiles, foto, ubicación, fecha y estado (disponible/reservado/usado). Reservar para pedido, usar como hoja
+   (con «volver a la hoja completa») y consumo confirmado al terminar un corte real, una sola vez (`consume` devuelve
+   false si ya se descontó).
+✅ Cámara: rectifica la imagen con la calibración de 4 puntos, umbral de Otsu, componente principal, contorno y
+   simplificación; confianza y ajuste manual antes de guardar. Sugerencia de material por color con incertidumbre;
+   nunca fija parámetros del láser.
+✅ Piezas fijas (clic derecho / L): no se mueven al arrastrar ni al acomodar; son obstáculos con separación.
+✅ Comparación: anterior + alternativas (una por hilo, sin repetidas) con colocadas, hojas, % de hoja completa, sobrante
+   útil, desperdicio y traslado; el ganador por criterio se calcula contra todas (también el anterior). Nada cambia
+   hasta aceptar; «Conservar el anterior» deja todo igual.
+✅ Resultado: colocadas/pendientes, % hoja completa vs % franja usada, sobrante reutilizable, área desperdiciada y
+   comparación con el acomodo anterior.
+✅ Caso 24 rectángulos 80 × 40 en 400 × 400 (margen 3, separación 2, giro 90°, precisión 0.5): 24/24, 48.0 % de la hoja,
+   76.6 % de la franja usada (374.5 × 250.5 mm), separación mínima real 2.00 mm y margen 3.00 mm.
+Pruebas: `test/nest-stage5.test.mjs` (en `npm test`: 24 rectángulos, varias hojas, huecos, retazo en L con zona inútil,
+piezas fijas, inventario y detección sintética); `test/e2e-stage5.mjs` (12 OK, incluida búsqueda cancelable: cuadro en
+4 ms y detención en 13 ms).
+🟡 Detección con cámara probada solo con imágenes sintéticas (sin cámara física aquí).
