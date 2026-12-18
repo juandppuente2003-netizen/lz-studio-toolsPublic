@@ -186,7 +186,7 @@ export function initShell({lz, toast, importDesigns, busy, onShowNest, onFromBox
   lz.update?.onStatus(paintUpdate);
   lz.update?.get().then(paintUpdate);
   btn.onclick = async () => {
-    if (busy()) { toast('La máquina está trabajando: actualiza cuando termine.', 'warn'); return; }
+    if (busy()) { toast('La máquina está trabajando o su estado quedó incierto: actualiza cuando termine (o después de Recuperar).', 'warn'); return; }
     await installNow();
   };
   let saveBeforeInstall = null;

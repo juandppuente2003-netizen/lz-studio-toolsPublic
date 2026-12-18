@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.34.0",
+ "version": "2.0.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,8 +12,8 @@
    "size": 4241
   },
   "package.json": {
-   "sha256": "6917aee5e958dc5727284317ac1778900e85b3e4738f8b91283dcb2f9f9fedb4",
-   "size": 2145
+   "sha256": "65c67e9cab1288e7ae21bf7319c720be8bb0bec168556c12be515ee02649aa5e",
+   "size": 2224
   },
   "build/icon.png": {
    "sha256": "cb800ac604edf3a9452176bb8df50a41e2ac27ba7a0e5935c519aa68449ba539",
@@ -24,8 +24,8 @@
    "size": 1140
   },
   "renderer/app.js": {
-   "sha256": "5d5e46340828225ace62e7390b366b3b06b62fd2db91555205189f4ad5e0a2f4",
-   "size": 371539
+   "sha256": "e8b105ccf1670eeec2eb15c3ffba75e87ab10aacfd9946440b0d46c1a21a8163",
+   "size": 371648
   },
   "renderer/boxgen/altar-model.js": {
    "sha256": "f07ce94b371551b7f942b6fff74965771d0112657d216dbcdfb2d9fdc37311a2",
@@ -144,15 +144,15 @@
    "size": 27766
   },
   "renderer/changelog.js": {
-   "sha256": "3b9b7fa300406789c1d82f0815a9ae7d9072403142d1f27ec53da386d8787128",
-   "size": 6717
+   "sha256": "c8c4a406cc2b9bdb7fb00cb660d244422a6654c64eca86ebb604db6b8ec5d1ce",
+   "size": 7216
   },
   "renderer/connector/__pycache__/operations.cpython-313.pyc": {
-   "sha256": "cb645fbee972b345c4f22427a485b15abbda6255efdb2951b4e2a69a9e6f8bf7",
+   "sha256": "7f9338f1750256613124c6e0d6616187e8829dcc73cb6cddec229d203275616a",
    "size": 18180
   },
   "renderer/connector/__pycache__/registration.cpython-313.pyc": {
-   "sha256": "2b8f1b2542db5335aed8ab76ab29842264b70dbaee3d8a0f0e72620acc859d56",
+   "sha256": "d4b12b49e3cb726f34933f686fabf79141532297f7a65b70c05214a6507d9cfc",
    "size": 5179
   },
   "renderer/connector/background.pyw": {
@@ -308,8 +308,8 @@
    "size": 15365
   },
   "renderer/shell.js": {
-   "sha256": "9405fc7a29234293184334d265dee2f3412a362559b33ac4280abc004695df40",
-   "size": 14984
+   "sha256": "d4774d4fbd0f3047404182315867de2ba1b5a2bd97fe9f8fbc2ac55466a049f9",
+   "size": 15038
   },
   "renderer/studio/geo.js": {
    "sha256": "ca7a5eceb5edce538550601f64b78e0c654290ea3b29232efdfe48e7aaf6b857",
@@ -360,6 +360,6 @@
    "size": 51907
   }
  },
- "notes": "1.34: producción en serie y cotización",
- "published": "2026-12-18T11:27:39.233Z"
+ "notes": "2.0: LZ Nest 2.0",
+ "published": "2026-12-18T11:44:25.428Z"
 }
