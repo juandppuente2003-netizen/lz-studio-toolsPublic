@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "2.0.0",
+ "version": "2.0.1",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 4241
   },
   "package.json": {
-   "sha256": "65c67e9cab1288e7ae21bf7319c720be8bb0bec168556c12be515ee02649aa5e",
+   "sha256": "bf769f46d957f98754c19fd76e7741fc080cafbf72ec45d409b89181493ba12f",
    "size": 2224
   },
   "build/icon.png": {
@@ -144,8 +144,8 @@
    "size": 27766
   },
   "renderer/changelog.js": {
-   "sha256": "c8c4a406cc2b9bdb7fb00cb660d244422a6654c64eca86ebb604db6b8ec5d1ce",
-   "size": 7216
+   "sha256": "71562908a17cb27108f2d1151355bd2b05a4834dfc6a3f7509b90ed19a4ad2f3",
+   "size": 7395
   },
   "renderer/connector/__pycache__/operations.cpython-313.pyc": {
    "sha256": "7f9338f1750256613124c6e0d6616187e8829dcc73cb6cddec229d203275616a",
@@ -192,8 +192,8 @@
    "size": 2242
   },
   "renderer/index.html": {
-   "sha256": "3b72edceacaee9747d88aff7f7c571fb456dd0620c04ec29bfbcd224ae1be9a3",
-   "size": 46208
+   "sha256": "b8165e39d134849f5fccc8b6b75056d6a556e40b9d110984e485bbd0f334c80b",
+   "size": 46078
   },
   "renderer/job-extra.js": {
    "sha256": "93c86ef23fbf4f7d1f1e1488d7a9296d46c97bebf9045dd0447823450a86cb3f",
@@ -224,8 +224,8 @@
    "size": 5779
   },
   "renderer/modern.css": {
-   "sha256": "c26796753a36c3eff5d45a8ed9dd213976adfb91e290bd3953a4918b08a30824",
-   "size": 23355
+   "sha256": "4293d9859d26be5be88ea8657fb314f97e47c0a60d4404cbe1a553d64483dd54",
+   "size": 23917
   },
   "renderer/nest-core.js": {
    "sha256": "ce67c26f61133394532df0b016356d06ff3f844e0648e9a4be3a436039ede9a6",
@@ -360,6 +360,6 @@
    "size": 51907
   }
  },
- "notes": "2.0: LZ Nest 2.0",
- "published": "2026-12-18T11:44:25.428Z"
+ "notes": "2.0.1: Colocar diseño ordenado",
+ "published": "2026-12-18T19:39:33.507Z"
 }

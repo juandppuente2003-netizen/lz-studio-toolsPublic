@@ -1,7 +1,14 @@
 {
- "version": "2.0.0",
- "published": "2026-12-18T11:44:25.428Z",
+ "version": "2.0.1",
+ "published": "2026-12-18T19:39:33.507Z",
  "items": [
+  {
+   "version": "2.0.1",
+   "title": "Colocar diseño ordenado",
+   "items": [
+    "Posicionar › Colocar diseño ya no se desacomoda en el panel: explicación arriba y los 9 puntos debajo, con botones más grandes."
+   ]
+  },
   {
    "version": "2.0",
    "title": "LZ Nest 2.0",
@@ -73,14 +80,6 @@
     "El celular solo dice «terminado» cuando la máquina lo confirma. Si se pierde la comunicación muestra la hora del último estado y no reenvía nada.",
     "Barra del trabajo activo arriba, en todos los apartados, con Pausar y Cancelar.",
     "Un doble toque o dos celulares a la vez ya no inician dos veces."
-   ]
-  },
-  {
-   "version": "1.28.1",
-   "title": "Importar en tu carpeta de siempre",
-   "items": [
-    "Importar abre directo en la carpeta de la que más importas.",
-    "La pestaña Caja también sale al usar «Llevar al Acomodo» desde Box."
    ]
   }
  ]
