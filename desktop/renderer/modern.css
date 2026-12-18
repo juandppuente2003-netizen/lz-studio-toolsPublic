@@ -252,3 +252,9 @@ body.focus-mode .layout { grid-template-columns: 1fr !important; }
 dialog#modal:has(.oc-dlg) { max-width: 900px; width: 94vw; }
 dialog#modal:has(.samples-wrap) { max-width: 1000px; width: 94vw; }
 #modal .oc-dlg { min-width: 0; }
+
+/* Etapa 6: producción en serie */
+dialog#modal:has(.series-map), dialog#modal:has(.series-out), dialog#modal:has(.series-track) { max-width: 1000px; width: 94vw; }
+.series-map { margin: 6px 0; }
+table.samples tr.bad td { color: #fca5a5; } table.samples tr.warnrow td:last-child { color: #fcd34d; }
+.series-out .kv, .series-track .kv { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line, #2c3036); font-size: 13px; }

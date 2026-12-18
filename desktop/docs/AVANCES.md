@@ -110,3 +110,24 @@ Pruebas: `test/nest-stage5.test.mjs` (en `npm test`: 24 rectángulos, varias hoj
 piezas fijas, inventario y detección sintética); `test/e2e-stage5.mjs` (12 OK, incluida búsqueda cancelable: cuadro en
 4 ms y detención en 13 ms).
 🟡 Detección con cámara probada solo con imágenes sintéticas (sin cámara física aquí).
+
+## Etapa 6 · Producción en serie y cotización · 1.34.0
+✅ `renderer/series.js`: CSV (separador automático, comillas, UTF-8 o Windows-1252) y XLSX leído en el propio programa
+   (zip + XML, sin dependencias). Fórmulas: se usa el valor guardado y se avisa; macros (xlsm): se rechaza el archivo.
+   Todo como texto: conserva acentos y ceros iniciales. Mapeo automático de columnas editable, validación por fila,
+   repetidos (opción de omitirlos) y archivo de ejemplo.
+✅ Precio: se conserva «ganancia sobre el costo» y se agrega «margen sobre la venta» (100 + 20 % = 120; margen 20 % = 125),
+   margen < 100 % validado, descuento, extras por pieza y por pedido, IVA configurable y redondeo hacia arriba; utilidad
+   y margen final. La última configuración se guarda (`seriesPricing`; la de cotizar el acomodo sigue en `profit`).
+✅ Material: se cobra UNA de tres formas (neto, franja usada u hojas completas), nunca sumadas; nota sobre sobrantes.
+✅ Plantillas por producto + cliente con versiones (geometría, texto, material, placa, hoja, accesorio, precios) y
+   revisión de compatibilidad con la máquina configurada.
+✅ Seguimiento por pieza (pendiente, en proceso, terminada, rechazada, por repetir). Cada trabajo se cuenta una vez
+   (por id de trabajo); una hoja consume material una vez aunque se interrumpa; las reposiciones se acomodan solas en
+   hojas nuevas y su costo va aparte sin cambiar el cobro. Fotos al historial. Estimado contra real por hoja.
+✅ Autoguardado de corridas y plantillas; la recuperación nunca reanuda órdenes físicas (Etapa 1).
+Pruebas: `test/series.test.mjs` (en `npm test`) y `test/e2e-stage6.mjs` (10 OK). Pedido de 100 parches: CSV de 101
+filas con 1 repetida → 100 piezas con nombres distintos en 3 hojas, sin encimarse; margen 40 %; hoja 2 interrumpida
+(65 pendientes) y terminada; 2 rechazadas repuestas en la hoja 4; 100/100 buenas, 4 consumos (3 + reposición) y el cobro
+al cliente sin cambios.
+🟡 Los cortes del caso se registraron como terminados desde la prueba (sin máquina real).
