@@ -4,7 +4,7 @@ import {mkdirSync, readFileSync} from 'node:fs';
 import {chromium} from '/opt/npm-tools/node_modules/playwright/index.mjs';
 export {chromium};
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export async function launch({out, display = ':97', port = 9333, ud = '/tmp/e2e-ud', size = [1440, 900], bridge = true} = {}) {
+export async function launch({out, display = ':97', port = 9333, ud = '/tmp/e2e-ud', size = [1440, 900], bridge = true, scale = 1} = {}) {
   mkdirSync(out, {recursive: true});
   const procs = [];
   const run = (cmd, args, opts = {}) => { const p = spawn(cmd, args, {stdio: 'ignore', detached: true, ...opts}); procs.push(p); return p; };
@@ -13,7 +13,7 @@ export async function launch({out, display = ':97', port = 9333, ud = '/tmp/e2e-
   run('Xvfb', [display, '-screen', '0', `${size[0]}x${size[1]}x24`]);
   if (bridge) run('python3', ['renderer/connector/bridge.py']);
   await sleep(1500);
-  run('npx', ['electron', '.', `--remote-debugging-port=${port}`, `--user-data-dir=${ud}`, '--no-sandbox'], {env: {...process.env, DISPLAY: display}});
+  run('npx', ['electron', '.', `--remote-debugging-port=${port}`, `--user-data-dir=${ud}`, '--no-sandbox', `--force-device-scale-factor=${scale}`], {env: {...process.env, DISPLAY: display, LZ_TEST_WINDOW: `${Math.round(size[0] / scale)}x${Math.round(size[1] / scale)}`}});
   let browser;
   for (let i = 0; i < 60 && !browser; i++) { try { browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`); } catch { await sleep(500); } }
   let pc;

@@ -169,6 +169,17 @@ export function createView(canvas, host) {
       ctx.strokeStyle = '#4ea3ff'; ctx.lineWidth = 1.5 * px;
       ctx.beginPath(); ctx.arc(head[0], head[1], 4 * px, 0, Math.PI * 2); ctx.moveTo(head[0] - 9 * px, head[1]); ctx.lineTo(head[0] + 9 * px, head[1]); ctx.moveTo(head[0], head[1] - 9 * px); ctx.lineTo(head[0], head[1] + 9 * px); ctx.stroke();
     }
+    // Referencia de inicio real del trabajo (donde empieza el diseño en la máquina).
+    const sr = host.startRef?.();
+    if (sr) {
+      const [x, y] = sr.pt, r = 7 * px;
+      ctx.strokeStyle = '#c1f542'; ctx.fillStyle = 'rgba(193,245,66,.18)'; ctx.lineWidth = 2 * px;
+      ctx.beginPath(); ctx.rect(x - r, y - r, 2 * r, 2 * r); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x - 2 * r, y); ctx.lineTo(x + 2 * r, y); ctx.moveTo(x, y - 2 * r); ctx.lineTo(x, y + 2 * r); ctx.stroke();
+      ctx.font = `600 ${11 * px}px Inter LZ, Segoe UI, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      const t = sr.label, w = ctx.measureText(t).width + 8 * px; ctx.fillStyle = 'rgba(9,10,12,.88)'; ctx.fillRect(x + r + 3 * px, y + r + 2 * px, w, 16 * px);
+      ctx.fillStyle = '#c1f542'; ctx.fillText(t, x + r + 7 * px, y + r + 4 * px);
+    }
     // Marco y manijas de la selección: las esquinas mantienen proporción (Shift = libre); los lados estiran un eje.
     const sb = selBox();
     if (sb) {

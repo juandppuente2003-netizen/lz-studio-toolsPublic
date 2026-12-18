@@ -15,7 +15,7 @@
 <body data-view="nest">
 <div class="splash" id="splash" aria-hidden="true"><img src="brand/lz-studio.svg" alt=""><span>NEST</span></div>
 <header class="top">
-  <div class="brand"><img class="logo" src="icon.png" alt=""><img class="brand-lz" src="brand/lz-studio.svg" alt="LZ Studio"><span>LZ Nest</span><small id="projectName">Proyecto sin guardar</small></div>
+  <div class="brand"><img class="logo" src="icon.png" alt=""><img class="brand-lz" src="brand/lz-studio.svg" alt="LZ Studio"><span>LZ Nest</span><small id="projectName">Proyecto sin guardar</small><button class="btn small save-top" id="btnSaveTop" type="button" title="Guardar el proyecto (Ctrl+S)"><span data-icon="save"></span><span id="saveState">Guardar</span></button></div>
   <nav class="menubar" id="menubar" aria-label="Menú"></nav>
   <span class="grow"></span>
   <button class="cmdk-btn" id="btnCmdk" type="button" title="Buscar cualquier función (Ctrl+K)"><span data-icon="search"></span><span>Buscar función…</span><kbd>Ctrl K</kbd></button>
@@ -262,13 +262,15 @@
         <b class="badge" id="rotaryBadge" hidden></b>
       </div>
     </div>
-    <footer class="status" id="statusBar"><span id="statusText">Listo.</span><span class="cursor" id="cursorPos"></span><span id="selInfo"></span></footer>
+    <footer class="status" id="statusBar"><span id="statusText">Listo.</span><span class="cursor" id="cursorPos"></span><span id="selInfo"></span><span class="stats" id="sheetStats" aria-label="Resumen de la hoja"></span></footer>
   </section>
 
   <aside class="panel right">
     <nav class="rtabs" role="tablist" aria-label="Panel derecho">
       <button class="rtab on" role="tab" id="rtLayers" data-tab="blkLayers" aria-selected="true"><span data-icon="layers"></span>Capas</button>
-      <button class="rtab" role="tab" id="rtLaser" data-tab="blkLaser" aria-selected="false"><span data-icon="zap"></span>Láser<i class="rt-dot" id="rtDot"></i></button>
+      <button class="rtab" role="tab" id="rtLaser" data-tab="blkLaser" aria-selected="false" title="Mover el cabezal, fijar el inicio y ubicar el diseño"><span data-icon="crosshair"></span>Posicionar</button>
+      <button class="rtab" role="tab" id="rtMachine" data-tab="blkMachine" aria-selected="false" title="Conector, placa, potencia, rotativo, cámara y celular"><span data-icon="zap"></span>Máquina<i class="rt-dot" id="rtDot"></i></button>
+      <button class="rtab" role="tab" id="rtProd" data-tab="blkProd" aria-selected="false" title="Simulación, tiempo, costo, cola de hojas e historial"><span data-icon="list-ordered"></span>Producción</button>
       <button class="rtab" role="tab" id="rtBox" data-tab="blkBox" aria-selected="false" hidden title="Ajustar la caja que mandaste desde Box"><span data-icon="box"></span>Caja</button>
     </nav>
     <section class="blk" id="blkLayers">
@@ -317,15 +319,11 @@
       </details>
       <p class="note" id="colorNote" hidden></p>
       <div class="ignored" id="ignoredColors"></div>
-      <div class="estimate" id="estimate"></div>
     </section>
 
-    <section class="blk" id="blkBox" hidden><div class="blk-scroll"><div id="secBox"><h3 class="box-title">Caja de Box · medidas y holguras</h3><div id="boxPanel" class="box-panel"></div></div></div></section>
-    <section class="blk" id="blkLaser" hidden>
-      <header class="blk-head tools-row"><span class="grow"></span>
-        <button class="btn icon" id="btnRemote" data-icon="smartphone" title="Control desde el celular (misma red Wi-Fi)" aria-label="Control desde el celular"></button>
-        <button class="btn icon" id="btnShop" data-icon="hard-hat" title="Modo taller: botones grandes para usarla de pie junto al láser" aria-label="Modo taller"></button>
-        <button class="btn icon" id="btnMachineCfg" data-icon="settings-2" title="Configuración de la máquina: placa, cámara, historial y mantenimiento" aria-label="Configuración de la máquina"></button>
+    <section class="blk" id="blkMachine" hidden>
+      <header class="blk-head tools-row"><b class="blk-title">Máquina</b><span class="grow"></span>
+        <button class="btn icon" id="btnRemote" data-icon="smartphone" title="Control desde el celular: código QR (misma red Wi-Fi)" aria-label="Control desde el celular"></button>
       </header>
       <div class="conn" id="connCard">
         <div class="conn-state"><i id="connDot"></i><div><b id="connTitle">Conector K40</b><small id="connDetail">Comprobando…</small></div></div>
@@ -336,6 +334,48 @@
           <button class="btn" id="btnGetConnector" data-icon="download" hidden>Descargar conector</button>
         </div>
       </div>
+      <details class="sec card" open><summary>Placa y fuente de potencia</summary>
+      
+      <div class="stack">
+        <label>Controladora<select id="board"><option value="M2">M2 Nano · potencia en perilla</option><option value="M3">M3 Nano · potencia por USB</option></select></label>
+        <label id="maxPowerRow" hidden>Máximo del tubo (%)<input type="number" id="maxPower" min="1" max="100" step="1"></label>
+      </div>
+      <p class="note" id="boardNote"></p>
+      <label class="check"><input type="checkbox" id="homeOnConnect"> Hacer Home al conectar (como K40 Whisperer)</label>
+      <p class="note">Al pulsar Conectar, la app abre el USB desde cero y lleva el cabezal a Home: si lo escuchas moverse, ya está conectada. Con el rotativo activo no se hace Home automático.</p>
+      <button class="btn wide" type="button" id="btnRotarySettings2" data-icon="rotate-cw">Ajustes rotatorios…</button>
+      </details>
+      <details class="sec card"><summary>Cámara</summary>
+      <div class="stack">
+        <label>Cámara<select id="camDevice"><option value="">Predeterminada</option></select></label>
+        <div class="row gap wrap"><button class="btn" type="button" id="camToggle" data-icon="camera">Encender</button><button class="btn" type="button" id="camCalibrate" data-icon="crosshair">Calibrar…</button></div>
+        <label>Brillo de la cámara<input type="range" id="camAlpha" min="0.3" max="1" step="0.05"></label>
+        <p class="note" id="camNote">Pon una webcam arriba de la cama. Calibra una vez: marca 4 esquinas de un rectángulo conocido y la imagen se endereza para que el diseño caiga justo sobre el material.</p>
+      </div>
+    </details>
+      <details class="sec card"><summary>Celular (código QR)</summary><p class="note">Controla la K40 desde el celular en la misma red Wi-Fi. El celular muestra el mismo resumen antes de iniciar y siempre se puede pausar o cancelar.</p><button class="btn wide" type="button" id="btnRemote2" data-icon="smartphone">Mostrar código QR…</button></details>
+    </section>
+    <section class="blk" id="blkProd" hidden>
+      <header class="blk-head tools-row"><b class="blk-title">Producción</b><span class="grow"></span></header>
+      <details class="sec card" open><summary>Simulación y tiempo</summary>
+        <div class="row gap wrap"><button class="btn" type="button" id="btnSimToggle" data-icon="eye">Simulación en vivo</button><button class="btn" type="button" id="btnPreview3" data-icon="play">Vista previa completa</button></div>
+        <div class="prod-lines" id="prodLines"></div>
+      </details>
+      <div class="estimate" id="estimate"></div>
+
+      <details class="sec card" open><summary>Cola de hojas</summary><div class="prod-queue" id="prodQueue"></div></details>
+      <details class="sec card"><summary>Historial y mantenimiento</summary>
+      
+      <div class="maint" id="maintBox"></div>
+      <button class="btn wide" type="button" id="btnHistory" data-icon="history">Ver historial de trabajos</button>
+    </details>
+    </section>
+    <section class="blk" id="blkBox" hidden><div class="blk-scroll"><div id="secBox"><h3 class="box-title">Caja de Box · medidas y holguras</h3><div id="boxPanel" class="box-panel"></div></div></div></section>
+    <section class="blk" id="blkLaser" hidden>
+      <header class="blk-head tools-row"><b class="blk-title">Posicionar</b><span class="grow"></span>
+        <button class="btn icon" id="btnShop" data-icon="hard-hat" title="Modo taller: botones grandes para usarla de pie junto al láser" aria-label="Modo taller"></button>
+      </header>
+      <p class="head-state" id="headState"></p>
       <label>Iniciar desde<select id="origin"><option value="home">Home · la hoja en su lugar de la cama</option><option value="current">Posición actual del cabezal</option><option value="registro">Corte a registro (puntos medidos)</option></select></label>
       <p class="note" id="originNote"></p>
       <details class="sec card" id="secMove" open><summary>Mover cabezal</summary>
@@ -351,22 +391,25 @@
           </div>
         </div>
         <small class="head-pos" id="headPos">Posición: desconocida</small>
+        <span class="place-step">Mover el diseño junto con el cabezal</span>
         <label class="check link-row" title="Con Home: al mover con las flechas se mueven juntos el láser y el diseño; si mueves el diseño en la mesa, el láser va a su punto de referencia. Siempre con el láser apagado."><input type="checkbox" id="linkHead"> Mover el láser junto con el diseño</label>
         <p class="note" id="linkNote" hidden></p>
       </details>
       <details class="sec card" id="secPlace" open><summary>Colocar diseño</summary>
         <div class="place" id="placeBox">
           <div class="place-row">
-            <div class="place-pad" id="placePad" aria-label="Llevar el cabezal a un punto del diseño">
+            <div><span class="place-step">Visitar un punto · el diseño no se mueve</span><div class="place-pad" id="placePad" aria-label="Llevar el cabezal a un punto del diseño">
               <button class="btn" data-f="0,0" title="Esquina superior izquierda"><i class="pp tl"></i></button><button class="btn" data-f="0.5,0" title="Centro de arriba"><i class="pp t"></i></button><button class="btn" data-f="1,0" title="Esquina superior derecha"><i class="pp tr"></i></button>
               <button class="btn" data-f="0,0.5" title="Centro de la izquierda"><i class="pp l"></i></button><button class="btn" data-f="0.5,0.5" title="Centro del diseño"><i class="pp c"></i></button><button class="btn" data-f="1,0.5" title="Centro de la derecha"><i class="pp r"></i></button>
               <button class="btn" data-f="0,1" title="Esquina inferior izquierda"><i class="pp bl"></i></button><button class="btn" data-f="0.5,1" title="Centro de abajo"><i class="pp b"></i></button><button class="btn" data-f="1,1" title="Esquina inferior derecha"><i class="pp br"></i></button>
+            </div>
             </div>
             <div class="stack place-side">
               <p class="place-hint"><b>Ir a un punto</b>La esquina de arriba a la izquierda es donde está el inicio. Pica otro punto y el cabezal va ahí; el diseño no se mueve.</p>
               <select id="refPoint" hidden aria-hidden="true"><option value="0,0">Superior izquierda</option></select>
             </div>
           </div>
+          <span class="place-step">Fijar el inicio · el diseño empieza aquí</span>
           <button class="btn wide" id="placeHere" data-icon="crosshair" title="La esquina superior izquierda del diseño queda donde está ahora el cabezal">Fijar inicio aquí</button>
           <p class="note" id="placeNote"></p>
         </div>
@@ -408,6 +451,7 @@
         <button class="btn danger" id="btnCancel" data-icon="square">Cancelar</button>
         <button class="btn" id="btnRecover" hidden title="Restablece la sesión (no reenvía nada) y vuelve a conectar desde cero">Reconectar</button>
       </div>
+      <p class="action-why" id="actionWhy" hidden></p>
       <progress id="jobProgress" max="100" value="0" hidden></progress>
       <p class="machine-msg" id="machineMsg"></p>
       </div>
@@ -415,33 +459,6 @@
   </aside>
 </main>
 
-<dialog id="machineDlg"><form method="dialog" class="modal wide"><h2>Configuración de la máquina</h2>
-  <div class="cfg-grid">
-    <section>
-      <h3>Placa</h3>
-      <div class="stack">
-        <label>Controladora<select id="board"><option value="M2">M2 Nano · potencia en perilla</option><option value="M3">M3 Nano · potencia por USB</option></select></label>
-        <label id="maxPowerRow" hidden>Máximo del tubo (%)<input type="number" id="maxPower" min="1" max="100" step="1"></label>
-      </div>
-      <p class="note" id="boardNote"></p>
-      <label class="check"><input type="checkbox" id="homeOnConnect"> Hacer Home al conectar (como K40 Whisperer)</label>
-      <p class="note">Al pulsar Conectar, la app abre el USB desde cero y lleva el cabezal a Home: si lo escuchas moverse, ya está conectada. Con el rotativo activo no se hace Home automático.</p>
-      <button class="btn wide" type="button" id="btnRotarySettings2" data-icon="rotate-cw">Ajustes rotatorios…</button>
-      <h3>Cámara</h3>
-      <div class="stack">
-        <label>Cámara<select id="camDevice"><option value="">Predeterminada</option></select></label>
-        <div class="row gap wrap"><button class="btn" type="button" id="camToggle" data-icon="camera">Encender</button><button class="btn" type="button" id="camCalibrate" data-icon="crosshair">Calibrar…</button></div>
-        <label>Brillo de la cámara<input type="range" id="camAlpha" min="0.3" max="1" step="0.05"></label>
-        <p class="note" id="camNote">Pon una webcam arriba de la cama. Calibra una vez: marca 4 esquinas de un rectángulo conocido y la imagen se endereza para que el diseño caiga justo sobre el material.</p>
-      </div>
-    </section>
-    <section>
-      <h3>Historial y mantenimiento</h3>
-      <div class="maint" id="maintBox"></div>
-      <button class="btn wide" type="button" id="btnHistory" data-icon="history">Ver historial de trabajos</button>
-    </section>
-  </div>
-  <menu><button class="btn primary" value="ok">Cerrar</button></menu></form></dialog>
 <dialog id="rotaryDlg"><form method="dialog" class="modal"><h2>Ajustes rotatorios</h2>
       <label class="check"><input type="checkbox" id="rotaryOn"> Usar rotativo (el motor Y gira el objeto)</label>
       <div id="rotaryBox" class="stack">

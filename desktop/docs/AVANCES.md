@@ -50,3 +50,22 @@ celular a 360/390/430 px y horizontal; 8 comprobaciones).
 ✅ Restricciones de Home con rotativo sin cambios.
 Pruebas: `test/resolution.test.mjs` (en `npm test`), `test/rotary.test.mjs` (sentido invertido), `test/e2e-stage2.mjs` (7 OK).
 🟡 Sin validación física: que el paso efectivo explique o no rayas reales; medición de muestras en el termo.
+
+## Etapa 3 · Escritorio y control móvil · 1.31.0
+✅ Paleta base: fondo #090A0C, paneles #121417, campos #1B1E23, bordes #2C3036, texto #F5F5F5, secundario #A1A1AA,
+   acción principal = acento (lima #C1F542 por defecto) con texto oscuro/claro según contraste; selección #38BDF8,
+   aviso #F59E0B, error #EF4444. Negro = grabado, azul = marcado, rojo = corte (con texto en cada capa).
+✅ Arriba: menús, proyecto, Guardar (con estado), búsqueda y conexión. Izquierda: diseños, cantidades, bandeja y hoja.
+✅ Centro: reglas, zoom, coordenadas junto al cursor y referencia de inicio real dibujada en el lienzo.
+✅ Abajo: hoja, piezas, bandeja, % de la hoja completa, tiempo y costo (sin el conteo duplicado de antes).
+✅ Derecha: Capas · Posicionar · Máquina · Producción (+ Caja contextual). Posicionar distingue visitar un punto, fijar
+   inicio y mover el diseño con el cabezal; flechas de 48 px; pasos 0.5/1/5/10/50; estado de posición.
+   Máquina: conector, placa y fuente de potencia, rotativo, cámara, celular (QR). Producción: simulación, tiempo,
+   costo, cola de hojas, historial y mantenimiento. (El antiguo diálogo «Configuración de la máquina» quedó repartido.)
+✅ Paneles redimensionables y persistentes (arrastre, teclado, doble clic), pantalla completa F11, modo taller y
+   atajos existentes; barra de acciones fija con el motivo cuando Iniciar/Marco están deshabilitados.
+✅ Celular: objetivos ≥ 44 px, enlaces celular–PC y PC–K40 separados, trabajo activo en todas las pestañas.
+Resoluciones verificadas (Linux + Xvfb, escalado emulado con --force-device-scale-factor, NO Windows real):
+   1366×768, 1440×900, 1920×1080 al 100 %, 1920×1080 al 125 % (1536×864 lógicos) y al 150 % (1280×720 lógicos).
+   Sin textos recortados detectados ni errores de JavaScript. Celular: 360, 390 y 430 px vertical y 844×390 horizontal.
+🟡 Falta verificar en Windows 10/11 real con escalado del sistema y en un iPhone/Android real.

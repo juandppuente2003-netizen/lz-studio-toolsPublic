@@ -156,3 +156,7 @@ dialog.sheet::backdrop { background: rgba(0,0,0,.55); }
 dialog.rv[open] { display: flex; flex-direction: column; }
 /* Objetivos táctiles de al menos 44 × 44 px */
 .mini, .steps button, .seg button, .chips button { min-height: 44px; }
+
+/* Acción principal con el color de acento, como en la PC */
+:root[data-brand=lz] .b.primary { background: var(--hi, #c1f542); border-color: var(--hi, #c1f542); color: var(--on-hi, #0b0b0c); }
+:root[data-brand=lz] .b.primary:disabled { background: var(--s2); border-color: transparent; color: var(--muted); }

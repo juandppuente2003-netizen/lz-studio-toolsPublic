@@ -195,6 +195,7 @@ const view = createView($('view'), {
   selection: () => S.selection,
   problems,
   head: () => machine?.head(),
+  startRef: () => startRef(),
   locked: () => !!S.nesting,
   select(ids) { S.selection = new Set(ids); paintSelection(); },
   toggleSelect(id) { S.selection.has(id) ? S.selection.delete(id) : S.selection.add(id); paintSelection(); },
@@ -220,7 +221,7 @@ const view = createView($('view'), {
   // Estirar en un solo eje solo si todas las piezas están a 0/90/180/270° (si no, se deformaría).
   canStretch: () => selected().every((i) => Math.abs(((i.rot % 90) + 90) % 90) < 0.01 || Math.abs(((i.rot % 90) + 90) % 90 - 90) < 0.01),
   resizeSelection: (sx, sy, anchor) => resizeSelection(sx, sy, anchor),
-  onCursor: (mm) => { $('cursorPos').textContent = mm ? `X ${fmt(mm[0])} · Y ${fmt(mm[1])} mm` : ''; },
+  onCursor: (mm) => { const t = mm ? `X ${fmt(mm[0])} · Y ${fmt(mm[1])} mm` : ''; $('cursorPos').textContent = t; const tip = $('cursorTip'); if (tip) { tip.textContent = t; tip.hidden = !t || S.settings.cursorTip === false; } },
 });
 
 /* ------------------------------------------------------------ importación */
@@ -491,7 +492,7 @@ function paintSheets() {
 function paintSelection() {
   paintNumbar();
   const n = S.selection.size;
-  $('selInfo').textContent = n ? `${n} seleccionada${n === 1 ? '' : 's'} · R gira 90° · [ ] giran 15° · flechas mueven · Supr quita · Ctrl+D duplica` : `${sheetInstances().length} piezas en la hoja`;
+  $('selInfo').textContent = n ? `${n} seleccionada${n === 1 ? '' : 's'} · R gira 90° · [ ] giran 15° · flechas mueven · Supr quita · Ctrl+D duplica` : '';
   view.redraw();
   paintPartsSel();
 }
@@ -510,7 +511,7 @@ function keepInBed() {
   }
 }
 function afterLayoutChange() { keepInBed(); problemCache.key = ''; markDirty(); paintSheets(); paintSelection(); scheduleAnalysis(); }
-function refreshAll() { keepInBed(); problemCache.key = ''; paintParts(); paintSheets(); paintSelection(); paintPlan(); scheduleAnalysis(); paintTitle(); paintUndo(); paintBoxPanel(); }
+function refreshAll() { queueMicrotask(() => { paintStats(); paintActionWhy(); paintProd(); }); keepInBed(); problemCache.key = ''; paintParts(); paintSheets(); paintSelection(); paintPlan(); scheduleAnalysis(); paintTitle(); paintUndo(); paintBoxPanel(); }
 
 /* ------------------------------------------------------------ edición con teclado */
 function rotateSelection(deg) {
@@ -1479,7 +1480,7 @@ function startNesting({fill = null} = {}) {
       ];
       for (const [k, v] of lines) { const d = el('div'); d.append(document.createTextNode(k + ': '), el('b', '', v)); res.append(d); }
       if (r.unplaced && !fill) toast(`${r.unplaced} pieza${r.unplaced === 1 ? '' : 's'} no caben en la hoja (más grandes que la hoja o sin hojas extra). Quedan en la bandeja.`, 'warn', 8000);
-      status(`Acomodo listo: ${Math.round(r.usage * 100)}% de aprovechamiento.`);
+      status(`Acomodo listo: las piezas ocupan ${Math.round(r.usage * 100)}% de la franja usada (abajo, el % de la hoja completa).`);
     },
   });
   S.nesting = run; liveSim?.refresh();
@@ -1673,7 +1674,7 @@ function initFields() {
   $('board').addEventListener('change', () => { S.settings.board = $('board').value; saveSettings(); paintPlan(); scheduleAnalysis(); });
   $('homeOnConnect').checked = S.settings.homeOnConnect !== false;
   $('homeOnConnect').addEventListener('change', () => { S.settings.homeOnConnect = $('homeOnConnect').checked; saveSettings(); });
-  initPlanFields(); initEngraveDialog(); initPanels();
+  initPlanFields(); initEngraveDialog(); initPanels(); initResizers();
   for (const id of ['btnRotarySettings', 'btnRotarySettings2']) $(id).onclick = () => $('rotaryDlg').showModal();
   for (const id of ['rotation', 'precision', 'threads', 'earlyStop', 'useHoles', 'multiSheet']) $(id).addEventListener('change', readNestFields);
   // Medidas rápidas de hoja.
@@ -1850,6 +1851,7 @@ function analyzeSheet() {
   const short = [['Tiempo estimado', fmtTime(a.seconds)], ...(c.total > 0 ? [['Costo estimado', money(c.total)]] : [])];
   for (const [k, v] of short) { const d = el('div'); d.append(document.createTextNode(k + ': '), el('b', '', v)); summary.append(d); }
   summary.title = lines.map(([k, v]) => `${k}: ${v}`).join('\n');
+  paintStats(a, c); prodDetail = lines; paintProd();
   if (bad.size) { const t = `${bad.size} pieza${bad.size === 1 ? '' : 's'} encimada${bad.size === 1 ? '' : 's'} o fuera de la hoja (en rojo).`; box.append(el('div', 'warn', t)); }
   for (const p of a.problems) box.append(el('div', 'bad', p));
   paintIssues(bad.size ? [...a.problems, `${bad.size} pieza${bad.size === 1 ? '' : 's'} encimada${bad.size === 1 ? '' : 's'} o fuera de la hoja (en rojo).`] : a.problems);
@@ -1857,6 +1859,63 @@ function analyzeSheet() {
   if (eng.enabled && !eng.engrave?.halftone && design.images.length) box.append(el('div', 'warn', 'Hay fotos en la hoja: activa «Medio tono» en Configuración de grabado para que salgan con sombras.'));
   for (const w of a.warnings) box.append(el('div', 'warn', w));
 }
+
+/* ------------------------------------------------------------ barra inferior y pestaña Producción */
+let prodDetail = [];
+/** Barra inferior: hoja, piezas, aprovechamiento, tiempo y costo, una sola vez. */
+function paintStats(a = lastAnalysis, c = a ? sheetCost(a.seconds) : null) {
+  const box = $('sheetStats'); if (!box) return;
+  const sheets = [...new Set(S.instances.filter((i) => i.sheet >= 0).map((i) => i.sheet))], inst = sheetInstances(), sb = sheetBox();
+  const area = inst.reduce((t, i) => t + (partById.get(i.part)?.geom?.area || 0), 0), use = sb.width * sb.height > 0 ? area / (sb.width * sb.height) : 0;
+  const tray = S.instances.filter((i) => i.sheet < 0).length;
+  const items = [[`Hoja ${S.sheet + 1} de ${Math.max(1, sheets.length)}`], [`${inst.length} pieza${inst.length === 1 ? '' : 's'}`], ...(tray ? [[`${tray} en la bandeja`, 'warn']] : []), ...(area > 0 ? [[`${Math.round(use * 100)}% de la hoja`, '', 'Área de las piezas entre el área de la hoja completa']] : []), ...(a ? [[`⏱ ${fmtTime(a.seconds)}`, '', 'Tiempo mínimo estimado']] : []), ...(c?.total > 0 ? [[money(c.total), '', 'Costo aproximado (material + máquina)']] : [])];
+  box.replaceChildren(...items.map(([t, cls = '', title = '']) => { const e = el('span', cls, t); if (title) e.title = title; return e; }));
+}
+/** Pestaña Producción: detalle de tiempo y costo y la cola de hojas. */
+function paintProd() {
+  if (!$('prodLines') || $('blkProd').hidden) return;
+  $('prodLines').replaceChildren(...prodDetail.map(([k, v]) => { const d = el('div', 'kv'); d.append(el('span', '', k), el('b', '', v)); return d; }));
+  const sheets = [...new Set(S.instances.filter((i) => i.sheet >= 0).map((i) => i.sheet))].sort((a, b) => a - b);
+  const q = $('prodQueue');
+  q.replaceChildren(...sheets.map((k) => { const b = el('button', 'btn small' + (k === S.sheet ? ' on' : ''), `Hoja ${k + 1} · ${sheetInstances(k).length} pzas`); b.type = 'button'; b.onclick = () => { if (machine.busy) return; S.sheet = k; S.selection.clear(); refreshAll(); view.fit(); }; return b; }));
+  const go = el('button', 'btn wide', sheets.length > 1 ? `Cortar las ${sheets.length} hojas en fila…` : 'Con una sola hoja no hay cola');
+  go.type = 'button'; go.disabled = !canPress('btnQueue'); go.title = whyDisabled('btnQueue') || 'Entre hojas te pide cambiar el material'; go.onclick = () => $('btnQueue').click();
+  q.append(go);
+}
+/** Por qué una acción está deshabilitada (para el pie y para las ayudas al pasar el cursor). */
+function whyDisabled(id) {
+  if (canPress(id)) return '';
+  if (machine.uncertain) return 'El último trabajo quedó en estado incierto: revisa la máquina y pulsa Recuperar.';
+  if (machine.busy) return 'La máquina está ocupada con otra operación.';
+  if (!machine.machine?.connected) return 'Conecta la máquina en la pestaña Máquina.';
+  if (S.nesting) return 'Espera a que termine el acomodo.';
+  if (!sheetInstances().length) return 'La hoja actual está vacía.';
+  if (id === 'btnQueue') return 'Hace falta más de una hoja.';
+  return 'No disponible ahora.';
+}
+function paintActionWhy() {
+  const box = $('actionWhy'); if (!box) return;
+  const why = whyDisabled('btnRun');
+  for (const id of ['btnRun', 'btnFrame']) { const b = $(id), base = b.dataset.baseTitle ??= b.title || ''; b.title = b.disabled && why ? `No disponible: ${why}` : base; }
+  box.hidden = !why || machine.busy; box.textContent = why ? `Iniciar y Marco: ${why}` : '';
+  const st = $('headState');
+  if (st) { const h = machine.head(), org = $('origin').value; st.textContent = !machine.machine?.connected ? 'Máquina sin conectar.' : h ? `Cabezal en X ${fmt(h[0])} · Y ${fmt(h[1])} mm · ${org === 'current' ? (place?.origin ? `inicio fijado en X ${fmt(place.origin[0])} · Y ${fmt(place.origin[1])}` : 'el inicio será donde está el cabezal') : org === 'registro' ? 'corte a registro' : 'el diseño se corta en su lugar de la hoja'}.` : machine.manual ? 'Riel desbloqueado: el inicio es donde dejaste el cabezal.' : 'Posición desconocida: haz Home o desbloquea el riel.'; }
+}
+/** Dónde empieza de verdad el trabajo en la máquina, para dibujarlo en el lienzo. */
+function startRef() {
+  if (!machine?.machine?.connected || S.nesting) return null;
+  const d = currentBedDesign(S.sheet, {forMachine: false}); if (!d) return null;
+  const org = $('origin').value;
+  if (org === 'registro') return null;
+  if (org === 'current') {
+    // En la hoja se dibuja sobre la esquina del diseño; la etiqueta dice dónde queda en la cama.
+    const at = place?.origin || machine.head();
+    return {pt: [d.bbox.x, d.bbox.y], label: at ? `Inicio · cabezal X ${fmt(at[0])} Y ${fmt(at[1])}` : machine.manual ? 'Inicio · donde dejaste el cabezal' : 'Inicio · haz Home'};
+  }
+  return {pt: [d.bbox.x, d.bbox.y], label: `Inicio · X ${fmt(d.bbox.x)} Y ${fmt(d.bbox.y)} desde Home`};
+}
+let fsOn = false;
+function toggleFullscreen() { if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen?.().catch(() => toast('Pantalla completa no disponible.', 'info')); }
 
 /**
  * Avisos del pie del panel: uno solo por problema, con botón para arreglarlo cuando hay una salida clara.
@@ -2414,7 +2473,7 @@ async function probetaDialog() {
     const job = await buildTestGrid({type: st.value, speeds: nums(is.value), cols: nums(ic.value).map((v) => Math.round(v)), colKind: m3 ? 'power' : 'passes', cell: Math.max(3, Number(iz.value) || 10), origin: [Number(ix.value) || 0, Number(iy.value) || 0], board: S.settings.board, maxPower: S.settings.maxPower, bed: machine.machine?.bed || S.settings.bed, step: opById(FIXED.raster).step, label: {speed: label.speed, power: label.power}});
     for (const o of job.operations) { const lim = o.type === 'raster' ? [10, 500] : [1, 500]; if (o.speed < lim[0] || o.speed > lim[1]) throw Error(`Velocidad ${o.speed} fuera de rango (${lim[0]}–${lim[1]} mm/s).`); if (m3 && !(o.power >= 1 && o.power <= 100)) throw Error('Potencias entre 1 y 100 %.'); }
     if (r === 'preview') { openPreview({job, analysis: null, bed: job.bed}); return; }
-    if (!machine.machine?.connected) { toast('Conecta la K40 (bloque Láser, a la derecha) para enviar la probeta.', 'warn'); showLaser(); return; }
+    if (!machine.machine?.connected) { toast('Conecta la K40 (pestaña Máquina, a la derecha) para enviar la probeta.', 'warn'); showLaser(); return; }
     showLaser();
     machine.run('cut', {job, meta: {name: 'Probeta'}});
   } catch (e) { toast(e.message, 'warn', 7000); }
@@ -2514,7 +2573,7 @@ const machine = createMachine({
   manualRef: () => null, // el inicio es siempre la esquina superior izquierda
   timeFactor: () => { const r = loadHistory().filter((h) => !h.simulation && h.result !== 'cancelled' && h.seconds > 20 && h.estimated > 0).slice(0, 12).map((h) => h.seconds / h.estimated).sort((a, b) => a - b); return r.length >= 2 ? r[Math.floor(r.length / 2)] : 1.15; },
   confirm: async ({title, body, yes = 'Iniciar', no = 'No enviar'}) => (await modal(title, body, [{label: no, value: 'no'}, {label: yes, value: 'yes', kind: 'primary'}])) === 'yes',
-  onChange: () => { placeFollowJog(); view.redraw(); paintPlace(); paintLink?.(); linkAfterHome(); foldMachineSections(); paintJobBar(); },
+  onChange: () => { placeFollowJog(); view.redraw(); paintPlace(); paintLink?.(); linkAfterHome(); foldMachineSections(); paintJobBar(); paintActionWhy(); },
 });
 const DESIGN_KEY_SKIP = new Set(['remote', 'seenVersion', 'matFavs', 'accent', 'brand', 'theme', 'look', 'panels', 'tab', 'zoom', 'importCounts']);
 function designKey() {
@@ -2989,7 +3048,7 @@ function menus() {
       M('Biblioteca de materiales…', materialLibrary), M('Probeta de potencia y velocidad…', probetaDialog)]],
     ['Máquina', [M('Conectar', press('btnConnect'), {off: () => $('btnConnect').hidden || $('btnConnect').disabled}), M('Home', press('btnHome'), {off: () => $('btnHome').disabled}), M('Marco', press('btnFrame'), {off: () => $('btnFrame').disabled}),
       M('Iniciar trabajo…', press('btnRun'), {off: () => $('btnRun').disabled}), M('Todas las hojas en fila…', press('btnQueue'), {off: () => $('btnQueue').disabled}), M('Vista previa', previewJob, {key: 'P'}), '-',
-      M('Configuración de grabado…', press('btnEngraveSettings')), M('Ajustes rotatorios…', press('btnRotarySettings')), M('Configuración de la máquina…', () => $('btnMachineCfg').click()), M('Cámara: encender o apagar', () => cameraToggle()), '-',
+      M('Configuración de grabado…', press('btnEngraveSettings')), M('Ajustes rotatorios…', press('btnRotarySettings')), M('Configuración de la máquina…', () => rightTab('blkMachine')), M('Cámara: encender o apagar', () => cameraToggle()), '-',
       M('Control desde el celular…', remoteDialog), M('Historial de trabajos', showHistory), M('Asistente de configuración…', () => setupWizard(true))]],
     ['Ver', [M('Ver toda la cama', () => view.fit(), {key: 'F'}), M('Ocultar paneles', togglePanels, {key: 'Tab', on: () => document.body.classList.contains('focus-mode')}),
       M('Cuadrícula en la hoja', () => { S.settings.sheetGrid = S.settings.sheetGrid === false; saveSettings(); view.redraw(); }, {on: () => S.settings.sheetGrid !== false}),
@@ -3009,7 +3068,7 @@ function commandList() {
     ['Grabar por zonas (activar / desactivar)', 'Grabado', () => { const c = $('engraveZones'); c.checked = !c.checked; c.dispatchEvent(new Event('change')); toast(`Grabar por zonas: ${c.checked ? 'activado' : 'desactivado'}.`, 'info'); }],
     ['Plantilla de parche para gorra…', 'Herramientas', () => capTemplateDialog()], ['Hacer una caja (Box)', 'Secciones', () => document.querySelector('.rail-btn[data-view=box]')?.click()],
     ['Texto variable y numeración (nombres, folios)…', 'Herramientas', () => variableTextDialog()], ['Comparar tramados de una foto…', 'Imagen', () => ditherCompareDialog()], ['Ajustar imagen (brillo, contraste, nitidez)…', 'Imagen', () => imageAdjustDialog()],
-    ['Panel de capas', 'Ver', () => rightTab('blkLayers')], ['Panel del láser', 'Ver', () => rightTab('blkLaser')]];
+    ['Panel de capas', 'Ver', () => rightTab('blkLayers')], ['Panel Posicionar', 'Ver', () => rightTab('blkLaser')], ['Panel Máquina', 'Ver', () => rightTab('blkMachine')], ['Panel Producción', 'Ver', () => { rightTab('blkProd'); paintProd(); }], ['Pantalla completa (F11)', 'Ver', () => toggleFullscreen()]];
   for (const [label, group, run, off] of extra) out.push({label, group, key: '', run, off});
   return out;
 }
@@ -3117,7 +3176,7 @@ function togglePanels() {
   $('tbPanels').title = on ? 'Mostrar los paneles (Tab)' : 'Ocultar los paneles (Tab)';
   setTimeout(() => view.fit(), 60);
 }
-const ACCENTS = {lima: ['#b8ff3d', 'Lima (como la web LZ)'], verde: ['#3ddc84', 'Verde'], azul: ['#3d8bff', 'Azul'], cian: ['#4fd8ff', 'Cian'], morado: ['#a78bfa', 'Morado'], rosa: ['#ff5fa2', 'Rosa'], rojo: ['#ff5252', 'Rojo'], naranja: ['#ff8a3d', 'Naranja'], dorado: ['#e2c275', 'Dorado'], ninguno: ['#f5f5f4', 'Sin color (blanco y negro)']};
+const ACCENTS = {lima: ['#c1f542', 'Lima (como la web LZ)'], verde: ['#3ddc84', 'Verde'], azul: ['#3d8bff', 'Azul'], cian: ['#4fd8ff', 'Cian'], morado: ['#a78bfa', 'Morado'], rosa: ['#ff5fa2', 'Rosa'], rojo: ['#ff5252', 'Rojo'], naranja: ['#ff8a3d', 'Naranja'], dorado: ['#e2c275', 'Dorado'], ninguno: ['#f5f5f4', 'Sin color (blanco y negro)']};
 const accentHex = (v) => ACCENTS[v]?.[0] || (/^#[0-9a-f]{6}$/i.test(v || '') ? v : ACCENTS.lima[0]);
 /** En tema claro el acento se oscurece para que se lea sobre blanco. */
 function applyAccent(v = S.settings.accent || 'lima') {
@@ -3125,7 +3184,11 @@ function applyAccent(v = S.settings.accent || 'lima') {
   const dark = (h, k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(h.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
   if (S.settings.brand === 'cobre') { root.style.removeProperty('--hi'); delete root.dataset.accent; return; }
   root.dataset.accent = v === 'ninguno' ? 'ninguno' : 'custom';
-  root.style.setProperty('--hi', v === 'ninguno' ? (light ? '#111111' : '#f5f5f4') : light ? dark(hex, 0.55) : hex);
+  const hi = v === 'ninguno' ? (light ? '#111111' : '#f5f5f4') : light ? dark(hex, 0.55) : hex;
+  root.style.setProperty('--hi', hi);
+  // Texto sobre el color de acción: oscuro sobre colores claros, blanco sobre oscuros (contraste legible).
+  const lum = [1, 3, 5].map((i) => parseInt(hi.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
+  root.style.setProperty('--on-hi', lum > 0.35 ? '#0b0b0c' : '#ffffff');
 }
 function applyTheme() { document.documentElement.dataset.brand = S.settings.brand === 'cobre' ? 'cobre' : 'lz'; applyAccent(); document.documentElement.dataset.theme = S.settings.theme === 'light' ? 'light' : 'dark'; $('btnTheme').dataset.icon = S.settings.theme === 'light' ? 'moon' : 'sun'; $('btnTheme').replaceChildren(); paintIcons($('btnTheme').parentElement); view.redraw(); }
 function shortcutsSheet() {
@@ -3351,7 +3414,10 @@ async function paintStart() {
   const pend = orders.filter((o) => !/terminad|entregad/i.test(o.state || '')).sort((a, b) => String(a.due || '9').localeCompare(String(b.due || '9'))).slice(0, 5);
   ord.replaceChildren(...(pend.length ? pend.map((o) => { const b = el('button', 'start-order'); b.type = 'button'; b.append(el('b', '', `#${o.number} · ${o.client || 'sin nombre'}`), el('small', '', [o.what, o.state, o.due ? `entrega ${new Date(o.due + 'T12:00').toLocaleDateString('es-MX', {day: 'numeric', month: 'short'})}` : ''].filter(Boolean).join(' · '))); b.onclick = () => document.querySelector('.rail-btn[data-view="orders"]')?.click(); return b; }) : [el('p', 'muted', 'Sin pedidos pendientes.')]));
 }
-function paintTitle() { $('projectName').textContent = (S.projectPath ? S.projectPath.split(/[\\/]/).pop() : 'Proyecto sin guardar') + (S.dirty ? ' •' : ''); }
+function paintTitle() {
+  $('projectName').textContent = (S.projectPath ? S.projectPath.split(/[\\/]/).pop() : 'Proyecto sin guardar') + (S.dirty ? ' •' : '');
+  const st = $('saveState'); if (st) { st.textContent = S.dirty || !S.projectPath ? 'Guardar' : 'Guardado'; $('btnSaveTop').classList.toggle('dirty', !!S.dirty); }
+}
 async function pickFiles() { if (window.lz) importFiles(await lz.files.openDesigns()); else $('devFile').click(); }
 
 async function previewJob() {
@@ -3474,10 +3540,14 @@ async function openSettings() {
 function initTabs() {
   // Ya no hay pestañas: Capas y Láser siempre están a la vista. Se consulta el conector al volver a la app (solo lectura).
   window.addEventListener('focus', () => { if (!machine.busy) machine.probe().catch(() => {}); });
-  $('btnMachineCfg').onclick = () => { paintMaint(); $('machineDlg').showModal(); };
+  $('btnRemote2').onclick = () => remoteDialog();
+  $('btnSimToggle').onclick = () => { const c = (S.settings.liveSim ||= {open: true, speed: 'auto'}); c.open = !c.open; saveSettings(); liveSim?.refresh(); liveSim?.schedule(); };
+  $('btnPreview3').onclick = () => $('btnPreview2').click();
+  $('rtProd').addEventListener('click', () => { paintMaint(); paintProd(); });
+  $('btnSaveTop').onclick = () => saveProject(false);
 }
 /** Lleva la vista al bloque Láser (antes: pestaña Máquina). */
-function showLaser() { rightTab('blkLaser'); machine.probe().catch(() => {}); }
+function showLaser() { rightTab('blkMachine'); machine.probe().catch(() => {}); }
 /* ------------------------------------------------------------ panel derecho en pestañas y panel izquierdo plegable */
 function rightTab(id) {
   for (const b of document.querySelectorAll('.rtab')) { const on = b.dataset.tab === id; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); $(b.dataset.tab).hidden = !on; }
@@ -3510,6 +3580,29 @@ function initPanels() {
   const st = $('connDot').parentElement;
   const sync = () => { $('rtDot').className = 'rt-dot ' + [...st.classList].filter((c) => c !== 'conn-state').join(' '); };
   new MutationObserver(sync).observe(st, {attributes: true}); sync();
+}
+/** Paneles redimensionables (se recuerdan) y coordenadas junto al cursor. */
+function initResizers() {
+  const root = document.documentElement, KEY = 'lznest-panels';
+  let w = {left: 270, right: 340}; try { w = {...w, ...JSON.parse(localStorage.getItem(KEY) || '{}')}; } catch {}
+  const apply = () => { root.style.setProperty('--left-w', w.left + 'px'); root.style.setProperty('--right-w', w.right + 'px'); };
+  apply();
+  for (const side of ['left', 'right']) {
+    const h = document.createElement('div'); h.className = `resizer ${side}`; h.setAttribute('role', 'separator'); h.setAttribute('aria-orientation', 'vertical'); h.title = 'Arrastra para cambiar el ancho del panel · doble clic: ancho original'; h.tabIndex = 0;
+    document.querySelector(side === 'left' ? '.panel.left, #nestDock' : '.panel.right')?.append(h);
+    h.addEventListener('pointerdown', (e) => {
+      h.setPointerCapture(e.pointerId); const x0 = e.clientX, w0 = w[side];
+      const move = (ev) => { const d = side === 'left' ? ev.clientX - x0 : x0 - ev.clientX; w[side] = Math.round(Math.min(side === 'left' ? 420 : 520, Math.max(side === 'left' ? 220 : 300, w0 + d))); apply(); };
+      const up = () => { h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); try { localStorage.setItem(KEY, JSON.stringify(w)); } catch {} view.fit(); };
+      h.addEventListener('pointermove', move); h.addEventListener('pointerup', up);
+    });
+    h.addEventListener('dblclick', () => { w[side] = side === 'left' ? 270 : 340; apply(); try { localStorage.setItem(KEY, JSON.stringify(w)); } catch {} view.fit(); });
+    h.addEventListener('keydown', (e) => { if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return; const d = (e.key === 'ArrowRight' ? 10 : -10) * (side === 'left' ? 1 : -1); w[side] = Math.min(side === 'left' ? 420 : 520, Math.max(side === 'left' ? 220 : 300, w[side] + d)); apply(); try { localStorage.setItem(KEY, JSON.stringify(w)); } catch {} });
+  }
+  const wrap = $('canvasWrap'), tip = document.createElement('div'); tip.id = 'cursorTip'; tip.className = 'cursor-tip'; tip.hidden = true; wrap.append(tip);
+  wrap.addEventListener('pointermove', (e) => { const r = wrap.getBoundingClientRect(); tip.style.transform = `translate(${Math.min(e.clientX - r.left + 14, r.width - 150)}px, ${Math.min(e.clientY - r.top + 16, r.height - 28)}px)`; });
+  wrap.addEventListener('pointerleave', () => { tip.hidden = true; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'F11') { e.preventDefault(); toggleFullscreen(); } });
 }
 function initDrop() {
   const wrap = $('canvasWrap');
