@@ -236,3 +236,19 @@ body.focus-mode .layout { grid-template-columns: 1fr !important; }
 .rv-ok { font-size: 12.5px; color: #86efac; }
 .rv-count { margin-left: 6px; color: var(--muted, #a1a1aa); font-weight: 500; }
 .fix-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .fix-compare figure { margin: 0; text-align: center; } .fix-compare svg { width: 100%; height: 180px; background: #fff; border-radius: 8px; } .fix-compare figcaption { font-size: 12px; color: var(--muted, #a1a1aa); margin-top: 4px; }
+
+/* Etapa 5: retazos */
+.oc-dlg { display: grid; gap: 10px; min-width: min(760px, 86vw); }
+.oc-list { display: grid; gap: 8px; max-height: 42vh; overflow: auto; }
+.oc-card { display: grid; grid-template-columns: 128px 1fr; gap: 6px 12px; padding: 8px; border: 1px solid var(--line, #2c3036); border-radius: 10px; align-items: start; }
+.oc-card.usado { opacity: .55; } .oc-card.reservado { border-color: var(--warn, #f59e0b); }
+.oc-card > img { width: 120px; height: auto; background: #fff; border-radius: 6px; }
+.oc-info { display: grid; gap: 2px; font-size: 12.5px; } .oc-info small { color: var(--muted, #a1a1aa); }
+.oc-photo { width: 120px; border-radius: 6px; margin-top: 4px; }
+.oc-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.oc-canvas { width: 100%; max-width: 420px; border-radius: 8px; cursor: crosshair; display: block; }
+.oc-draw { display: grid; gap: 6px; }
+.offcut-row .note { font-size: 12px; } .linkbtn { background: none; border: 0; padding: 0; color: var(--hi, #c1f542); text-decoration: underline; cursor: pointer; font: inherit; }
+dialog#modal:has(.oc-dlg) { max-width: 900px; width: 94vw; }
+dialog#modal:has(.samples-wrap) { max-width: 1000px; width: 94vw; }
+#modal .oc-dlg { min-width: 0; }

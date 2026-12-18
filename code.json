@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "1.32.0",
+ "version": "1.33.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,8 +12,8 @@
    "size": 4241
   },
   "package.json": {
-   "sha256": "f5ecebc496f8dc76d8321d3bb1606b8c2f9cef7bfe663e66d7840638c98bb532",
-   "size": 2082
+   "sha256": "20c82e9e5c9497c351a6dfe38c5821e44643d5d675500b0a9c809ee6737fd931",
+   "size": 2116
   },
   "build/icon.png": {
    "sha256": "cb800ac604edf3a9452176bb8df50a41e2ac27ba7a0e5935c519aa68449ba539",
@@ -24,8 +24,8 @@
    "size": 1140
   },
   "renderer/app.js": {
-   "sha256": "ad4ef4db9e4b6c25f863c395c547f280c318e4319b42073a86d26328e3e50df4",
-   "size": 320854
+   "sha256": "8b1119dc7bd62d4f2591cf0ccdcddcfb3a287349adad2805213644899ef192fb",
+   "size": 345210
   },
   "renderer/boxgen/altar-model.js": {
    "sha256": "f07ce94b371551b7f942b6fff74965771d0112657d216dbcdfb2d9fdc37311a2",
@@ -140,19 +140,19 @@
    "size": 3908
   },
   "renderer/canvas.js": {
-   "sha256": "b171921feae33d2521811a9d0af3202c60332202f36af68e17db2cdc16436e80",
-   "size": 26267
+   "sha256": "19107cb78c89571111704b299ed9ef26e9e2653e5bc41b4b28ef2076aef11479",
+   "size": 27766
   },
   "renderer/changelog.js": {
-   "sha256": "21400f1feeaa6255c13ff37d5e23a6e33de8b0c4d6774aa6ad266b41468cdfcc",
-   "size": 4774
+   "sha256": "e86c8102e789f9273dea3edb681f4d471ba997be19a26408fac7df84ef10d561",
+   "size": 5637
   },
   "renderer/connector/__pycache__/operations.cpython-313.pyc": {
-   "sha256": "83e23cfaa8cf4e138f41649fc0f7a3c4072ef0270a23e1f34b7b039edd295c53",
+   "sha256": "f975c2ceed990da2e68aadb669c37805529642059f6e3c0a01ab800945378461",
    "size": 18180
   },
   "renderer/connector/__pycache__/registration.cpython-313.pyc": {
-   "sha256": "8eb4bba60840c7177965679537eb39d6bbfd04180409a4133c3651955bb7c0d5",
+   "sha256": "ac68de878efa6fc2050c7dd917ca368290387cded82729f7cb130597660274de",
    "size": 5179
   },
   "renderer/connector/background.pyw": {
@@ -192,8 +192,8 @@
    "size": 2242
   },
   "renderer/index.html": {
-   "sha256": "d7a9e9ae135c584d62c9ac8d8c9b176feb1d741846cadf77bff07e48814637b4",
-   "size": 45635
+   "sha256": "0fdcafd4f1f47db7e14d72af8b5c81b9187cce48989207972c37e55332155027",
+   "size": 45913
   },
   "renderer/job-extra.js": {
    "sha256": "93c86ef23fbf4f7d1f1e1488d7a9296d46c97bebf9045dd0447823450a86cb3f",
@@ -224,20 +224,24 @@
    "size": 5779
   },
   "renderer/modern.css": {
-   "sha256": "be2d1d7dd076f22a86bbd6f9f1c902fa8b6c7e36fd1b51bed7f1f89013184509",
-   "size": 21637
+   "sha256": "c9940c91ac5a170ded2cf572b83c3eb6942abfea92e3570bf0648d9d727ac370",
+   "size": 22877
   },
   "renderer/nest-core.js": {
-   "sha256": "c1a407e744d0dd7dd1d9fc6df31d7e5ad9ca0545a0f87cc28f4c4c5791b07ef8",
-   "size": 16677
+   "sha256": "ce67c26f61133394532df0b016356d06ff3f844e0648e9a4be3a436039ede9a6",
+   "size": 19373
   },
   "renderer/nest-worker.js": {
    "sha256": "85a280b59b2b15f0a547e7f3815c5d61822fad2a1cca0f2c74a82877660de0f7",
    "size": 684
   },
   "renderer/nesting.js": {
-   "sha256": "81116eb1770ab1783ec7f0a9abd38e34b86cd85aeff0ad19b4e1e2f64d16530a",
-   "size": 1937
+   "sha256": "53a431ca6b569508f816282355bc9838ad1cd883cab049be70902777c199bf48",
+   "size": 2119
+  },
+  "renderer/offcuts.js": {
+   "sha256": "732fad9a270460983238855bb36dbe640172b3e8d2c331b1541fd05b935e24d1",
+   "size": 9339
   },
   "renderer/package.json": {
    "sha256": "1239d4d885dcad42201a27ed9324f8f0f760b78700d8db9ced39a511cffe7eae",
@@ -352,6 +356,6 @@
    "size": 51907
   }
  },
- "notes": "1.32: revisión del diseño antes de cortar",
- "published": "2026-12-18T10:44:49.601Z"
+ "notes": "1.33: retazos, piezas fijas y comparar acomodos",
+ "published": "2026-12-18T11:15:46.085Z"
 }
