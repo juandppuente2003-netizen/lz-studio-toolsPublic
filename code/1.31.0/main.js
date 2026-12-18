@@ -434,7 +434,11 @@ function createWindow() {
     icon: path.join(ROOT, 'build', 'icon.png'),
     webPreferences: {preload: path.join(ROOT, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, webviewTag: true},
   });
-  win.once('ready-to-show', () => { win.maximize(); win.show(); setTimeout(markCodeHealthy, 15000); });
+  win.once('ready-to-show', () => {
+    win.maximize(); win.show(); setTimeout(markCodeHealthy, 15000);
+    // Solo pruebas automáticas (sin gestor de ventanas no siempre se maximiza): LZ_TEST_WINDOW=ancho x alto lógicos.
+    const t = /^(\d+)x(\d+)$/.exec(process.env.LZ_TEST_WINDOW || ''); if (t) win.setBounds({x: 0, y: 0, width: Number(t[1]), height: Number(t[2])});
+  });
   // Enlaces externos en el navegador; la app nunca navega fuera de sí misma.
   win.webContents.setWindowOpenHandler(({url}) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return {action: 'deny'}; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://local/')) e.preventDefault(); });

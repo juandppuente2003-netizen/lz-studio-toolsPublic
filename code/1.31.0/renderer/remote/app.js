@@ -43,7 +43,7 @@ function connect() {
 /* ------------------------------------------------------------ pintar */
 function render(s) {
   S = s;
-  document.documentElement.dataset.brand = s.brand === 'cobre' ? 'cobre' : 'lz'; if (/^#[0-9a-f]{6}$/i.test(s.accent || '')) document.documentElement.style.setProperty('--hi', s.accent);
+  document.documentElement.dataset.brand = s.brand === 'cobre' ? 'cobre' : 'lz'; if (/^#[0-9a-f]{6}$/i.test(s.accent || '')) { document.documentElement.style.setProperty('--hi', s.accent); const l = [1, 3, 5].map((i) => parseInt(s.accent.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0); document.documentElement.style.setProperty('--on-hi', l > 0.35 ? '#0b0b0c' : '#ffffff'); }
   const c = s.can || {};
   $('project').textContent = s.project || '';
   const pill = $('pill'); pill.querySelector('span').textContent = s.pill || '';

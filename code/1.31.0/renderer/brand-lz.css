@@ -10,9 +10,10 @@
 
 /* ------------------------------------------------------------ paleta oscura */
 :root[data-brand=lz] {
-  --bg: #09090a; --panel: #111113; --panel2: #19191c; --panel3: #222226;
-  --line: #222225; --line2: #303035; --field: #6e6e76;
-  --text: #f5f5f4; --muted: #a8a8ae; --faint: #8f8f96;
+  --bg: #090a0c; --panel: #121417; --panel2: #1b1e23; --panel3: #23272d;
+  --line: #2c3036; --line2: #383d44; --field: #6e7380;
+  --text: #f5f5f5; --muted: #a1a1aa; --faint: #8b8b94;
+  --sel: #38bdf8; --warn: #f59e0b; --err: #ef4444;
   --accent: #f5f5f4; --accent2: #ffffff; --on-accent: #0b0b0c;
   --ember: linear-gradient(180deg, #ffffff, #e4e4e7); --focus: #ffffff;
 }
@@ -128,3 +129,9 @@ dialog[open] > .modal, dialog[open] > form { animation: dlgIn .2s cubic-bezier(.
 /* Apartado Diseño */
 :root[data-brand=lz] .ds-tool.on { color: var(--hi); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hi) 45%, transparent); }
 :root[data-brand=lz] .ds-layer.on { border-color: color-mix(in srgb, var(--hi) 50%, transparent); }
+
+/* Etapa 3: acción principal con el color de acento (lima #C1F542 por defecto) y texto legible encima */
+:root[data-brand=lz] .btn.primary { background: var(--hi, var(--accent)); border-color: var(--hi, var(--accent)); color: var(--on-hi, var(--on-accent)); }
+:root[data-brand=lz] .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--hi, var(--accent)) 88%, #fff); border-color: var(--hi, var(--accent)); }
+:root[data-brand=lz] .btn.primary svg.ic { color: var(--on-hi, var(--on-accent)); }
+:root[data-brand=lz] .btn.danger { border-color: color-mix(in srgb, var(--err, #ef4444) 70%, transparent); color: #fca5a5; }
