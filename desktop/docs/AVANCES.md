@@ -29,3 +29,24 @@ Leyenda: ✅ implementado y verificado (simulación/pruebas) · 🟡 implementad
 Pruebas: `test/machine.test.mjs` (18 casos, en `npm test`); `test/e2e-stage1.mjs` (Electron + conector en simulación +
 celular a 360/390/430 px y horizontal; 8 comprobaciones).
 🟡 Sin probar en hardware: Wi-Fi real, USB real desconectándose, K40 física. Solo simulación.
+
+## Etapa 2 · Rotativo, resolución y calidad · 1.30.0
+✅ Perfiles por accesorio (`renderer/rotary-profiles.js`): cama plana, rodillos y mandril con factor Y, diámetro de la zona
+   grabada, modelo de termo (con lista de modelos guardados), sentido de giro, paso preferido, calibración y muestras.
+   Al cambiar de accesorio se guardan los del actual y se restauran los propios del nuevo.
+✅ Migración: solo el accesorio que estaba en uso conserva su factor; el otro empieza en 1. Copia en `rotaryBackupV1`;
+   los campos de siempre (scale, diameter, chuckK, type, enabled) siguen como espejo, así 1.29 puede leerlos (reversión).
+✅ Se conservan la línea de prueba de 50 mm y el recálculo del mandril por diámetro; la calibración queda guardada.
+✅ Resolución efectiva (`renderer/resolution.js`): el conector acepta pasos enteros de 1 a 40 unidades de 0.0254 mm
+   (`connector/operations.py`). Paso pedido y efectivo en mm, pulgadas y líneas/pulgada en Y, desviación %, ampliación
+   de líneas en el diálogo de grabado, y aviso antes de enviar (PC y celular) si no se puede representar.
+✅ Caso de regresión: 0.002 in con factores 1.00 y 0.50 → 0.0508 mm, 500 lpi; factor 0.20 (mínimo 1 unidad) → 0.127 mm,
+   200 lpi. Se comprobó contra el paso que realmente viaja al conector (1 unidad).
+✅ Pasadas intercaladas: posiciones efectivas; detecta repetidas y corrimientos de una línea completa; no sube potencia
+   ni pasadas. `interleave()` marca también la línea completa como «misma línea» (solo cambia el nombre).
+✅ Sentido invertido: el diseño se refleja dentro de la hoja antes de escalar (`bedDesign({mirrorH})`), por defecto normal.
+✅ Revisiones del rotativo antes de enviar: circunferencia, tamaño final, calibración, cambio de diámetro, bordes, origen.
+✅ Muestras guardadas por accesorio con comparación contra los ajustes actuales.
+✅ Restricciones de Home con rotativo sin cambios.
+Pruebas: `test/resolution.test.mjs` (en `npm test`), `test/rotary.test.mjs` (sentido invertido), `test/e2e-stage2.mjs` (7 OK).
+🟡 Sin validación física: que el paso efectivo explique o no rayas reales; medición de muestras en el termo.

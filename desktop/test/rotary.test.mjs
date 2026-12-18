@@ -32,3 +32,16 @@ const edge = {bed: {width: 400, height: 400}, operations: [wire(400 - 50 * 6 * 0
 interleave(edge, [{op: {interleave: true}}]);
 for (const o of edge.operations) assert.ok(o.raster.y + 50 * 6 * 0.0254 <= 400 + 1e-6);
 console.log('rotary OK');
+
+// Sentido invertido: el diseño se refleja dentro de la hoja (y escala desde el borde superior).
+{
+  const sheetH = 200;
+  const mir = bedDesign(parts, inst, {offset: [5, 20], scaleY: 1.5, mirrorH: sheetH});
+  assert.ok(Math.abs(mir.bbox.height - rot.bbox.height) < 1e-9, 'mismo alto');
+  // Sin escala: lo que estaba a d mm del borde superior queda a d mm del borde inferior.
+  const flatM = bedDesign(parts, inst, {offset: [5, 20], mirrorH: sheetH});
+  const dTop = flat.bbox.y - 20, dBottom = (20 + sheetH) - (flatM.bbox.y + flatM.bbox.height);
+  assert.ok(Math.abs(dTop - dBottom) < 1e-9, 'reflejo dentro de la hoja');
+  assert.ok(Math.abs((mir.bbox.y - 20) - (flatM.bbox.y - 20) * 1.5) < 1e-9, 'escala desde el borde superior');
+  console.log('rotary sentido invertido OK');
+}
