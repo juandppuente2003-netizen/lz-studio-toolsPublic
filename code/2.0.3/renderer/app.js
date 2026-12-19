@@ -2002,7 +2002,19 @@ function afterSettings() { problemCache.key = ''; view.redraw(); scheduleAnalysi
 
 /* ------------------------------------------------------------ rotativo */
 const rotaryOn = () => !!S.settings.rotary?.enabled;
+const ROTARY_LOCK_MSG = 'Con el rotativo activo se graba de corrido, de arriba a abajo. Se vuelve a activar al regresar a plano.';
+/** Con rotativo: «por partes» y «por zonas» se muestran apagadas y no se pueden activar. Lo guardado no se toca. */
+function paintRotaryLock() {
+  const on = rotaryOn(), s = S.settings;
+  for (const [id, key] of [['engraveParts', 'engraveParts'], ['engraveZones', 'engraveZones']]) {
+    const c = $(id); if (!c) continue;
+    c.disabled = on; c.checked = on ? false : s[key] !== false;
+    const l = c.closest('label'); if (l) { l.classList.toggle('locked', on); if (!l.dataset.title) l.dataset.title = l.title || ''; l.title = on ? ROTARY_LOCK_MSG : l.dataset.title; }
+  }
+  const n = $('rotaryLockNote'); if (n) n.hidden = !on;
+}
 function paintRotary() {
+  paintRotaryLock();
   const r = S.settings.rotary;
   if (!$('rotaryBox')) return;
   $('rotaryBox').hidden = !r.enabled;
@@ -2154,7 +2166,7 @@ function initFields() {
     const eng = opById(FIXED.raster), step = switchAccessory(S.settings.rotary, next, eng?.step ?? null);
     if (eng && step && step !== eng.step) { eng.step = step; markDirty(); paintPlan(); }
     saveSettings(); paintFields(); afterSettings();
-    toast(`${ACCESSORIES[next]}: se cargaron sus propios ajustes${next === 'flat' ? '' : ` (factor ${S.settings.rotary.scale})`}.`, 'info', 5000);
+    toast(`${ACCESSORIES[next]}: se cargaron sus propios ajustes${next === 'flat' ? '' : ` (factor ${S.settings.rotary.scale}). «Por partes» y «por zonas» quedan apagadas: el grabado sale de corrido`}.`, 'info', 6000);
   };
   $('rotaryType').onchange = () => toAccessory(S.settings.rotary.enabled ? $('rotaryType').value : 'flat');
   $('rotaryOn').onchange = () => toAccessory($('rotaryOn').checked ? $('rotaryType').value : 'flat');
@@ -2601,7 +2613,7 @@ async function buildJob({bed, mode, origin, profile, preview = false}) {
   if (profile.board === 'M3') for (const o of active) if (!(o.op.power >= 1 && o.op.power <= 100)) throw Error(`${o.op.name}: potencia entre 1 y 100 %.`);
   const renders = new Map();
   const prof = {board: profile.board, maxPower: profile.maxPower};
-  const parts = profile.board === 'M3' && S.settings.engraveParts !== false ? await engraveByParts(design, plan, a, active, bed, prof) : null;
+  const parts = profile.board === 'M3' && S.settings.engraveParts !== false && !rotaryOn() ? await engraveByParts(design, plan, a, active, bed, prof) : null;
   let job;
   if (parts) {
     // Grabado por partes: cada grupo (logo, nombre…) se graba completo, uno tras otro; luego marcado y corte.
@@ -2615,7 +2627,8 @@ async function buildJob({bed, mode, origin, profile, preview = false}) {
   } else {
     for (const o of active) if (o.op.type === 'raster') renders.set(o.op.id, await renderEngrave(o.data.area, o.op, {rasterSVG, rasterPixels, sweepStats}));
     job = await buildJobV2({design, placement, plan, bed, name: design.name, profile: prof}, a, renders);
-    if (S.settings.engraveZones !== false) await applyZones(job, a, active, renders, preview);
+    // Con rotativo se graba de corrido, de arriba a abajo: partir obliga a regresar el objeto a media pieza y puede patinar.
+    if (S.settings.engraveZones !== false && !rotaryOn()) await applyZones(job, a, active, renders, preview);
     // Un grabado grande llega en varias franjas: cada una se relaciona con su operación.
     interleave(job, job.operations.map((w) => ({op: w.sourceOp || {}})));
   }
@@ -3526,6 +3539,7 @@ async function runRemote(cmd) {
       const v = cmd.value, set = (id, val, ev = 'change') => { const e = $(id); if (e.type === 'checkbox') e.checked = !!val; else e.value = String(val); e.dispatchEvent(new Event(ev, {bubbles: true})); };
       const map = {kerf: 'kerf', tabs: 'tabsOn', tabsCount: 'tabsCount', tabsWidth: 'tabsWidth', engraveParts: 'engraveParts', smartOrder: 'smartOrder', rotary: 'rotaryOn', diameter: 'rotaryDiameter'};
       if (!map[cmd.key]) return no('Opción desconocida.');
+      if (cmd.key === 'engraveParts' && rotaryOn() && v) return no(ROTARY_LOCK_MSG);
       if (['kerf', 'tabsCount', 'tabsWidth', 'diameter'].includes(cmd.key) && !Number.isFinite(Number(v))) return no('Número inválido.');
       set(map[cmd.key], v); if (cmd.key === 'rotary') scheduleAnalysis(); return ok();
     }
@@ -3650,7 +3664,7 @@ function commandList() {
   for (const b of document.querySelectorAll('.rail-btn[data-view]')) out.push({label: `Ir a ${b.textContent.trim()}`, group: 'Secciones', key: '', run: () => b.click()});
   const extra = [['Simulación: mostrar u ocultar', 'Ver', () => document.querySelector('.lsim:not([hidden]) [data-a=min]')?.click() || document.querySelector('.lsim-pill')?.click()],
     ['Continuar trabajo sin terminar…', 'Máquina', () => { rightTab('blkLaser'); $('btnResumeJob').click(); }, () => $('resumeBox').hidden],
-    ['Grabar por zonas (activar / desactivar)', 'Grabado', () => { const c = $('engraveZones'); c.checked = !c.checked; c.dispatchEvent(new Event('change')); toast(`Grabar por zonas: ${c.checked ? 'activado' : 'desactivado'}.`, 'info'); }],
+    ['Grabar por zonas (activar / desactivar)', 'Grabado', () => { if (rotaryOn()) { toast(ROTARY_LOCK_MSG, 'info', 5000); return; } const c = $('engraveZones'); c.checked = !c.checked; c.dispatchEvent(new Event('change')); toast(`Grabar por zonas: ${c.checked ? 'activado' : 'desactivado'}.`, 'info'); }],
     ['Plantilla de parche para gorra…', 'Herramientas', () => capTemplateDialog()], ['Hacer una caja (Box)', 'Secciones', () => document.querySelector('.rail-btn[data-view=box]')?.click()],
     ['Texto variable y numeración (nombres, folios)…', 'Herramientas', () => variableTextDialog()], ['Comparar tramados de una foto…', 'Imagen', () => ditherCompareDialog()], ['Ajustar imagen (brillo, contraste, nitidez)…', 'Imagen', () => imageAdjustDialog()],
     ['Panel de capas', 'Ver', () => rightTab('blkLayers')], ['Retazos (sobrantes)…', 'Acomodo', () => offcutsDialog()], ['Producción en serie (CSV / XLSX)…', 'Pedidos', () => seriesDialog()], ['Seguimiento de la producción', 'Pedidos', () => seriesTrackDialog()], ['Bloquear o liberar la selección', 'Acomodo', () => toggleLock()], ['Panel Posicionar', 'Ver', () => rightTab('blkLaser')], ['Panel Máquina', 'Ver', () => rightTab('blkMachine')], ['Panel Producción', 'Ver', () => { rightTab('blkProd'); paintProd(); }], ['Pantalla completa (F11)', 'Ver', () => toggleFullscreen()]];
@@ -4089,7 +4103,8 @@ async function openSettings() {
   const adv = el('div', 'adv');
   const chk = (label, val, title = '') => { const l = el('label', 'check'); const i = el('input'); i.type = 'checkbox'; i.checked = !!val; l.title = title; l.append(i, document.createTextNode(' ' + label)); return [l, i]; };
   const [lUnlock, iUnlock] = chk('Al terminar un trabajo, desbloquear el riel (para mover el cabezal o la pieza a mano)', s.unlockAfterJob, 'Suelta los motores al terminar. Para el siguiente trabajo haz Home o usa «Posición actual».');
-  const [lParts, iParts] = chk('Grabar por partes (logo, luego nombre)', s.engraveParts !== false);
+  const [lParts, iParts] = chk('Grabar por partes (logo, luego nombre)', s.engraveParts !== false && !rotaryOn(), rotaryOn() ? ROTARY_LOCK_MSG : '');
+  if (rotaryOn()) { iParts.disabled = true; lParts.classList.add('locked'); }
   const [lSmart, iSmart] = chk('Orden inteligente de corte (cada pieza completa, primero lo de adentro)', s.smartOrder !== false);
   const ref = el('select'); for (const [v, t] of Object.entries(REF_NAMES)) ref.append(new Option(t[0].toUpperCase() + t.slice(1), v)); ref.value = s.refPoint || '0,0';
   const lRef = el('label', '', 'Con «Posición actual», el cabezal marca'); lRef.append(ref);
@@ -4114,7 +4129,7 @@ async function openSettings() {
   s.bed = {width: W, height: H};
   s.rate = Math.max(0, Number(rate.value) || 0); s.currency = cur.value.trim() || '$';
   s.svgScale = svgSel.value === 'ask' ? {upi: ss.upi || 72, ask: true} : {upi: Number(svgSel.value), ask: false};
-  s.unlockAfterJob = iUnlock.checked; s.engraveParts = iParts.checked; s.smartOrder = iSmart.checked; s.refPoint = '0,0'; s.openLast = openSel.value;
+  s.unlockAfterJob = iUnlock.checked; if (!rotaryOn()) s.engraveParts = iParts.checked; s.smartOrder = iSmart.checked; s.refPoint = '0,0'; s.openLast = openSel.value;
   paintFields(); paintPlace();
   s.imgSize = imgSel.value === 'ask' ? {dpi: is.dpi || 254, ask: true} : {dpi: Number(imgSel.value), ask: false};
   if (s.sheet.x + s.sheet.width > W || s.sheet.y + s.sheet.height > H) toast('La hoja sale de la nueva área de trabajo: ajústala en Acomodo.', 'warn', 6000);
@@ -4242,7 +4257,7 @@ async function boot() {
         const rs = base.ops.find((o) => o.op.type === 'raster' && !o.empty);
         if (rs) analysis = {...base, seconds: base.seconds - rs.seconds * (1 - ratio), ops: base.ops.map((o) => (o === rs ? {...o, seconds: o.seconds * ratio} : o))};
       }
-      paintZoneSaving(analysis.seconds, base.seconds - analysis.seconds, !!base.ops.find((o) => o.op.type === 'raster' && !o.empty && o.op.enabled) && S.settings.engraveZones !== false);
+      paintZoneSaving(analysis.seconds, base.seconds - analysis.seconds, !!base.ops.find((o) => o.op.type === 'raster' && !o.empty && o.op.enabled) && S.settings.engraveZones !== false && !rotaryOn());
       return {job, analysis, bed};
     },
     onExpand: (job, analysis, bed) => openPreview({job, analysis, bed}),
@@ -4289,10 +4304,10 @@ async function boot() {
   paintMaterials(); paintMaint();
   $('btnPreview').onclick = $('btnPreview2').onclick = previewJob;
   initKerf();
-  $('engraveParts').onchange = () => { S.settings.engraveParts = $('engraveParts').checked; saveSettings(); };
+  $('engraveParts').onchange = () => { if (rotaryOn()) { paintRotaryLock(); toast(ROTARY_LOCK_MSG, 'info', 5000); return; } S.settings.engraveParts = $('engraveParts').checked; saveSettings(); };
   $('lookSel').value = S.settings.look || 'auto';
   $('lookSel').onchange = () => { S.settings.look = $('lookSel').value; saveSettings(); view.redraw(); paintQuickMaterials(); };
-  $('engraveZones').onchange = () => { S.settings.engraveZones = $('engraveZones').checked; saveSettings(); scheduleAnalysis(); };
+  $('engraveZones').onchange = () => { if (rotaryOn()) { paintRotaryLock(); toast(ROTARY_LOCK_MSG, 'info', 5000); return; } S.settings.engraveZones = $('engraveZones').checked; saveSettings(); scheduleAnalysis(); };
   $('smartOrder').onchange = () => { S.settings.smartOrder = $('smartOrder').checked; saveSettings(); };
   // Diseño: editor de vectores (se arma la primera vez que se abre).
   let studio = null;
@@ -4372,5 +4387,5 @@ function devBridge() {
     session: {save: async (t) => { session = t; }, load: async () => null}, app: {onBeforeClose() {}, close() {}, version: async () => 'dev'}};
 }
 
-window.__lznest = {dlg: {textDialog, openSettings, traceDialog, offsetDialog, arrayDialog, probetaDialog, quoteDialog, orderDialog, cameraCalibrate, cameraToggle}, S, paintSelection: () => paintSelection(), selBounds: () => selectionBounds(), importFiles, startNesting, buildJob, machine, applyRemote, offcuts, useOffcut, offcutAfterJob, toggleLock, seriesDialog, seriesTrackDialog, seriesAfterJob, activeRun, problems, view, serialize, load, copySelection, pasteClip, compensate: compensateCut, setLive: (v) => { liveOverride = v; }};
+window.__lznest = {runRemote, dlg: {textDialog, openSettings, traceDialog, offsetDialog, arrayDialog, probetaDialog, quoteDialog, orderDialog, cameraCalibrate, cameraToggle}, S, paintSelection: () => paintSelection(), selBounds: () => selectionBounds(), importFiles, startNesting, buildJob, machine, applyRemote, offcuts, useOffcut, offcutAfterJob, toggleLock, seriesDialog, seriesTrackDialog, seriesAfterJob, activeRun, problems, view, serialize, load, copySelection, pasteClip, compensate: compensateCut, setLive: (v) => { liveOverride = v; }};
 boot();

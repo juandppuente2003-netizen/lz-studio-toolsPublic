@@ -1,7 +1,15 @@
 {
- "version": "2.0.2",
- "published": "2026-12-19T03:26:19.937Z",
+ "version": "2.0.3",
+ "published": "2026-12-19T04:14:20.152Z",
  "items": [
+  {
+   "version": "2.0.3",
+   "title": "Rotativo: el grabado sale completo, de corrido",
+   "items": [
+    "Al activar el rotativo (rodillos o mandril), «Grabar por partes» y «Grabar por zonas» se apagan solas y no se pueden volver a activar mientras el rotativo esté encendido. Así el termo ya no regresa a media pieza ni graba solo la mitad.",
+    "Al regresar a cama plana vuelven como las tenías."
+   ]
+  },
   {
    "version": "2.0.2",
    "title": "Configuraciones guardadas del rotativo",
@@ -66,16 +74,6 @@
     "Abajo: hoja, piezas, % de la hoja completa, tiempo y costo, una sola vez. Coordenadas junto al cursor.",
     "Paneles que se pueden ensanchar (se recuerdan), botón Guardar arriba, pantalla completa con F11, y cada acción deshabilitada dice por qué.",
     "Botón principal con tu color de acento (lima por defecto), también en el celular."
-   ]
-  },
-  {
-   "version": "1.30",
-   "title": "Rotativo por accesorio y resolución real",
-   "items": [
-    "Cama plana, rodillos y mandril guardan cada uno su factor, diámetro, modelo de termo, sentido de giro y paso. Al cambiar de accesorio vuelven sus propios valores (tus ajustes anteriores se migraron con copia de respaldo).",
-    "Paso pedido contra paso efectivo, en mm, pulgadas y líneas por pulgada, con una ampliación de las líneas. Si el equipo no puede representar el paso, te avisa antes de enviar.",
-    "Pasadas intercaladas: avisa cuando dos pasadas caen en la misma línea (no agregan resolución). No sube potencia ni pasadas por su cuenta.",
-    "Muestras del rotativo: guarda lo que mediste y compáralo con los ajustes actuales."
    ]
   }
  ]

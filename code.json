@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "2.0.2",
+ "version": "2.0.3",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 4241
   },
   "package.json": {
-   "sha256": "5d25d8fc8022909254dc05b75641cf5a1a7d1f8101904b0439aa4c02a39316c7",
+   "sha256": "9a397c179d77e7c1aba72aa983ad9034c9c3c511493ac39c61d9825b3f99ac93",
    "size": 2224
   },
   "build/icon.png": {
@@ -24,8 +24,8 @@
    "size": 1140
   },
   "renderer/app.js": {
-   "sha256": "36b818ccd3abbc0e4806941e2798f8dfbbc35b62ffc24e1c397bc5785f1ddac1",
-   "size": 374166
+   "sha256": "7dd544f6af2b906f3b52f0e1a9e4d928810c197fc7bc49483ac9ee26588f3819",
+   "size": 375680
   },
   "renderer/boxgen/altar-model.js": {
    "sha256": "f07ce94b371551b7f942b6fff74965771d0112657d216dbcdfb2d9fdc37311a2",
@@ -144,15 +144,15 @@
    "size": 27766
   },
   "renderer/changelog.js": {
-   "sha256": "70ff52fdb3821bb8a7c255b4b30777767aa5d4a311f1f2eaaeb2147a9e5189e1",
-   "size": 7714
+   "sha256": "1369d777593520f02bce0c60fcb0df4e9560843e2ec4b618896fd0efc9e3daa7",
+   "size": 8078
   },
   "renderer/connector/__pycache__/operations.cpython-313.pyc": {
-   "sha256": "c4821ab033379e586494bf65478f969d83601c2edaefa7e36c54cdae975f280a",
+   "sha256": "7c2b37dc3f3e2aba6c7c3bc627267540a600ec219817a4961a47f906a8fa76e9",
    "size": 18180
   },
   "renderer/connector/__pycache__/registration.cpython-313.pyc": {
-   "sha256": "a741387b49c4fdbf7bc5ccf7f7131959976b49fade8c44090646519572dce551",
+   "sha256": "8a6611f36de3cf84cc957bf7be74d8e393b68b0dfae60fd1d95ea704246d0203",
    "size": 5179
   },
   "renderer/connector/background.pyw": {
@@ -192,8 +192,8 @@
    "size": 2242
   },
   "renderer/index.html": {
-   "sha256": "85f292419c4057b79ba062a4680309c7a9375e0497f176f7603a91108bc63c0b",
-   "size": 46284
+   "sha256": "5733bf40a272e753ac81ba2aca9dcc788ee3bbe854aa1e47ad9139acd887bef9",
+   "size": 46499
   },
   "renderer/job-extra.js": {
    "sha256": "93c86ef23fbf4f7d1f1e1488d7a9296d46c97bebf9045dd0447823450a86cb3f",
@@ -224,8 +224,8 @@
    "size": 5779
   },
   "renderer/modern.css": {
-   "sha256": "ddc2f234e72a8dafe7ca74f1396c1ebffaa15984da30ce8af4c951d581f06a02",
-   "size": 24703
+   "sha256": "782be7242e1cff35200f6e3ebbafe19d1ec630d6294c899600311ed20bd6f8e6",
+   "size": 24897
   },
   "renderer/nest-core.js": {
    "sha256": "ce67c26f61133394532df0b016356d06ff3f844e0648e9a4be3a436039ede9a6",
@@ -360,6 +360,6 @@
    "size": 51907
   }
  },
- "notes": "2.0.2: configuraciones guardadas del rotativo",
- "published": "2026-12-19T03:26:19.937Z"
+ "notes": "Rotativo: el grabado sale completo, de corrido. «Grabar por partes» y «Grabar por zonas» se apagan y bloquean mientras el rotativo está activo.",
+ "published": "2026-12-19T04:14:20.152Z"
 }

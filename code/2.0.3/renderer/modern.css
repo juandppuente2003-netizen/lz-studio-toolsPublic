@@ -275,3 +275,8 @@ table.samples tr.bad td { color: #fca5a5; } table.samples tr.warnrow td:last-chi
 .rot-preset > .btn:first-child small { color: var(--muted, #a1a1aa); font-weight: 500; font-size: 11.5px; }
 .rot-preset > .btn.icon { border: 0; border-left: 1px solid var(--line, #2c3036); border-radius: 0; min-width: 32px; color: var(--muted, #a1a1aa); }
 .rot-preset > .btn.icon:hover { color: var(--err, #ef4444); }
+
+/* 2.0.3 · opciones bloqueadas con rotativo */
+label.check.locked{opacity:.5;cursor:not-allowed}
+label.check.locked input{cursor:not-allowed}
+.rotary-lock-note{margin:4px 0 0;font-weight:600}
