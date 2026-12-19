@@ -2024,12 +2024,39 @@ function paintRotaryProfile() {
   const acc = accessoryOf(r), p = activeProfile(r) || {};
   $('rotaryProfile').textContent = acc === 'flat' ? '' : `Perfil «${ACCESSORIES[acc]}»: guarda su factor, diámetro, modelo, sentido y paso. ${p.calib ? `Calibrado el ${new Date(p.calib.at).toLocaleDateString('es-MX')} (la línea midió ${fmt(p.calib.measured)} mm${p.calib.diameter ? `, Ø ${fmt(p.calib.diameter)} mm` : ''}).` : 'Sin calibrar todavía.'}`;
   if (document.activeElement !== $('rotaryModel')) $('rotaryModel').value = p.model || '';
-  $('rotaryModels').replaceChildren(...(p.models || []).map((m) => new Option(`Ø ${m.diameter} mm`, m.name)));
+  $('rotaryModels').replaceChildren(...(p.models || []).map((m) => new Option(`Ø ${m.diameter} mm${m.scale ? ` · factor ${m.scale}` : ''}`, m.name)));
+  paintRotaryPresets(p);
   $('rotaryDir').value = p.direction === 'inverse' ? 'inverse' : 'normal';
   const si = stepInfo();
   $('rotaryStepInfo').textContent = si ? `Grabado: ${describeStep(si.e)}. Es un cálculo con los datos que se envían, no una medición.` : '';
   const checks = currentRotaryChecks();
   $('rotaryChecks').replaceChildren(...(checks.length ? checks : (r.enabled ? [{level: 'ok', text: 'Tamaño, circunferencia, bordes y origen en orden.'}] : [])).map((c) => el('li', c.level, c.text)));
+}
+/** Configuraciones guardadas del accesorio (termo 20 oz, 30 oz…): un toque aplica factor, diámetro y sentido. */
+function paintRotaryPresets(p = activeProfile(S.settings.rotary)) {
+  const box = $('rotaryPresets'); if (!box) return;
+  const r = S.settings.rotary, list = p?.models || [];
+  box.closest('.rot-presets-wrap').hidden = !r.enabled;
+  if (!list.length) { box.replaceChildren(el('p', 'note', 'Cuando encuentres el factor de un termo, escribe su nombre arriba y pulsa Guardar. Aquí aparecerá para usarlo con un toque.')); return; }
+  box.replaceChildren(...list.map((m) => {
+    const on = m.scale && Math.abs((m.scale || 0) - r.scale) < 1e-6 && Math.abs((m.diameter || 0) - r.diameter) < 1e-6;
+    const chip = el('div', 'rot-preset' + (on ? ' on' : ''));
+    const use = el('button', 'btn', ''); use.type = 'button';
+    use.append(el('b', '', m.name), el('small', '', `${m.scale ? `factor ${m.scale}` : 'sin factor'} · Ø ${m.diameter} mm${m.direction === 'inverse' ? ' · invertido' : ''}`));
+    use.title = `Aplicar «${m.name}»`; use.onclick = () => applyRotaryPreset(m);
+    const del = el('button', 'btn icon small', '×'); del.type = 'button'; del.title = `Borrar «${m.name}»`; del.setAttribute('aria-label', `Borrar ${m.name}`);
+    del.onclick = () => { if (!confirm(`¿Borrar la configuración «${m.name}»?`)) return; p.models = p.models.filter((x) => x !== m); saveSettings(); paintRotary(); };
+    chip.append(use, del); return chip;
+  }));
+}
+function applyRotaryPreset(m) {
+  const r = S.settings.rotary, p = activeProfile(r); if (!p || !r.enabled) return;
+  r.diameter = m.diameter || r.diameter;
+  if (m.scale > 0) { r.scale = m.scale; if (r.type === 'chuck') r.chuckK = Math.round(m.scale * r.diameter * 10000) / 10000; }
+  if (m.direction) p.direction = m.direction;
+  p.model = m.name;
+  saveSettings(); paintFields(); afterSettings();
+  toast(`«${m.name}»: factor ${r.scale}, Ø ${r.diameter} mm${m.scale ? '' : ' (esta configuración no tenía factor guardado)'}.`, 'ok');
 }
 /** Muestras guardadas del accesorio activo: parámetros + lo medido, para comparar contra los ajustes actuales. */
 async function rotarySampleDialog() {
@@ -2131,8 +2158,18 @@ function initFields() {
   };
   $('rotaryType').onchange = () => toAccessory(S.settings.rotary.enabled ? $('rotaryType').value : 'flat');
   $('rotaryOn').onchange = () => toAccessory($('rotaryOn').checked ? $('rotaryType').value : 'flat');
-  $('rotaryModel').onchange = () => { const p = activeProfile(S.settings.rotary); if (!p) return; const v = $('rotaryModel').value.trim().slice(0, 60); p.model = v; const m = (p.models || []).find((x) => x.name === v); if (m) { S.settings.rotary.diameter = m.diameter; $('rotaryDiameter').value = m.diameter; $('rotaryDiameter').dispatchEvent(new Event('change')); } saveSettings(); paintRotary(); };
-  $('btnRotaryModel').onclick = () => { const p = activeProfile(S.settings.rotary), r = S.settings.rotary, name = $('rotaryModel').value.trim().slice(0, 60); if (!p || !name || !(r.diameter > 0)) { toast('Escribe el nombre del modelo y el diámetro de la zona grabada.', 'warn'); return; } p.models = [...(p.models || []).filter((m) => m.name !== name), {name, diameter: r.diameter}].slice(-30); p.model = name; saveSettings(); paintRotary(); toast(`Modelo «${name}» guardado con Ø ${r.diameter} mm.`, 'ok'); };
+  $('rotaryModel').onchange = () => { const p = activeProfile(S.settings.rotary); if (!p) return; const v = $('rotaryModel').value.trim().slice(0, 60); const m = (p.models || []).find((x) => x.name === v); if (m) applyRotaryPreset(m); else { p.model = v; saveSettings(); paintRotary(); } };
+  $('btnRotaryModel').onclick = () => {
+    const p = activeProfile(S.settings.rotary), r = S.settings.rotary, name = $('rotaryModel').value.trim().slice(0, 60);
+    if (!r.enabled || !p) { toast('Activa el rotativo primero.', 'warn'); return; }
+    if (!name) { toast('Escribe un nombre, p. ej. «Termo 30 oz».', 'warn'); $('rotaryModel').focus(); return; }
+    if (!(r.diameter > 0)) { toast('Escribe el diámetro de la zona grabada antes de guardar.', 'warn'); return; }
+    const old = (p.models || []).find((m) => m.name.toLowerCase() === name.toLowerCase());
+    if (old && !confirm(`Ya existe «${old.name}» (factor ${old.scale ?? '—'}, Ø ${old.diameter} mm). ¿Reemplazarla con factor ${r.scale} y Ø ${r.diameter} mm?`)) return;
+    p.models = [...(p.models || []).filter((m) => m !== old), {name, diameter: r.diameter, scale: r.scale, direction: p.direction || 'normal', saved: Date.now()}].slice(-30);
+    p.model = name; saveSettings(); paintRotary();
+    toast(`«${name}» guardada: factor ${r.scale}, Ø ${r.diameter} mm.`, 'ok');
+  };
   $('rotaryDir').onchange = () => { const p = activeProfile(S.settings.rotary); if (!p) return; p.direction = $('rotaryDir').value === 'inverse' ? 'inverse' : 'normal'; saveSettings(); afterSettings(); };
   $('btnRotarySample').onclick = rotarySampleDialog;
   for (const id of ['spreadOrder', 'heatView']) $(id).onchange = () => { S.settings[id] = $(id).checked; saveSettings(); if (id !== 'heatView') { markDirty(); scheduleAnalysis(); } paintPathStats(); view.redraw(); };

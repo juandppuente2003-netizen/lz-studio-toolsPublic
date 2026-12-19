@@ -472,9 +472,10 @@
         <label>Tipo de rotativo<select id="rotaryType"><option value="rollers">Rodillos (el objeto gira sobre ruedas)</option><option value="chuck">Mandril / chuck (el objeto va sujeto al eje)</option></select></label>
         <p class="note" id="rotaryProfile"></p>
         <div class="grid2">
-          <label>Modelo de termo<span class="inline-field"><input type="text" id="rotaryModel" list="rotaryModels" maxlength="60" placeholder="p. ej. Termo 20 oz"><button class="btn small" type="button" id="btnRotaryModel" title="Guarda este modelo con el diámetro actual">Guardar</button></span><datalist id="rotaryModels"></datalist></label>
+          <label>Nombre de la configuración<span class="inline-field"><input type="text" id="rotaryModel" list="rotaryModels" maxlength="60" placeholder="p. ej. Termo 30 oz"><button class="btn small primary" type="button" id="btnRotaryModel" title="Guarda el nombre con el factor de escala, el diámetro y el sentido actuales">Guardar</button></span><datalist id="rotaryModels"></datalist></label>
           <label>Sentido de giro<select id="rotaryDir"><option value="normal">Normal</option><option value="inverse">Invertido (el diseño sale al revés)</option></select></label>
         </div>
+        <div class="rot-presets-wrap"><span class="place-step">Configuraciones guardadas</span><div class="rot-presets" id="rotaryPresets"></div></div>
         <div class="grid2">
           <label>Factor de escala Y<input type="number" id="rotaryScale" min="0.05" max="20" step="0.001"></label>
           <label>Diámetro de la zona grabada (mm)<input type="number" id="rotaryDiameter" min="0" max="300" step="0.1"></label>

@@ -1,7 +1,14 @@
 {
- "version": "2.0.1",
- "published": "2026-12-18T19:39:33.507Z",
+ "version": "2.0.2",
+ "published": "2026-12-19T03:26:19.937Z",
  "items": [
+  {
+   "version": "2.0.2",
+   "title": "Configuraciones guardadas del rotativo",
+   "items": [
+    "En Ajustes rotatorios escribe un nombre (p. ej. «Termo 30 oz») y pulsa Guardar: se guarda con su factor de escala, diámetro y sentido. La próxima vez solo picas el botón y se aplica. Cada accesorio (rodillos o mandril) tiene sus propias configuraciones."
+   ]
+  },
   {
    "version": "2.0.1",
    "title": "Colocar diseño ordenado",
@@ -69,17 +76,6 @@
     "Paso pedido contra paso efectivo, en mm, pulgadas y líneas por pulgada, con una ampliación de las líneas. Si el equipo no puede representar el paso, te avisa antes de enviar.",
     "Pasadas intercaladas: avisa cuando dos pasadas caen en la misma línea (no agregan resolución). No sube potencia ni pasadas por su cuenta.",
     "Muestras del rotativo: guarda lo que mediste y compáralo con los ajustes actuales."
-   ]
-  },
-  {
-   "version": "1.29",
-   "title": "Iniciar más seguro desde la PC y el celular",
-   "items": [
-    "Con «Posición actual», el cabezal ya no se mueve antes de que confirmes: primero revisa, luego confirma y después posiciona.",
-    "El celular muestra el mismo resumen que la PC (miniatura, medidas, material, origen, capas, potencia y tiempo) y pide que confirmes que estás junto a la máquina. Si cambias algo en la PC, hay que revisar otra vez.",
-    "El celular solo dice «terminado» cuando la máquina lo confirma. Si se pierde la comunicación muestra la hora del último estado y no reenvía nada.",
-    "Barra del trabajo activo arriba, en todos los apartados, con Pausar y Cancelar.",
-    "Un doble toque o dos celulares a la vez ya no inician dos veces."
    ]
   }
  ]

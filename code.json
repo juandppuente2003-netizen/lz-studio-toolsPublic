@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "2.0.1",
+ "version": "2.0.2",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 4241
   },
   "package.json": {
-   "sha256": "bf769f46d957f98754c19fd76e7741fc080cafbf72ec45d409b89181493ba12f",
+   "sha256": "5d25d8fc8022909254dc05b75641cf5a1a7d1f8101904b0439aa4c02a39316c7",
    "size": 2224
   },
   "build/icon.png": {
@@ -24,8 +24,8 @@
    "size": 1140
   },
   "renderer/app.js": {
-   "sha256": "e8b105ccf1670eeec2eb15c3ffba75e87ab10aacfd9946440b0d46c1a21a8163",
-   "size": 371648
+   "sha256": "36b818ccd3abbc0e4806941e2798f8dfbbc35b62ffc24e1c397bc5785f1ddac1",
+   "size": 374166
   },
   "renderer/boxgen/altar-model.js": {
    "sha256": "f07ce94b371551b7f942b6fff74965771d0112657d216dbcdfb2d9fdc37311a2",
@@ -144,15 +144,15 @@
    "size": 27766
   },
   "renderer/changelog.js": {
-   "sha256": "71562908a17cb27108f2d1151355bd2b05a4834dfc6a3f7509b90ed19a4ad2f3",
-   "size": 7395
+   "sha256": "70ff52fdb3821bb8a7c255b4b30777767aa5d4a311f1f2eaaeb2147a9e5189e1",
+   "size": 7714
   },
   "renderer/connector/__pycache__/operations.cpython-313.pyc": {
-   "sha256": "7f9338f1750256613124c6e0d6616187e8829dcc73cb6cddec229d203275616a",
+   "sha256": "c4821ab033379e586494bf65478f969d83601c2edaefa7e36c54cdae975f280a",
    "size": 18180
   },
   "renderer/connector/__pycache__/registration.cpython-313.pyc": {
-   "sha256": "d4b12b49e3cb726f34933f686fabf79141532297f7a65b70c05214a6507d9cfc",
+   "sha256": "a741387b49c4fdbf7bc5ccf7f7131959976b49fade8c44090646519572dce551",
    "size": 5179
   },
   "renderer/connector/background.pyw": {
@@ -192,8 +192,8 @@
    "size": 2242
   },
   "renderer/index.html": {
-   "sha256": "b8165e39d134849f5fccc8b6b75056d6a556e40b9d110984e485bbd0f334c80b",
-   "size": 46078
+   "sha256": "85f292419c4057b79ba062a4680309c7a9375e0497f176f7603a91108bc63c0b",
+   "size": 46284
   },
   "renderer/job-extra.js": {
    "sha256": "93c86ef23fbf4f7d1f1e1488d7a9296d46c97bebf9045dd0447823450a86cb3f",
@@ -224,8 +224,8 @@
    "size": 5779
   },
   "renderer/modern.css": {
-   "sha256": "4293d9859d26be5be88ea8657fb314f97e47c0a60d4404cbe1a553d64483dd54",
-   "size": 23917
+   "sha256": "ddc2f234e72a8dafe7ca74f1396c1ebffaa15984da30ce8af4c951d581f06a02",
+   "size": 24703
   },
   "renderer/nest-core.js": {
    "sha256": "ce67c26f61133394532df0b016356d06ff3f844e0648e9a4be3a436039ede9a6",
@@ -360,6 +360,6 @@
    "size": 51907
   }
  },
- "notes": "2.0.1: Colocar diseño ordenado",
- "published": "2026-12-18T19:39:33.507Z"
+ "notes": "2.0.2: configuraciones guardadas del rotativo",
+ "published": "2026-12-19T03:26:19.937Z"
 }
