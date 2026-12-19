@@ -266,3 +266,12 @@ table.samples tr.bad td { color: #fca5a5; } table.samples tr.warnrow td:last-chi
 #secPlace .place-hint b { display: none; }
 #secPlace .place-step { margin-top: 10px; }
 #secPlace .place-row + .place-step { margin-top: 14px; }
+
+/* Rotativo: configuraciones guardadas */
+.rot-presets { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
+.rot-preset { display: flex; align-items: stretch; border: 1px solid var(--line, #2c3036); border-radius: 10px; overflow: hidden; }
+.rot-preset.on { border-color: var(--hi, #c1f542); }
+.rot-preset > .btn:first-child { flex-direction: column; align-items: flex-start; gap: 1px; border: 0; border-radius: 0; padding: 6px 10px; min-height: 44px; }
+.rot-preset > .btn:first-child small { color: var(--muted, #a1a1aa); font-weight: 500; font-size: 11.5px; }
+.rot-preset > .btn.icon { border: 0; border-left: 1px solid var(--line, #2c3036); border-radius: 0; min-width: 32px; color: var(--muted, #a1a1aa); }
+.rot-preset > .btn.icon:hover { color: var(--err, #ef4444); }
