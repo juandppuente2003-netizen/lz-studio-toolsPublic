@@ -45,7 +45,7 @@ ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground)
 const TUMBLERS = [{ id: 'termo-1', name: 'Termo térmico · negro', url: 'assets/termos/termo-1.glb?v=4', heightCm: 21 },
   { id: 'termo-2', name: 'Termo térmico · blanco', url: 'assets/termos/termo-2.glb?v=1', heightCm: 21 },
   { id: 'termo-3', name: 'Termo térmico · negro mate', url: 'assets/termos/termo-3.glb?v=1', heightCm: 21 },
-  { id: 'termo-4', name: 'Termo térmico · negro liso', url: 'assets/termos/termo-4.glb?v=2', heightCm: 21 }];
+  { id: 'termo-4', name: 'Termo térmico · negro liso', url: 'assets/termos/termo-4.glb?v=3', heightCm: 21, axis: true }];
 for (const t of TUMBLERS) $('tumblerModel').append(new Option(t.name, t.id));
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
 let tumbler = null; // { group, profile, proxy, height }
@@ -61,7 +61,8 @@ async function loadTumbler(info, heightCm) {
   const inner = cache.get(info.id), group = new THREE.Group(); group.add(inner);
   inner.position.set(0, 0, 0); inner.scale.setScalar(1); inner.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(inner), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
-  const k = heightCm / size.y; inner.scale.setScalar(k); inner.position.set(-c.x * k, -box.min.y * k, -c.z * k);
+  // axis: el modelo ya trae el eje del cuerpo en x=z=0 (la tapa o la pestaña no lo descentran).
+  const k = heightCm / size.y, cx = info.axis ? 0 : c.x, cz = info.axis ? 0 : c.z; inner.scale.setScalar(k); inner.position.set(-cx * k, -box.min.y * k, -cz * k);
   group.updateMatrixWorld(true);
   const profile = measureProfile(group, heightCm);
   return { id: info.id, group, profile, height: heightCm, proxy: makeProxy(profile), recolor: inner.userData.recolor };
@@ -297,6 +298,7 @@ $('autoRotate').onchange = e => { controls.autoRotate = e.target.checked; contro
 function resize() { if (recording) return; const r = wrap.getBoundingClientRect(); const w = Math.max(10, r.width), h = Math.max(10, r.height); renderer.setSize(w, h, false); renderer.domElement.style.width = w + 'px'; renderer.domElement.style.height = h + 'px'; camera.aspect = w / h; camera.fov = Math.min(55, 26 * Math.pow(Math.max(1, 0.9 / camera.aspect), 0.9)); camera.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe(wrap); resize();
 renderer.setAnimationLoop(() => {
+  if (recording?.offline) return; // el video cuadro por cuadro dibuja por su cuenta
   if (recording) {
     const t = Math.max(0, Math.min(1, (performance.now() - recording.start) / recording.dur)), a = recording.a0 + recording.angle(t);
     camera.position.set(controls.target.x + Math.sin(a) * recording.r, recording.y, controls.target.z + Math.cos(a) * recording.r); camera.lookAt(controls.target);
@@ -319,8 +321,52 @@ $('downloadPng').onclick = async () => {
   saveBlob(await new Promise(res => c.toBlob(res, 'image/png')), `termo-3d_${Date.now()}.png`); status(`Mockup descargado · ${w} × ${h} px.`);
 };
 function spinCurve(speed) { const T = Math.PI * 2, ease = t => t * t * (3 - 2 * t); if (speed === 'lenta') return t => (ease(t) - 0.5) * Math.PI; if (speed === 'rapida') return t => t * T * 2; if (speed === 'vaiven') return t => Math.sin(t * T) * 0.75; return t => t * T; }
-$('recordVideo').onclick = () => {
+/** Video cuadro por cuadro (WebCodecs): 30 cuadros por segundo exactos, aunque la computadora tarde en dibujar cada uno. */
+async function recordFrames() {
+  const vertical = $('videoFormat').value === 'vertical', r = wrap.getBoundingClientRect(), W = vertical ? 1080 : 1920, H = vertical ? 1920 : Math.round(1920 * Math.min(1, r.height / r.width) / 2) * 2;
+  const fps = 30, seconds = Math.max(3, Math.min(6, Number($('videoSeconds').value) || 5)), N = Math.round(seconds * fps);
+  let config = null;
+  for (const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.42e028', 'avc1.640033']) {
+    const c = { codec, width: W, height: H, bitrate: 12e6, framerate: fps, avc: { format: 'avc' } };
+    try { if ((await VideoEncoder.isConfigSupported(c)).supported) { config = c; break; } } catch { /* siguiente */ }
+  }
+  if (!config) throw new Error('sin codificador H.264');
+  const { Muxer, ArrayBufferTarget } = await import('./vendor/mp4-muxer.mjs');
+  const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H, frameRate: fps }, fastStart: 'in-memory' });
+  let failed = null;
+  const enc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: e => { failed = e; } });
+  enc.configure(config);
+  const comp = document.createElement('canvas'); comp.width = W; comp.height = H; const cg = comp.getContext('2d');
+  const restore = renderSize(W, H); scene.background = bgTexture();
+  const camStart = camera.position.clone(), off = camStart.clone().sub(controls.target), a0 = Math.atan2(off.x, off.z), rad = Math.hypot(off.x, off.z), y = camStart.y;
+  const speed = $('videoSpeed').value, spin = spinCurve(speed), loops = speed !== 'lenta';
+  recording = { offline: true }; controls.enabled = false; $('recordVideo').disabled = true; $('recordVideo').textContent = 'Grabando…';
+  try {
+    for (let i = 0; i < N; i++) {
+      if (failed) throw failed;
+      const t = loops ? i / N : i / (N - 1), a = a0 + spin(t);
+      camera.position.set(controls.target.x + Math.sin(a) * rad, y, controls.target.z + Math.cos(a) * rad); camera.lookAt(controls.target);
+      renderer.render(scene, camera);
+      if (!scene.background) { cg.fillStyle = '#fff'; cg.fillRect(0, 0, W, H); }
+      cg.drawImage(renderer.domElement, 0, 0, W, H); drawMark(cg, W, H);
+      const frame = new VideoFrame(comp, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
+      enc.encode(frame, { keyFrame: i % (fps * 2) === 0 }); frame.close();
+      while (enc.encodeQueueSize > 4) await new Promise(res => setTimeout(res, 4));
+      if (i % 6 === 0) { status(`Grabando video… ${Math.round(i / N * 100)} %`); await new Promise(res => setTimeout(res, 0)); }
+    }
+    await enc.flush(); if (failed) throw failed; muxer.finalize();
+    saveBlob(new Blob([muxer.target.buffer], { type: 'video/mp4' }), `termo-3d_${Date.now()}.mp4`); status(`Video descargado · ${seconds} s a ${fps} cuadros por segundo.`);
+  } finally {
+    try { enc.close(); } catch { /* ya cerrado */ }
+    recording = null; camera.position.copy(camStart); camera.lookAt(controls.target);
+    scene.background?.dispose?.(); scene.background = null; restore(); controls.enabled = true; $('recordVideo').disabled = false; $('recordVideo').textContent = 'Grabar video girando';
+  }
+}
+$('recordVideo').onclick = async () => {
   if (recording) return;
+  if (window.VideoEncoder && window.VideoFrame) {
+    try { await recordFrames(); return; } catch (e) { console.warn('Video cuadro por cuadro no disponible, se usa la grabación en tiempo real:', e); }
+  }
   const probe = document.createElement('canvas'); if (!window.MediaRecorder || !probe.captureStream) { status('Este navegador no permite grabar video. Prueba con Chrome o Safari actualizado.', true); return; }
   const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'], type = types.find(t => MediaRecorder.isTypeSupported(t)) || '';
   const vertical = $('videoFormat').value === 'vertical', r = wrap.getBoundingClientRect(), W = vertical ? 1080 : 1920, H = vertical ? 1920 : Math.round(1920 * Math.min(1, r.height / r.width) / 2) * 2;
