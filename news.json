@@ -1,7 +1,14 @@
 {
- "version": "2.0.3",
- "published": "2026-12-19T04:14:20.152Z",
+ "version": "2.0.4",
+ "published": "2026-12-23T01:49:03.955Z",
  "items": [
+  {
+   "version": "2.0.4",
+   "title": "Arreglo: la máquina vuelve a conectar",
+   "items": [
+    "Corrige el error «EPERM: operation not permitted, copyfile … __pycache__» que impedía conectar la K40 después de actualizar a 2.0.3."
+   ]
+  },
   {
    "version": "2.0.3",
    "title": "Rotativo: el grabado sale completo, de corrido",
@@ -63,17 +70,6 @@
     "«Ver» acerca la vista y lo marca; «Corregir» muestra antes y después, pide confirmación y se deshace con Ctrl+Z. Las líneas abiertas de marcado se respetan.",
     "Los tramos de corte compartidos ya se cortan una sola vez (el optimizador lo verifica); ahora se ve cuánto ahorra.",
     "Orden alternado para repartir el calor entre piezas (respeta lo de adentro antes que el contorno) y una vista de concentración de calor marcada como estimación relativa, no temperatura."
-   ]
-  },
-  {
-   "version": "1.31",
-   "title": "Panel derecho ordenado y lienzo más claro",
-   "items": [
-    "El panel derecho ahora tiene Capas, Posicionar, Máquina y Producción (y Caja cuando mandas una caja desde Box).",
-    "Posicionar distingue tres cosas: visitar un punto (el diseño no se mueve), fijar el inicio y mover el diseño junto con el cabezal. En el lienzo se ve dónde empieza de verdad el trabajo.",
-    "Abajo: hoja, piezas, % de la hoja completa, tiempo y costo, una sola vez. Coordenadas junto al cursor.",
-    "Paneles que se pueden ensanchar (se recuerdan), botón Guardar arriba, pantalla completa con F11, y cada acción deshabilitada dice por qué.",
-    "Botón principal con tu color de acento (lima por defecto), también en el celular."
    ]
   }
  ]

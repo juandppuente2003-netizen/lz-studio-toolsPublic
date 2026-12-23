@@ -1,18 +1,18 @@
 {
  "app": "lz-nest",
- "version": "2.0.3",
+ "version": "2.0.4",
  "electron": "45.7.0",
  "files": {
   "main.js": {
-   "sha256": "e671c9fddf831202e7b3336bddd8b446dee0deafd58ce8d6c971faa59ee405bb",
-   "size": 64346
+   "sha256": "aa55c652a45a5cad34f69eeb8a204d34a9ebf08e0d10493805aa23f2b2571dda",
+   "size": 64544
   },
   "preload.js": {
    "sha256": "4e3e22ebf3374db4cac188585d489d919953b7c3e5602e16bb16ca1a70e297ce",
    "size": 4241
   },
   "package.json": {
-   "sha256": "9a397c179d77e7c1aba72aa983ad9034c9c3c511493ac39c61d9825b3f99ac93",
+   "sha256": "63146197d0c97d218fdbea86ed585f5460ac65e497720f289b19bebbc58d441d",
    "size": 2224
   },
   "build/icon.png": {
@@ -20,8 +20,8 @@
    "size": 30423
   },
   "renderer/.impeccable/hook.cache.json": {
-   "sha256": "4efc2197dba098e4d767e94288d9e66e2e8cee7aea8c81bd4e45eaa66484cb08",
-   "size": 1140
+   "sha256": "6de25d2508e6bba7009a909f9bc1657cf0e78e6065f4036dd0e05022f06621a8",
+   "size": 1352
   },
   "renderer/app.js": {
    "sha256": "7dd544f6af2b906f3b52f0e1a9e4d928810c197fc7bc49483ac9ee26588f3819",
@@ -144,16 +144,8 @@
    "size": 27766
   },
   "renderer/changelog.js": {
-   "sha256": "1369d777593520f02bce0c60fcb0df4e9560843e2ec4b618896fd0efc9e3daa7",
-   "size": 8078
-  },
-  "renderer/connector/__pycache__/operations.cpython-313.pyc": {
-   "sha256": "7c2b37dc3f3e2aba6c7c3bc627267540a600ec219817a4961a47f906a8fa76e9",
-   "size": 18180
-  },
-  "renderer/connector/__pycache__/registration.cpython-313.pyc": {
-   "sha256": "8a6611f36de3cf84cc957bf7be74d8e393b68b0dfae60fd1d95ea704246d0203",
-   "size": 5179
+   "sha256": "7695e1944bd4c626c543c4a952cc3e7085fad01e74354b19aff6e88a83117199",
+   "size": 8277
   },
   "renderer/connector/background.pyw": {
    "sha256": "b1388944f34d7504a75970a0104ccada105dbba5bde0a32c4a55e737d0df9ba2",
@@ -360,6 +352,6 @@
    "size": 51907
   }
  },
- "notes": "Rotativo: el grabado sale completo, de corrido. «Grabar por partes» y «Grabar por zonas» se apagan y bloquean mientras el rotativo está activo.",
- "published": "2026-12-19T04:14:20.152Z"
+ "notes": "Arreglo: la máquina vuelve a conectar (error EPERM __pycache__ de 2.0.3).",
+ "published": "2026-12-23T01:49:03.955Z"
 }
