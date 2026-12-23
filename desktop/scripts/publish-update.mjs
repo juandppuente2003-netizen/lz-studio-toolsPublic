@@ -28,7 +28,9 @@ else {
 // La app reutiliza los que no cambiaron y baja solo los nuevos. Solo sirve para la misma versión de Electron.
 const electron = JSON.parse(readFileSync(join(root, 'node_modules', 'electron', 'package.json'), 'utf8')).version;
 const codeFiles = {}, list = ['main.js', 'preload.js', 'package.json', 'build/icon.png'];
-const walk = (rel) => { for (const e of readdirSync(join(root, rel), {withFileTypes: true})) { const r = rel + '/' + e.name; if (e.isDirectory()) walk(r); else list.push(r); } };
+// Nunca se publican cachés ni basura local (__pycache__, .pyc, .DS_Store, Thumbs.db).
+const junk = (n) => n === '__pycache__' || n === '.DS_Store' || n === 'Thumbs.db' || /\.pyc$/i.test(n);
+const walk = (rel) => { for (const e of readdirSync(join(root, rel), {withFileTypes: true})) { if (junk(e.name)) continue; const r = rel + '/' + e.name; if (e.isDirectory()) walk(r); else list.push(r); } };
 walk('renderer');
 rmSync(join(out, 'code'), {recursive: true, force: true});
 for (const rel of list) {

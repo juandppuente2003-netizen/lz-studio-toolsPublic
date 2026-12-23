@@ -3,3 +3,5 @@ dist/
 renderer/lib/
 renderer/vendor/
 web-seed/
+__pycache__/
+*.pyc

@@ -129,7 +129,8 @@ async function ensureRuntime() {
   }
   // Código del conector: se copia de la app (cambia con cada actualización de LZ Nest).
   fs.mkdirSync(appDir, {recursive: true});
-  for (const f of fs.readdirSync(src)) fs.copyFileSync(path.join(src, f), path.join(appDir, f));
+  // Solo archivos del conector; carpetas como __pycache__ se omiten (copiarlas como archivo falla en Windows con EPERM).
+  for (const e of fs.readdirSync(src, {withFileTypes: true})) if (e.isFile() && !/\.pyc$/i.test(e.name)) fs.copyFileSync(path.join(src, e.name), path.join(appDir, e.name));
   return {pyw, script: path.join(appDir, 'background.pyw'), cwd: appDir};
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
