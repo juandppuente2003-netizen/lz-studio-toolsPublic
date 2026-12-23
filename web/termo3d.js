@@ -321,6 +321,11 @@ $('downloadPng').onclick = async () => {
   saveBlob(await new Promise(res => c.toBlob(res, 'image/png')), `termo-3d_${Date.now()}.png`); status(`Mockup descargado · ${w} × ${h} px.`);
 };
 function spinCurve(speed) { const T = Math.PI * 2, ease = t => t * t * (3 - 2 * t); if (speed === 'lenta') return t => (ease(t) - 0.5) * Math.PI; if (speed === 'rapida') return t => t * T * 2; if (speed === 'vaiven') return t => Math.sin(t * T) * 0.75; return t => t * T; }
+// El módulo del MP4 se carga desde antes para que «Grabar» arranque sin pausa.
+let muxerModule = null; const loadMuxer = () => (muxerModule ||= import('./vendor/mp4-muxer.mjs'));
+if (window.VideoEncoder) (window.requestIdleCallback || setTimeout)(() => loadMuxer().catch(() => { muxerModule = null; }));
+/** Espera al siguiente cuadro de pantalla a partir del momento indicado (si la pestaña está oculta, no espera a la pantalla). */
+const frameAt = at => new Promise(res => { const tick = () => { if (document.hidden) return setTimeout(res, 0); if (performance.now() >= at - 4) return res(); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
 /** Video cuadro por cuadro (WebCodecs): 30 cuadros por segundo exactos, aunque la computadora tarde en dibujar cada uno. */
 async function recordFrames() {
   const vertical = $('videoFormat').value === 'vertical', r = wrap.getBoundingClientRect(), W = vertical ? 1080 : 1920, H = vertical ? 1920 : Math.round(1920 * Math.min(1, r.height / r.width) / 2) * 2;
@@ -331,7 +336,8 @@ async function recordFrames() {
     try { if ((await VideoEncoder.isConfigSupported(c)).supported) { config = c; break; } } catch { /* siguiente */ }
   }
   if (!config) throw new Error('sin codificador H.264');
-  const { Muxer, ArrayBufferTarget } = await import('./vendor/mp4-muxer.mjs');
+  status('Preparando video…'); $('recordVideo').disabled = true;
+  const { Muxer, ArrayBufferTarget } = await loadMuxer();
   const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H, frameRate: fps }, fastStart: 'in-memory' });
   let failed = null;
   const enc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: e => { failed = e; } });
@@ -340,9 +346,17 @@ async function recordFrames() {
   const restore = renderSize(W, H); scene.background = bgTexture();
   const camStart = camera.position.clone(), off = camStart.clone().sub(controls.target), a0 = Math.atan2(off.x, off.z), rad = Math.hypot(off.x, off.z), y = camStart.y;
   const speed = $('videoSpeed').value, spin = spinCurve(speed), loops = speed !== 'lenta';
+  const cv = renderer.domElement, fitPrev = cv.style.objectFit; cv.style.objectFit = 'contain'; // la vista no se estira (video vertical)
   recording = { offline: true }; controls.enabled = false; $('recordVideo').disabled = true; $('recordVideo').textContent = 'Grabando…';
   try {
+    // Cada cuadro se dibuja en un cuadro de pantalla y a su hora: la vista gira en vivo al ritmo del video
+    // (si la computadora es más lenta, gira más despacio pero parejo; el video sale igual a 30 cuadros por segundo).
+    // El primer cuadro arranca el codificador (puede tardar): se espera ahí, en la pose inicial, y el reloj empieza después.
+    // Si la computadora se atrasa, el reloj se recorre: nunca gira de golpe para alcanzar.
+    let t0 = 0;
     for (let i = 0; i < N; i++) {
+      if (i === 1) { await enc.flush(); t0 = performance.now() - 1000 / fps; }
+      if (i >= 1) { const late = performance.now() - (t0 + i * 1000 / fps); if (late > 50) t0 += late; await frameAt(t0 + i * 1000 / fps); }
       if (failed) throw failed;
       const t = loops ? i / N : i / (N - 1), a = a0 + spin(t);
       camera.position.set(controls.target.x + Math.sin(a) * rad, y, controls.target.z + Math.cos(a) * rad); camera.lookAt(controls.target);
@@ -351,14 +365,14 @@ async function recordFrames() {
       cg.drawImage(renderer.domElement, 0, 0, W, H); drawMark(cg, W, H);
       const frame = new VideoFrame(comp, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
       enc.encode(frame, { keyFrame: i % (fps * 2) === 0 }); frame.close();
-      while (enc.encodeQueueSize > 4) await new Promise(res => setTimeout(res, 4));
-      if (i % 6 === 0) { status(`Grabando video… ${Math.round(i / N * 100)} %`); await new Promise(res => setTimeout(res, 0)); }
+      while (enc.encodeQueueSize > 8) await new Promise(res => setTimeout(res, 2));
+      if (i % 6 === 0) status(`Grabando video… ${Math.round(i / N * 100)} %`);
     }
     await enc.flush(); if (failed) throw failed; muxer.finalize();
     saveBlob(new Blob([muxer.target.buffer], { type: 'video/mp4' }), `termo-3d_${Date.now()}.mp4`); status(`Video descargado · ${seconds} s a ${fps} cuadros por segundo.`);
   } finally {
     try { enc.close(); } catch { /* ya cerrado */ }
-    recording = null; camera.position.copy(camStart); camera.lookAt(controls.target);
+    cv.style.objectFit = fitPrev; recording = null; camera.position.copy(camStart); camera.lookAt(controls.target);
     scene.background?.dispose?.(); scene.background = null; restore(); controls.enabled = true; $('recordVideo').disabled = false; $('recordVideo').textContent = 'Grabar video girando';
   }
 }
