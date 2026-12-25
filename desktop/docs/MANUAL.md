@@ -62,3 +62,18 @@ Ver `docs/FIRMA-WINDOWS.md`. Estado actual: **pendiente** (sin certificado). La 
 - Para regresar a mano a la versión del instalador: cierra la app y borra la carpeta
   `%APPDATA%\LZ Nest\code` (tus ajustes, pedidos e historial no están ahí). Al abrir, se usa la versión instalada.
 - Si una versión nueva cambia algo que no te sirve, avisa a LZ Studio: nunca borres tus ajustes para «arreglarlo».
+
+## 8. Fibra (EZCAD2)
+- Arriba a la derecha, **K40 | Fibra**. «Fibra» abre otra ventana con el mismo editor; sus ajustes, materiales, sesión y
+  conector son propios. Puedes tener las dos abiertas.
+- **Sin la máquina:** deja marcado «Simulación» en Máquina y pulsa Conectar. Todo funciona igual (luz roja, Iniciar,
+  rotativo), pero no se usa el USB y siempre dice SIMULACIÓN.
+- **Primera vez con la máquina:** copia la carpeta de EZCAD2 de su memoria USB; en Máquina › Perfil pulsa «Importar
+  markcfg7…» (carpeta `plug`); si falta el COR, «Cargar COR…». Cambia el driver a WinUSB con Zadig (guía en Máquina).
+  Quita «Simulación», Conectar, «Prueba de orientación», «Marcar cuadro de prueba (50 mm)» y corrige la escala.
+- **Volver a EZCAD2:** desinstala el dispositivo en el Administrador de dispositivos (con su controlador) y reconecta, o
+  reinstala el driver de EZCAD2. Mientras esté WinUSB, EZCAD2 no conecta, y viceversa.
+- **Termos:** Máquina › Rotativo: tipo, pasos por rotación, diámetro (mandril) o del rodillo (rodillos), franja y
+  traslape; «Probar giro (360°)»; guarda la configuración con el nombre del termo.
+- **Seguridad:** lentes para 1064 nm y mampara. Iniciar siempre pide confirmación; Cancelar, Esc dos veces o el botón de la
+  máquina detienen; nada se reanuda solo.

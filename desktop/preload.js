@@ -11,6 +11,13 @@ contextBridge.exposeInMainWorld('lz', {
     getPython: () => ipcRenderer.invoke('k40:python'),
     onPrep: (fn) => { const h = (_e, t) => fn(t); ipcRenderer.on('k40:prep', h); return () => ipcRenderer.removeListener('k40:prep', h); },
   },
+  // Fibra (EZCAD2): abrir su ventana, volver a la K40 y leer la configuración de EZCAD2.
+  fiber: {
+    open: () => ipcRenderer.invoke('fiber:open'),
+    focusK40: () => ipcRenderer.invoke('fiber:focusK40'),
+    pickConfig: () => ipcRenderer.invoke('fiber:pickConfig'),
+    pickCor: () => ipcRenderer.invoke('fiber:pickCor'),
+  },
   files: {
     openDesigns: () => ipcRenderer.invoke('file:openSvg'),
     readDropped: (files) => ipcRenderer.invoke('file:readPaths', [...files].map((f) => webUtils.getPathForFile(f))),

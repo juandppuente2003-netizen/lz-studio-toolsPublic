@@ -147,3 +147,33 @@ al cliente sin cambios.
 ✅ `docs/MANUAL.md`: instalación limpia, actualización, migración, recuperación, compatibilidad y reversión.
 ✅ Las actualizaciones (botón y al cerrar) no se aplican con la máquina trabajando ni con estado incierto.
 ⏳ Publicar la página en la web oficial: el push a `main` fue bloqueado por el modo automático; espera aprobación.
+
+## 2.0.3 – 2.0.4
+✅ 2.0.3: con rotativo se apagan y bloquean «Grabar por partes» y «Grabar por zonas» (el grabado sale de corrido).
+✅ 2.0.4: el conector vuelve a instalarse aunque haya una carpeta `__pycache__`; `publish-update.mjs` ya no publica cachés.
+
+## Fibra (EZCAD2) · 2.1.0
+Investigación y diseño completos en `docs/FIBRA.md` (protocolo LMC, markcfg7, COR, parámetros, rotativo, materiales, fuentes).
+✅ Dos apartados: «K40 | Fibra» arriba a la derecha. La fibra abre su propia ventana (`index.html?machine=fiber`) con el
+   mismo editor, partición de almacenamiento propia (`persist:lzfiber`), sesión y ajustes en archivos propios
+   (`fibra-sesion.lznest`, `fibra-ajustes.json`), su propio conector (127.0.0.1:17841, `userData/fiber`, token propio) y su
+   propio Python (galvoplotter 0.2.0 MIT + pyusb + libusb-package). El IPC se enruta por ventana; la K40 no cambia
+   (prueba: sus ajustes solo difieren en `savedAt`/`seenVersion`).
+✅ `renderer/fiber/core.js`: markcfg7 (texto [LMC_CFG]), COR (dos formatos), mm → galvo con 8 orientaciones, ángulo,
+   desplazamiento y corrección de escala; relleno nonzero/evenodd con blanco que borra, cruzado y bidireccional; franjas
+   del rotativo (mandril/rodillos, traslape solo en contornos, regreso al inicio); estimación; cable `lz-fiber/v1`;
+   materiales de partida 30 W; matriz; cuadro de 50 mm.
+✅ Conector `connectors/fiber/fiber_bridge.py` (copiado a `renderer/fiber-connector`): no abre el USB al iniciar; luz roja
+   con confirmación y apagado a los 60 s; /prepare valida campo, potencia, velocidad, frecuencia, pulso y coordenadas;
+   /run con confirmación; cancelar detiene la lista en la tarjeta; nunca reanuda solo. Simulación = mismo código de listas
+   de galvoplotter con conexión falsa (cuenta marcas reales).
+✅ Interfaz: Capas con frecuencia/pulso/intervalo/ángulo/cruzado; material de fibra + guardar propios; panel Máquina con
+   Simulación, perfil EZCAD2 (importar markcfg7 con búsqueda del COR, cargar COR), campo, fuente Q-switch/MOPA, límites,
+   orientación con prueba de flecha (luz roja), retardos, cuadro de 50 mm y corrección de escala; rotativo con prueba de
+   360° y configuraciones por termo; guía del driver WinUSB y regreso a EZCAD2. Vista previa de la fibra y prueba de matriz.
+✅ Las actualizaciones no reinician la app con la fibra trabajando; al cerrar se libera su USB si está libre.
+Pruebas: `test/fiber.test.mjs` (en `npm test`), `connectors/fiber/test_fiber_bridge.py` (29 OK, simulación) y
+`test/e2e-fiber.mjs` (27 OK: ventana, aislamiento, simulación, luz roja, trabajo, rotativo, vista previa, matriz,
+material, cuadro de 50 mm). K40: e2e-rotary-lock y etapa 2 siguen OK.
+🟡 Nada probado con la máquina real (no ha llegado). Pendiente Fase 2: driver WinUSB, conectar, luz roja, orientación,
+   cuadro de 50 mm, paro; Fase 3: calibrar rotativo con termos de 20 y 30 oz; Fase 4: probar materiales con la matriz.
