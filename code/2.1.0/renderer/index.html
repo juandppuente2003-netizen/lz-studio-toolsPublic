@@ -21,6 +21,7 @@
   <button class="cmdk-btn" id="btnCmdk" type="button" title="Buscar cualquier función (Ctrl+K)"><span data-icon="search"></span><span>Buscar función…</span><kbd>Ctrl K</kbd></button>
   <span class="grow"></span>
   <button class="btn update" id="btnUpdate" hidden></button>
+  <div class="mach-switch" id="machSwitch" role="group" aria-label="Máquina"><button type="button" id="swK40" title="Ventana de la K40 (CO₂)">K40</button><button type="button" id="swFiber" title="Ventana de la fibra (EZCAD2): se abre aparte, con su propio conector y ajustes">Fibra</button></div>
   <div class="machine-pill" id="machinePill" title="Estado del conector K40"><i></i><span>K40 · sin conectar</span></div>
   <button class="btn icon" id="btnKeys" data-icon="keyboard" title="Atajos de teclado (?)" aria-label="Atajos de teclado"></button>
   <button class="btn icon" id="btnTheme" data-icon="sun" title="Tema claro u oscuro" aria-label="Cambiar tema"></button>
@@ -285,6 +286,8 @@
       <div class="mat-quick" id="matQuick" aria-label="Materiales rápidos"></div>
       <div class="row gap mat-row"><span class="mat-lbl">Material</span><select id="matSelect" title="Carga las velocidades y potencias guardadas para este material"></select><button class="btn icon" id="matSave" data-icon="save" title="Guarda las velocidades actuales en este material" aria-label="Guardar en el material"></button><button class="btn icon" id="matNew" data-icon="library" title="Biblioteca de materiales" aria-label="Biblioteca de materiales"></button><button class="btn icon" id="matDel" data-icon="trash-2" title="Borrar este material" aria-label="Borrar material"></button></div>
       <p class="note" id="matNote"></p>
+      <div class="row gap mat-row fib-only" id="fibMatRow"></div>
+      <p class="note fib-only" id="fibMatNote"></p>
       <div class="ops3" id="opList">
         <div class="op3" data-op="op-grabado">
           <div class="op3-head"><label class="check op3-name"><input type="checkbox" class="js-on"> <span class="dot black"></span>Grabado</label><small class="js-count"></small><button class="op3-tog" type="button" aria-label="Mostrar u ocultar ajustes de Grabado" title="Mostrar u ocultar los ajustes"></button></div>
@@ -344,6 +347,7 @@
           <button class="btn" id="btnGetConnector" data-icon="download" hidden>Descargar conector</button>
         </div>
       </div>
+      <div class="fib-only" id="fibPanel"></div>
       <details class="sec card" open><summary>Placa y fuente de potencia</summary>
       
       <div class="stack">

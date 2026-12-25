@@ -1,19 +1,19 @@
 {
  "app": "lz-nest",
- "version": "2.0.4",
+ "version": "2.1.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
-   "sha256": "aa55c652a45a5cad34f69eeb8a204d34a9ebf08e0d10493805aa23f2b2571dda",
-   "size": 64544
+   "sha256": "8d82ea5e9c1fd9d04a3bc76afd9e74b55ddb210822dd5ee4a04a4e6db00ce1a7",
+   "size": 66065
   },
   "preload.js": {
-   "sha256": "4e3e22ebf3374db4cac188585d489d919953b7c3e5602e16bb16ca1a70e297ce",
-   "size": 4241
+   "sha256": "88bbdee58031d19bd35a01731c843130ece0585afaaaf27c683983926509fcf9",
+   "size": 4574
   },
   "package.json": {
-   "sha256": "63146197d0c97d218fdbea86ed585f5460ac65e497720f289b19bebbc58d441d",
-   "size": 2224
+   "sha256": "dbf5e5205272e145798b2f203fce892ea3ed821bcc0e624a7374aa6afa3ef566",
+   "size": 2252
   },
   "build/icon.png": {
    "sha256": "cb800ac604edf3a9452176bb8df50a41e2ac27ba7a0e5935c519aa68449ba539",
@@ -24,8 +24,8 @@
    "size": 1352
   },
   "renderer/app.js": {
-   "sha256": "7dd544f6af2b906f3b52f0e1a9e4d928810c197fc7bc49483ac9ee26588f3819",
-   "size": 375680
+   "sha256": "957636bf8c4a846bb9efcdaf8a3f6468cd6d28c406f20f7c5196a5b308e426b5",
+   "size": 383810
   },
   "renderer/boxgen/altar-model.js": {
    "sha256": "f07ce94b371551b7f942b6fff74965771d0112657d216dbcdfb2d9fdc37311a2",
@@ -144,8 +144,8 @@
    "size": 27766
   },
   "renderer/changelog.js": {
-   "sha256": "7695e1944bd4c626c543c4a952cc3e7085fad01e74354b19aff6e88a83117199",
-   "size": 8277
+   "sha256": "1471f1239ec55ba5df327ce70a635666800dcc1f799c05379a1053c621f33355",
+   "size": 9118
   },
   "renderer/connector/background.pyw": {
    "sha256": "b1388944f34d7504a75970a0104ccada105dbba5bde0a32c4a55e737d0df9ba2",
@@ -175,6 +175,42 @@
    "sha256": "160839bf8d267c843835fd5683cea892297a0a954e22f615f80e0103a63dd57b",
    "size": 14959
   },
+  "renderer/fiber/core.js": {
+   "sha256": "b58df9e5e942a04c20add455093c1c2db77358772c62d0b7ec2fb68511fb6d72",
+   "size": 22049
+  },
+  "renderer/fiber/job.js": {
+   "sha256": "d21e982d8fba943a0dc8b100030e65be7366a332815f8e5b5b7d0ba9978cdc76",
+   "size": 7758
+  },
+  "renderer/fiber/machine.js": {
+   "sha256": "ac440b754541cb365d121dbe7b9c5f0c8a72726ddc5861ddab65a6004651e8b8",
+   "size": 16093
+  },
+  "renderer/fiber/main-fiber.cjs": {
+   "sha256": "be4bc3a23ded81c82829a60dc66419a3675b507aa7ecf2fe9cb7ec5e0dce588f",
+   "size": 12282
+  },
+  "renderer/fiber/panel.js": {
+   "sha256": "2fd9e047dcac3e6361cc88376b411e8caf52f5a801506fb425977f774f7ac77a",
+   "size": 25118
+  },
+  "renderer/fiber-connector/background_fiber.pyw": {
+   "sha256": "d06d2f2279431d85d4b3331d8c206447790f50f532a1326d4fc2f7c9e7454e76",
+   "size": 995
+  },
+  "renderer/fiber-connector/fiber_bridge.py": {
+   "sha256": "058585ce07851e2f235e8b6f3f9571ac2bc906449d73f59007bc952909c10740",
+   "size": 25378
+  },
+  "renderer/fiber-connector/requirements.txt": {
+   "sha256": "57435e603ab7de59d05fd9d12f8ca51888a39f946f569a5eea2399017c3444d5",
+   "size": 58
+  },
+  "renderer/fiber-connector/version.json": {
+   "sha256": "97a3b055dc9fefa112ff2268f26b61227aa3d4ad5ac1f01eb7b2a0c866e8d158",
+   "size": 90
+  },
   "renderer/icon.png": {
    "sha256": "aaaa150416156ffc46c5e6db1ca6050bc44cdf445eccf954980368364cae5186",
    "size": 14891
@@ -184,8 +220,8 @@
    "size": 2242
   },
   "renderer/index.html": {
-   "sha256": "5733bf40a272e753ac81ba2aca9dcc788ee3bbe854aa1e47ad9139acd887bef9",
-   "size": 46499
+   "sha256": "6040cef764b6a7b876290d4ca9bac11bf91e8a5ba9236138f71a98145bc5f2c8",
+   "size": 46966
   },
   "renderer/job-extra.js": {
    "sha256": "93c86ef23fbf4f7d1f1e1488d7a9296d46c97bebf9045dd0447823450a86cb3f",
@@ -216,8 +252,8 @@
    "size": 5779
   },
   "renderer/modern.css": {
-   "sha256": "782be7242e1cff35200f6e3ebbafe19d1ec630d6294c899600311ed20bd6f8e6",
-   "size": 24897
+   "sha256": "4465f2b6a4661c653698ce9da03f0592122c24eb5d837e53dea39f1c62190587",
+   "size": 26378
   },
   "renderer/nest-core.js": {
    "sha256": "ce67c26f61133394532df0b016356d06ff3f844e0648e9a4be3a436039ede9a6",
@@ -352,6 +388,6 @@
    "size": 51907
   }
  },
- "notes": "Arreglo: la máquina vuelve a conectar (error EPERM __pycache__ de 2.0.3).",
- "published": "2026-12-23T01:49:03.955Z"
+ "notes": "Nuevo apartado Fibra (EZCAD2): ventana propia con su conector, perfil markcfg7/COR, rotativo por franjas, luz roja, materiales y prueba de matriz. La K40 no cambia.",
+ "published": "2026-12-25T23:08:27.076Z"
 }

@@ -33,11 +33,18 @@ import {createCamera, homography} from './camera.js';
 import {smartOrder, compensateCut, engraveClusters, colorRole, zoneStrips, cropZone, sweepSeconds} from './job-extra.js';
 import {DEFAULT_MATERIALS, MATERIAL_CATEGORIES, OP_KEY, costOf, buildTestGrid, loadHistory, addHistory, saveHistory, loadMaint, saveMaint, dueTasks, MAINT} from './production.js';
 import {mul, apply as applyM, boundsOf} from './lib/svg-import.js';
+import {createFiberMachine} from './fiber/machine.js';
+import {initFiberPanel, matrixDialog} from './fiber/panel.js';
+import {buildFiberJob, makeImageSegments, fiberOps, estimateOps, ensureFiberOp} from './fiber/job.js';
+import {mergeProfile as fiberMerge, circumference as fiberCirc, sliceRotary as fiberSlice} from './fiber/core.js';
 
 const $ = (id) => document.getElementById(id);
 const BIG = {rasterLimit: ENGRAVE_MAX_PIXELS}; // la app manda los grabados grandes en franjas
 const lz = window.lz || devBridge();
 const SETTINGS_KEY = 'lznest-settings-v1';
+// Ventana «Fibra» (EZCAD2): el mismo editor con otra máquina. Su almacenamiento está separado (partición propia),
+// así que ajustes, materiales e historial de la K40 no se tocan.
+const FIBER = new URLSearchParams(location.search).get('machine') === 'fiber';
 // Registro de errores: lo que falle en la interfaz queda en un archivo que se puede mandar.
 const logErr = (kind, e) => { try { lz.log?.write(kind, e?.stack || e?.message || String(e)); } catch {} };
 window.addEventListener('error', (e) => logErr('ui', e.error || `${e.message} @ ${e.filename}:${e.lineno}`));
@@ -2281,6 +2288,7 @@ function paintPlan() {
     card.classList.toggle('empty', !n);
   }
   paintPalette();
+  if (FIBER) fiberPanel?.paintOps();
   const ig = S.ignored || [];
   $('ignoredColors').textContent = ig.length ? `Se ignoran ${ig.length} color${ig.length === 1 ? '' : 'es'}: ${ig.map((l) => l.color).join(', ')}. Cámbialos a negro, azul o rojo en tu diseño.` : '';
 }
@@ -2354,6 +2362,7 @@ function analyzeSheet() {
   const design = currentBedDesign();
   if (!design) { box.append(el('div', 'muted', 'La hoja actual está vacía.')); summary.append(el('div', '', 'La hoja actual está vacía.')); lastAnalysis = null; paintIssues([]); return; }
   paintIssues([]);
+  if (FIBER) { fiberAnalyze(design, box, summary); return; }
   let a;
   try { a = analyzePlan(design, identityPlacement(design), S.plan, S.settings.bed, BIG); }
   catch (e) { box.append(el('div', 'bad', e.message)); return; }
@@ -3162,7 +3171,11 @@ function paintOrders() {
 }
 
 /* ------------------------------------------------------------ máquina */
-const machine = createMachine({
+const machine = FIBER ? createFiberMachine({
+  api: lz.k40, $, toast, profile: () => fiberProfile(), buildJob: () => fiberBuild(), frameBox: () => fiberFrameBox(),
+  confirm: async ({title, body, yes = 'Iniciar', no = 'No enviar'}) => (await modal(title, body, [{label: no, value: 'no'}, {label: yes, value: 'yes', kind: 'primary'}])) === 'yes',
+  onChange: () => { view.redraw(); paintJobBar(); paintActionWhy(); },
+}) : createMachine({
   api: lz.k40, $, buildJob, describeJob, toast, rotary: rotaryOn, registro, onJobDone: (d) => onJobDone(d), onJobStart: (d) => resumeRecord(d), homeOnConnect: () => S.settings.homeOnConnect !== false,
   // Factor real/estimado: mediana de los últimos trabajos reales terminados.
   startPoint: () => placeStart(),
@@ -4021,6 +4034,7 @@ async function pickFiles() { if (window.lz) importFiles(await lz.files.openDesig
 
 async function previewJob() {
   if (S.nesting) return;
+  if (FIBER) return fiberPreview();
   try {
     status('Preparando la vista previa…');
     const origin = $('origin').value === 'registro' && registro.ready() ? 'registro' : $('origin').value === 'current' ? 'current' : 'home';
@@ -4240,13 +4254,15 @@ function paintIcons(root = document) {
 }
 async function boot() {
   paintIcons();
+  if (FIBER) initFiberMode();
+  else { $('swK40')?.classList.add('on'); if ($('swFiber')) $('swFiber').onclick = () => (lz.fiber ? lz.fiber.open() : toast('La ventana de la fibra se abre desde la app de escritorio.', 'info')); }
   // Pantalla de inicio con el logo: se desvanece en cuanto la app está lista (máximo ~1 s).
   setTimeout(() => { const sp = $('splash'); if (!sp) return; sp.classList.add('out'); setTimeout(() => sp.remove(), 500); }, 650);
   // Simulación en vivo del trabajo (solo dibujo: nunca habla con la máquina).
   liveSim = createLiveSim({
     host: $('canvasWrap'), settings: () => S.settings, save: saveSettings, fmtTime,
     icon: (n) => ICONS[n] ? `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>` : '',
-    canRun: () => !S.nesting && !!document.getElementById('canvasWrap')?.offsetParent,
+    canRun: () => !FIBER && !S.nesting && !!document.getElementById('canvasWrap')?.offsetParent,
     build: async () => {
       if (!sheetInstances().length) return null;
       const bed = S.settings.bed;
@@ -4300,7 +4316,7 @@ async function boot() {
   applyTheme();
   $('btnShop').onclick = () => { S.settings.shopMode = !S.settings.shopMode; saveSettings(); applyShop(); };
   applyShop();
-  $('btnProbeta').onclick = probetaDialog; $('btnQueue').onclick = startQueue; $('btnHistory').onclick = showHistory;
+  if (!FIBER) $('btnProbeta').onclick = probetaDialog; $('btnQueue').onclick = startQueue; $('btnHistory').onclick = showHistory;
   paintMaterials(); paintMaint();
   $('btnPreview').onclick = $('btnPreview2').onclick = previewJob;
   initKerf();
@@ -4362,9 +4378,99 @@ async function boot() {
       }
     }
   } catch (e) { logErr('sesion', e); }
-  setupWizard().catch(() => {});
+  if (!FIBER) setupWizard().catch(() => {});
   if (innerHeight < 760) $('secSheet').open = false; // pantallas bajas: más lugar para la lista de diseños
   paintUndo();
+}
+
+/* ------------------------------------------------------------ Fibra (EZCAD2) · solo en la ventana «Fibra» */
+let fiberPanel = null;
+function fiberProfile() { return fiberMerge(S.settings.fiber?.profile); }
+/** La hoja es el campo de la lente; con rotativo, el campo a lo largo del objeto y la vuelta completa alrededor. */
+function applyFiberBed() {
+  const p = fiberProfile(), H = p.rotary.enabled && p.rotary.objectDiameter > 0 ? Math.round(fiberCirc(p.rotary) * 100) / 100 : p.fieldSize;
+  S.settings.bed = {width: p.fieldSize, height: H}; S.settings.sheet = {x: 0, y: 0, width: p.fieldSize, height: H};
+}
+async function fiberBuild() {
+  const design = currentBedDesign(S.sheet, {forMachine: false});
+  if (!design) throw Error('La hoja actual está vacía.');
+  if (problems().size) throw Error('Hay piezas encimadas o fuera de la hoja. Corrígelas antes de marcar.');
+  syncPlan(); for (const o of S.plan.operations) ensureFiberOp(o);
+  return buildFiberJob({design, plan: S.plan, profile: fiberProfile(), name: `Hoja ${S.sheet + 1}`, imageSegments: makeImageSegments()});
+}
+/** Contorno para la luz roja: el del diseño; con rotativo, la franja que se marca en la línea central. */
+function fiberFrameBox() {
+  const d = currentBedDesign(S.sheet, {forMachine: false}); if (!d) return null;
+  const p = fiberProfile();
+  if (p.rotary.enabled) { const sp = Math.max(p.rotary.splitSize, 1); return {x: d.bbox.x, y: p.fieldSize / 2 - sp / 2, width: d.bbox.width, height: sp}; }
+  return d.bbox;
+}
+let fiberSeq = 0;
+async function fiberAnalyze(design, box, summary) {
+  const seq = ++fiberSeq;
+  syncPlan(); for (const o of S.plan.operations) ensureFiberOp(o);
+  let ops;
+  try { ops = await fiberOps({design, plan: S.plan, rotary: fiberProfile().rotary.enabled, imageSegments: makeImageSegments()}); }
+  catch (e) { if (seq === fiberSeq) box.append(el('div', 'bad', e.message)); return; }
+  if (seq !== fiberSeq) return;
+  const p = fiberProfile(), secs = estimateOps(ops, p);
+  lastAnalysis = null;
+  for (const card of $('opList').children) {
+    const o = ops.find((x) => x.id === card.dataset.op), meta = card.querySelector('.js-meta');
+    if (meta) meta.textContent = o ? `${o.hatched.length ? `${o.hatched.length.toLocaleString('es-MX')} líneas de relleno` : ''}${o.hatched.length && o.lines.length ? ' · ' : ''}${o.lines.length ? `${o.lines.length} contornos` : ''} · ${fmtTime(estimateOps([o], p))}` : 'Sin elementos en esta hoja.';
+  }
+  const short = [['Tiempo estimado', fmtTime(secs)], ...(p.rotary.enabled ? [['Rotativo', `franjas de ${Math.max(p.rotary.splitSize, 0).toFixed(2)} mm`]] : [])];
+  for (const [k, v] of short) { const d = el('div'); d.append(document.createTextNode(k + ': '), el('b', '', v)); summary.append(d); }
+  const b = design.bbox;
+  if (!p.rotary.enabled && (b.x < -1e-6 || b.y < -1e-6 || b.x + b.width > p.fieldSize + 1e-6 || b.y + b.height > p.fieldSize + 1e-6)) box.append(el('div', 'bad', `El diseño sale del campo de la lente (${p.fieldSize} mm).`));
+  if (!ops.length) box.append(el('div', 'muted', 'No hay nada que marcar con las capas activas.'));
+  paintIssues([]); paintReview();
+}
+/** Vista previa de la fibra: rellenos y contornos sobre el campo (y las franjas del rotativo). No envía nada. */
+async function fiberPreview() {
+  const design = currentBedDesign(S.sheet, {forMachine: false});
+  if (!design) { toast('La hoja actual está vacía.', 'warn'); return; }
+  syncPlan(); for (const o of S.plan.operations) ensureFiberOp(o);
+  const p = fiberProfile();
+  let ops;
+  try { ops = await fiberOps({design, plan: S.plan, rotary: p.rotary.enabled, imageSegments: makeImageSegments()}); } catch (e) { toast(e.message, 'warn'); return; }
+  const W = S.settings.bed.width, H = S.settings.bed.height, px = Math.min(760 / W, 560 / H);
+  const c = document.createElement('canvas'); c.width = Math.round(W * px); c.height = Math.round(H * px); c.className = 'fib-preview';
+  const g = c.getContext('2d'); g.fillStyle = '#f4f4f2'; g.fillRect(0, 0, c.width, c.height);
+  const COL = {'op-grabado': '#111', 'op-marcado': '#2563eb', 'op-corte': '#dc2626'};
+  g.lineWidth = 1;
+  for (const o of ops) {
+    g.strokeStyle = COL[o.id] || '#111'; g.beginPath();
+    for (const [a, b2] of o.hatched) { g.moveTo(a[0] * px, a[1] * px); g.lineTo(b2[0] * px, b2[1] * px); }
+    for (const l of o.lines) l.forEach(([x, y], i) => (i ? g.lineTo(x * px, y * px) : g.moveTo(x * px, y * px)));
+    g.stroke();
+  }
+  let note = '';
+  if (p.rotary.enabled && ops.length) {
+    try { const sl = fiberSlice(ops, p.rotary, {centerY: p.fieldSize / 2}); g.strokeStyle = 'rgba(193,245,66,.9)'; g.setLineDash([4, 4]); for (const s2 of sl.slices) { g.beginPath(); g.moveTo(0, s2.from * px); g.lineTo(c.width, s2.from * px); g.stroke(); } g.setLineDash([]); note = ` · ${sl.slices.length} franjas de ${sl.split.toFixed(2)} mm`; } catch (e) { note = ' · ' + e.message; }
+  }
+  const secs = estimateOps(ops, p);
+  await modal('Vista previa (fibra)', [c, el('p', 'note', `Tiempo estimado ${fmtTime(secs)}${note}. Negro = relleno del grabado, azul = marcado, rojo = corte. Nada se envía a la máquina.`)], [{label: 'Cerrar', value: 'ok', kind: 'primary'}]);
+}
+/** Marca como «solo K40» lo que no aplica a la fibra (se oculta con CSS en esta ventana). */
+function initFiberMode() {
+  document.body.classList.add('fiber'); document.title = 'LZ Nest · Fibra';
+  $('swFiber')?.classList.add('on'); $('swK40') && ($('swK40').onclick = () => lz.fiber?.focusK40());
+  $('machinePill').title = 'Estado del conector de la fibra';
+  const hide = (n) => n?.classList.add('k40-only');
+  for (const id of ['btnEngraveSettings', 'btnRotarySettings', 'matQuick', 'matNote', 'rtLaser', 'btnRemote', 'btnQueue', 'btnSimToggle', 'rotaryLockNote']) hide($(id));
+  hide($('matSelect')?.closest('.mat-row'));
+  for (const id of ['kerf', 'board', 'camDevice', 'maintBox']) hide($(id)?.closest('details'));
+  for (const d of document.querySelectorAll('#blkMachine details')) if (/Celular/.test(d.querySelector('summary')?.textContent || '')) hide(d);
+  $('btnProbeta').title = 'Prueba de matriz: potencia × frecuencia (o velocidad)';
+  $('btnProbeta').onclick = () => matrixDialog({S, modal, toast, machine, profile: fiberProfile});
+  S.settings.fiber = {...(S.settings.fiber || {}), profile: fiberMerge(S.settings.fiber?.profile)};
+  applyFiberBed();
+  fiberPanel = initFiberPanel({S, $, machine, toast, modal, commit, scheduleAnalysis, paintPlan,
+    save: () => saveSettings(),
+    onProfile: () => { applyFiberBed(); saveSettings(); problemCache.key = ''; view.fit(); refreshAll(); scheduleAnalysis(); machine.paint(); }});
+  syncPlan(); for (const o of S.plan.operations) ensureFiberOp(o);
+  fiberPanel.paint();
 }
 
 /* ------------------------------------------------------------ navegador (desarrollo y pruebas) */

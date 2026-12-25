@@ -409,10 +409,12 @@ async function codeUpdate(code) {
 }
 function installUpdate() {
   if (update.state !== 'ready') return false;
+  // Nunca se reinicia la app con la fibra marcando o con la luz roja encendida.
+  if (fiber?.busy()) { logLine('update', 'Actualización pospuesta: la fibra está trabajando.'); return false; }
   if (update.kind === 'code') {
     // Sin instalador: la app se reinicia y arranca con el código nuevo.
     if (win) win.__closing = true;
-    releaseUsb().finally(() => { app.relaunch(); app.exit(0); });
+    Promise.all([releaseUsb(), fiber?.release()]).finally(() => { app.relaunch(); app.exit(0); });
     return true;
   }
   if (!fs.existsSync(update.file)) return false;
@@ -428,7 +430,9 @@ function markCodeHealthy() {
   try { const cur = JSON.parse(fs.readFileSync(CODE.file, 'utf8')); if (cur.version === VERSION && cur.tries) { cur.tries = 0; fs.writeFileSync(CODE.file, JSON.stringify(cur)); } } catch {}
 }
 
-let win = null;
+let win = null, fiber = null;
+/** Ventana que pidió el diálogo (K40 o Fibra), para que el diálogo aparezca sobre ella. */
+const ownerOf = (e) => (e?.sender && BrowserWindow.fromWebContents(e.sender)) || win;
 function createWindow() {
   win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1100, minHeight: 680, backgroundColor: '#0f1216', show: false, title: 'LZ Nest',
@@ -568,7 +572,7 @@ if (process.platform === 'win32') app.setAppUserModelId('com.lzstudiotools.nest'
 app.whenReady().then(() => {
   logLine('info', `LZ Nest ${VERSION}${VERSION !== CODE.bundled ? ` (instalador ${CODE.bundled})` : ''} · ${process.platform} ${process.arch} · Electron ${process.versions.electron}`);
   Menu.setApplicationMenu(null);
-  protocol.handle('app', (request) => {
+  const appHandler = (request) => {
     const url = new URL(request.url);
     const file = path.normalize(path.join(RENDERER, decodeURIComponent(url.pathname)));
     if (!file.startsWith(RENDERER)) return new Response('no', {status: 403});
@@ -578,17 +582,22 @@ app.whenReady().then(() => {
       if (file.endsWith('.js')) headers.set('Content-Type', 'text/javascript');
       return new Response(r.body, {status: r.status, headers});
     });
-  });
+  };
+  protocol.handle('app', appHandler);
+  // Fibra (EZCAD2): ventana, conector y almacenamiento propios. La K40 no cambia.
+  fiber = require(path.join(RENDERER, 'fiber', 'main-fiber.cjs')).setup({app, BrowserWindow, ipcMain, dialog, session, shell, ROOT, appHandler, logLine, findPython, runCmd, iconPath: path.join(ROOT, 'build', 'icon.png'), mainWindow: () => win});
 
   ipcMain.handle('k40:request', async (_e, route, body) => {
+    if (fiber?.fromFiber(_e)) return fiber.request(route, body, route === '/prepare' ? 180000 : 12000);
     if (!ALLOWED.has(route)) return {ok: false, status: 0, data: {error: 'Ruta no permitida.'}};
     const r = await bridge(route, body, route === '/prepare' ? 180000 : 12000);
     if (!r.ok && route !== '/health' && route !== '/status') logLine('k40', `${route} → ${r.status} ${r.data?.error || r.data?.message || ''}`);
     return r;
   });
-  ipcMain.handle('k40:info', () => { const c = connectorInstall(); return {installed: c.installed, folder: c.folder, token: !!readToken(), platform: process.platform, download: CONNECTOR_ZIP, embedded: embeddedVersion()}; });
+  ipcMain.handle('k40:info', (_e) => { if (fiber?.fromFiber(_e)) return fiber.info(); const c = connectorInstall(); return {installed: c.installed, folder: c.folder, token: !!readToken(), platform: process.platform, download: CONNECTOR_ZIP, embedded: embeddedVersion()}; });
   // Solo inicia el proceso del conector ya instalado (igual que el inicio con Windows). No mueve nada.
-  ipcMain.handle('k40:start', async () => {
+  ipcMain.handle('k40:start', async (_e) => {
+    if (fiber?.fromFiber(_e)) return fiber.ensure();
     const c = connectorInstall();
     if (!c.installed) return {ok: false, error: 'El conector no está instalado en esta computadora.'};
     const child = spawn(c.pythonw, [c.script], {cwd: c.folder, detached: true, stdio: 'ignore', windowsHide: true});
@@ -600,8 +609,8 @@ app.whenReady().then(() => {
     }
     return {ok: false, error: 'El conector no respondió. Revisa connector.log en ' + c.folder};
   });
-  ipcMain.handle('k40:download', () => shell.openExternal(CONNECTOR_ZIP));
-  ipcMain.handle('k40:ensure', () => startEmbedded());
+  ipcMain.handle('k40:download', (_e) => (fiber?.fromFiber(_e) ? null : shell.openExternal(CONNECTOR_ZIP)));
+  ipcMain.handle('k40:ensure', (_e) => (fiber?.fromFiber(_e) ? fiber.ensure() : startEmbedded()));
   ipcMain.handle('k40:python', () => shell.openExternal('https://www.python.org/downloads/windows/'));
 
   // Importar abre siempre en la carpeta de la que más importas (cuenta cada importación; empate → la más reciente).
@@ -615,9 +624,9 @@ app.whenReady().then(() => {
     try { fs.writeFileSync(foldersFile(), JSON.stringify(Object.fromEntries(keep))); } catch {}
   };
   const favoriteFolder = () => Object.entries(readFolders()).sort((a, b) => b[1].n - a[1].n || b[1].last - a[1].last).map(([d]) => d).find((d) => { try { return fs.statSync(d).isDirectory(); } catch { return false; } });
-  ipcMain.handle('file:openSvg', async () => {
+  ipcMain.handle('file:openSvg', async (_e) => {
     const fav = favoriteFolder();
-    const r = await dialog.showOpenDialog(win, {title: 'Importar diseños', ...(fav ? {defaultPath: fav} : {}), properties: ['openFile', 'multiSelections'], filters: [{name: 'Diseños', extensions: ['svg', 'png', 'jpg', 'jpeg']}]});
+    const r = await dialog.showOpenDialog(ownerOf(_e), {title: 'Importar diseños', ...(fav ? {defaultPath: fav} : {}), properties: ['openFile', 'multiSelections'], filters: [{name: 'Diseños', extensions: ['svg', 'png', 'jpg', 'jpeg']}]});
     if (r.canceled) return [];
     countFolder(r.filePaths);
     return r.filePaths.map(readDesignFile).filter(Boolean);
@@ -635,15 +644,15 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('recent:open', (_e, p) => { if (!readRecent().some((r) => r.path === p)) return null; try { return {path: p, text: fs.readFileSync(p, 'utf8')}; } catch { return null; } });
   ipcMain.handle('recent:remove', (_e, p) => { fs.writeFileSync(recentFile(), JSON.stringify(readRecent().filter((r) => r.path !== p))); return true; });
-  ipcMain.handle('file:openProject', async () => {
-    const r = await dialog.showOpenDialog(win, {title: 'Abrir proyecto', properties: ['openFile'], filters: [{name: 'Proyecto LZ Nest', extensions: ['lznest']}]});
+  ipcMain.handle('file:openProject', async (_e) => {
+    const r = await dialog.showOpenDialog(ownerOf(_e), {title: 'Abrir proyecto', properties: ['openFile'], filters: [{name: 'Proyecto LZ Nest', extensions: ['lznest']}]});
     if (r.canceled) return null;
     return {path: r.filePaths[0], text: fs.readFileSync(r.filePaths[0], 'utf8')};
   });
   ipcMain.handle('file:saveProject', async (_e, text, current, saveAs) => {
     let target = current && !saveAs ? current : null;
     if (!target) {
-      const r = await dialog.showSaveDialog(win, {title: 'Guardar proyecto', defaultPath: 'proyecto.lznest', filters: [{name: 'Proyecto LZ Nest', extensions: ['lznest']}]});
+      const r = await dialog.showSaveDialog(ownerOf(_e), {title: 'Guardar proyecto', defaultPath: 'proyecto.lznest', filters: [{name: 'Proyecto LZ Nest', extensions: ['lznest']}]});
       if (r.canceled) return null;
       target = r.filePath;
     }
@@ -652,7 +661,7 @@ app.whenReady().then(() => {
     return target;
   });
   ipcMain.handle('file:exportSvg', async (_e, text, name) => {
-    const r = await dialog.showSaveDialog(win, {title: 'Exportar SVG', defaultPath: name || 'hoja.svg', filters: [{name: 'SVG', extensions: ['svg']}]});
+    const r = await dialog.showSaveDialog(ownerOf(_e), {title: 'Exportar SVG', defaultPath: name || 'hoja.svg', filters: [{name: 'SVG', extensions: ['svg']}]});
     if (r.canceled) return null;
     fs.writeFileSync(r.filePath, text, 'utf8');
     return r.filePath;
@@ -711,17 +720,19 @@ app.whenReady().then(() => {
 
   // Copia de seguridad automática (local, en esta computadora).
   const autosave = path.join(app.getPath('userData'), 'sesion.lznest');
-  ipcMain.handle('session:save', (_e, text) => { const tmp = autosave + '.tmp'; fs.writeFileSync(tmp, text, 'utf8'); fs.renameSync(tmp, autosave); return true; });
-  ipcMain.handle('session:load', () => { try { return fs.readFileSync(autosave, 'utf8'); } catch { return null; } });
+  const autosaveOf = (e) => (fiber?.fromFiber(e) ? fiber.sessionFile() : autosave);
+  ipcMain.handle('session:save', (_e, text) => { const f = autosaveOf(_e), tmp = f + '.tmp'; fs.writeFileSync(tmp, text, 'utf8'); fs.renameSync(tmp, f); return true; });
+  ipcMain.handle('session:load', (_e) => { try { return fs.readFileSync(autosaveOf(_e), 'utf8'); } catch { return null; } });
   // Ajustes (materiales, máquina, preferencias): copia en archivo además del almacenamiento interno,
   // para que nunca se pierdan aunque se borre la caché de la app.
   const prefsFile = path.join(app.getPath('userData'), 'ajustes.json');
-  ipcMain.handle('prefs:save', (_e, text) => { if (typeof text !== 'string' || text.length > 20e6) return false; const tmp = prefsFile + '.tmp'; fs.writeFileSync(tmp, text, 'utf8'); fs.renameSync(tmp, prefsFile); return true; });
-  ipcMain.handle('prefs:load', () => { try { return fs.readFileSync(prefsFile, 'utf8'); } catch { return null; } });
-  ipcMain.handle('app:close', () => { if (win) { win.__closing = true; win.close(); } });
+  ipcMain.handle('prefs:save', (_e, text) => { if (typeof text !== 'string' || text.length > 20e6) return false; const pf = fiber?.fromFiber(_e) ? fiber.prefsFile() : prefsFile, tmp = pf + '.tmp'; fs.writeFileSync(tmp, text, 'utf8'); fs.renameSync(tmp, pf); return true; });
+  ipcMain.handle('prefs:load', (_e) => { try { return fs.readFileSync(fiber?.fromFiber(_e) ? fiber.prefsFile() : prefsFile, 'utf8'); } catch { return null; } });
+  ipcMain.handle('app:close', (_e) => { if (fiber?.fromFiber(_e)) { fiber.close(); return; } if (win) { win.__closing = true; win.close(); } fiber?.close(); });
   ipcMain.handle('app:version', () => VERSION);
   ipcMain.on('log:write', (_e, level, msg) => logLine(String(level).slice(0, 12), msg));
   ipcMain.handle('remote:config', async (_e, cfg = {}) => {
+    if (fiber?.fromFiber(_e)) return {on: false, error: 'El celular se usa desde la ventana de la K40.'};
     remote.key = typeof cfg.key === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(cfg.key) ? cfg.key : remote.key;
     remote.allowRun = !!cfg.allowRun;
     if (cfg.on) { const ok = await startRemote(); if (!ok) return {on: false, error: 'No se pudo abrir el puerto en esta PC.'}; } else stopRemote();
@@ -736,12 +747,12 @@ app.whenReady().then(() => {
   ipcMain.handle('log:show', () => { const f = logFile(); if (!fs.existsSync(f)) logLine('info', 'Registro creado.'); shell.showItemInFolder(f); return f; });
   ipcMain.handle('backup:save', async (_e, text, kind) => {
     const stamp = new Date().toISOString().slice(0, 10), mats = kind === 'materials';
-    const r = await dialog.showSaveDialog(win, {title: mats ? 'Exportar materiales' : 'Respaldar ajustes', defaultPath: `LZ-Nest-${mats ? 'materiales' : 'ajustes'}-${stamp}.json`, filters: [{name: mats ? 'Materiales de LZ Nest' : 'Respaldo de LZ Nest', extensions: ['json']}]});
+    const r = await dialog.showSaveDialog(ownerOf(_e), {title: mats ? 'Exportar materiales' : 'Respaldar ajustes', defaultPath: `LZ-Nest-${mats ? 'materiales' : 'ajustes'}-${stamp}.json`, filters: [{name: mats ? 'Materiales de LZ Nest' : 'Respaldo de LZ Nest', extensions: ['json']}]});
     if (r.canceled) return null;
     fs.writeFileSync(r.filePath, text, 'utf8'); return r.filePath;
   });
   ipcMain.handle('backup:open', async (_e, kind) => {
-    const r = await dialog.showOpenDialog(win, {title: kind === 'materials' ? 'Importar materiales' : 'Restaurar ajustes', properties: ['openFile'], filters: [{name: 'LZ Nest', extensions: ['json']}]});
+    const r = await dialog.showOpenDialog(ownerOf(_e), {title: kind === 'materials' ? 'Importar materiales' : 'Restaurar ajustes', properties: ['openFile'], filters: [{name: 'LZ Nest', extensions: ['json']}]});
     if (r.canceled || !r.filePaths[0]) return null;
     const st = fs.statSync(r.filePaths[0]); if (st.size > 20 * 1024 * 1024) return null;
     return fs.readFileSync(r.filePaths[0], 'utf8');
@@ -825,7 +836,7 @@ app.whenReady().then(() => {
 
   createWindow();
 });
-app.on('window-all-closed', async () => { stopRemote(); await stopEmbedded(); app.quit(); });
+app.on('window-all-closed', async () => { stopRemote(); await Promise.all([stopEmbedded(), fiber?.release()]); app.quit(); });
 
 function readDesignFile(p) {
   try {

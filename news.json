@@ -1,7 +1,18 @@
 {
- "version": "2.0.4",
- "published": "2026-12-23T01:49:03.955Z",
+ "version": "2.1.0",
+ "published": "2026-12-25T23:08:27.076Z",
  "items": [
+  {
+   "version": "2.1.0",
+   "title": "Nuevo apartado: Fibra (EZCAD2)",
+   "items": [
+    "Arriba a la derecha, «K40 | Fibra»: la fibra se abre en su propia ventana con el mismo editor, pero con sus propios ajustes, materiales, conector y Python. La K40 no cambia y puedes tener las dos abiertas.",
+    "Importa el markcfg7 de EZCAD2 y el COR de tu lente; campo, orientación (prueba con flecha de luz roja), retardos y cuadro de 50 mm para corregir medidas.",
+    "Capas con frecuencia, intervalo, ángulo y relleno cruzado; materiales de partida para powder coat, anodizado, acero, latón y ABS; prueba de matriz.",
+    "Rotativo para termos por franjas (mandril o rodillos), prueba de 360° y configuraciones guardadas por termo.",
+    "Modo Simulación para probar todo sin la máquina. La conexión con la máquina real se verifica cuando llegue (driver WinUSB, ver la guía en Máquina)."
+   ]
+  },
   {
    "version": "2.0.4",
    "title": "Arreglo: la máquina vuelve a conectar",
@@ -60,16 +71,6 @@
     "Bloquea piezas (clic derecho o L) y vuelve a acomodar las demás sin moverlas.",
     "Al volver a acomodar se compara el acomodo anterior con las alternativas (hojas, % de la hoja completa, sobrante útil, desperdicio y traslado) y no cambia nada hasta que aceptes.",
     "El resultado distingue el % de la hoja completa y el de la franja usada."
-   ]
-  },
-  {
-   "version": "1.32",
-   "title": "Revisión del diseño antes de cortar",
-   "items": [
-    "En Capas › Revisión del diseño: cortes repetidos, contornos de corte casi cerrados, trazos sin largo, detalles más chicos que el kerf, piezas encimadas y capas sin parámetros válidos. Cada aviso dice pieza, hoja y qué hacer.",
-    "«Ver» acerca la vista y lo marca; «Corregir» muestra antes y después, pide confirmación y se deshace con Ctrl+Z. Las líneas abiertas de marcado se respetan.",
-    "Los tramos de corte compartidos ya se cortan una sola vez (el optimizador lo verifica); ahora se ve cuánto ahorra.",
-    "Orden alternado para repartir el calor entre piezas (respeta lo de adentro antes que el contorno) y una vista de concentración de calor marcada como estimación relativa, no temperatura."
    ]
   }
  ]

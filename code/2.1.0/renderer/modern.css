@@ -280,3 +280,22 @@ table.samples tr.bad td { color: #fca5a5; } table.samples tr.warnrow td:last-chi
 label.check.locked{opacity:.5;cursor:not-allowed}
 label.check.locked input{cursor:not-allowed}
 .rotary-lock-note{margin:4px 0 0;font-weight:600}
+
+/* 2.1.0 · Fibra (EZCAD2): dos apartados en la misma app */
+body:not(.fiber) .fib-only { display: none !important; }
+body.fiber .k40-only { display: none !important; }
+.mach-switch { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; margin-right: 6px; flex: none; }
+.mach-switch button { background: transparent; border: 0; color: var(--text); padding: 0 14px; font: inherit; font-size: 12px; cursor: pointer; min-height: 28px; }
+.mach-switch button:hover { background: var(--panel2); }
+.mach-switch button.on { background: var(--accent); color: var(--on-hi, #111); font-weight: 600; }
+.fib-fields { margin-top: 6px; }
+#fibPanel { display: block; }
+#fibPanel .grid2 label, #fibPanel > details label:not(.check) { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+#fibPanel .fib-sim { margin: 8px 0 4px; font-weight: 600; }
+#fibPanel input[type=text] { flex: 1; min-width: 0; }
+.fib-steps { padding-left: 18px; margin: 6px 0; font-size: 12px; line-height: 1.55; }
+.fib-steps li + li { margin-top: 4px; }
+.fib-preview { max-width: 100%; height: auto; border-radius: 6px; display: block; margin: 0 auto 8px; }
+.op3-fields.fib-fields { grid-template-columns: 1.25fr 1fr 1fr; }
+.fib-fields > label.check { flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; grid-column: 1 / -1; color: var(--text); font-size: 13px; }
+.fib-fields input[type=checkbox] { width: 16px; height: 16px; flex: none; }
