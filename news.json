@@ -1,7 +1,16 @@
 {
- "version": "2.2.0",
- "published": "2026-12-26T08:33:24.743Z",
+ "version": "2.2.1",
+ "published": "2026-12-26T22:17:39.658Z",
  "items": [
+  {
+   "version": "2.2.1",
+   "title": "Paneles, importación y revisión",
+   "items": [
+    "Arreglo: al ocultar «Diseños» el panel derecho ya no tapa la mesa. También en modo taller y al ocultar los dos paneles.",
+    "Importar es más ágil: la ventana de archivos ya no espera a carpetas desconectadas o en la nube, y los diseños con muchas líneas se analizan en menos de la mitad del tiempo.",
+    "Revisión del diseño: empieza plegada y ya no avisa por grabados encimados (se queman una sola vez). Los cortes repetidos salen en un renglón, con «Quitar todos»."
+   ]
+  },
   {
    "version": "2.2.0",
    "title": "Nueva interfaz LZ Pro",
@@ -60,17 +69,6 @@
     "Junta todo lo de 1.29 a 1.34: inicio más seguro desde la PC y el celular, rotativo por accesorio con resolución real, panel derecho ordenado, revisión del diseño, retazos y piezas fijas, y producción en serie con cotización.",
     "Las actualizaciones nunca se aplican con la máquina trabajando o con su estado incierto.",
     "Nueva página de descarga con instrucciones para comprobar el instalador (SHA-256) y manual de instalación, actualización y recuperación."
-   ]
-  },
-  {
-   "version": "1.34",
-   "title": "Producción en serie y cotización",
-   "items": [
-    "Pedidos › Producción en serie: nombres, folios y cantidades desde CSV o XLSX (con archivo de ejemplo), mapeo de columnas, vista previa y revisión por fila: acentos, ceros iniciales y repetidos. Las fórmulas y macros nunca se ejecutan.",
-    "Genera una pieza por unidad dentro de la plantilla, las acomoda y cotiza: hojas, tiempo, material neto, franja u hojas completas (eliges cuál cobrar, una sola vez), costo unitario y total, precio, utilidad y margen final.",
-    "Además de «ganancia sobre el costo» (100 + 20 % = 120) ahora hay «margen sobre la venta» (100 con 20 % = 125), descuento, extras por pieza o por pedido, IVA y redondeo. Se recuerda tu última configuración.",
-    "Plantillas por producto y cliente con versiones; al abrirlas revisa que sean compatibles con tu máquina.",
-    "Seguimiento: cada hoja cortada se registra una vez; una hoja interrumpida deja sus piezas pendientes; las rechazadas se reponen en una hoja nueva sin volver a cobrar. Fotos del resultado al historial y tiempo real contra estimado."
    ]
   }
  ]

@@ -623,9 +623,16 @@ app.whenReady().then(() => {
     const keep = Object.entries(o).sort((a, b) => b[1].n - a[1].n || b[1].last - a[1].last).slice(0, 30);
     try { fs.writeFileSync(foldersFile(), JSON.stringify(Object.fromEntries(keep))); } catch {}
   };
-  const favoriteFolder = () => Object.entries(readFolders()).sort((a, b) => b[1].n - a[1].n || b[1].last - a[1].last).map(([d]) => d).find((d) => { try { return fs.statSync(d).isDirectory(); } catch { return false; } });
+  // Sin congelar la app: una carpeta en USB desconectada, red o nube puede tardar muchos segundos en contestar.
+  // Se pregunta a las más usadas a la vez y, si no contestan en 0.4 s, Windows abre en la última carpeta que usaste.
+  const favoriteFolder = async () => {
+    const dirs = Object.entries(readFolders()).sort((a, b) => b[1].n - a[1].n || b[1].last - a[1].last).map(([d]) => d).slice(0, 6), state = dirs.map(() => null);
+    const asks = dirs.map((d, i) => fs.promises.stat(d).then((s) => { state[i] = s.isDirectory(); }, () => { state[i] = false; }));
+    await Promise.race([Promise.all(asks), new Promise((r) => setTimeout(r, 400))]);
+    return dirs.find((_, i) => state[i]);
+  };
   ipcMain.handle('file:openSvg', async (_e) => {
-    const fav = favoriteFolder();
+    const fav = await favoriteFolder();
     const r = await dialog.showOpenDialog(ownerOf(_e), {title: 'Importar diseños', ...(fav ? {defaultPath: fav} : {}), properties: ['openFile', 'multiSelections'], filters: [{name: 'Diseños', extensions: ['svg', 'png', 'jpg', 'jpeg']}]});
     if (r.canceled) return [];
     countFolder(r.filePaths);

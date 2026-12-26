@@ -106,6 +106,11 @@ function pointInPolygon(p, ring) {
   return inside;
 }
 
+// La misma hoja se analiza varias veces seguidas (tiempo, orden, simulación, envío): si las trayectorias de entrada son
+// exactamente las mismas (se comparan punto por punto) se reutiliza el resultado ya verificado, siempre como copia.
+const recent = [];
+const samePaths = (a, b) => a.length === b.length && a.every((p, i) => { const q = b[i]; return p.closed === q.closed && p.parts[0] === q.parts[0] && p.points.length === q.points.length && p.points.every((v, k) => v[0] === q.points[k][0] && v[1] === q.points[k][1]); });
+const copyResult = (r) => ({...r, paths: r.paths.map((p) => ({...p, points: p.points.map((v) => [v[0], v[1]])}))});
 /** Trayectorias de una operación vectorial en coordenadas de cama, optimizadas y verificadas. */
 export function vectorPaths(design, placement, operation, assignment) {
   const m = placementMatrix(design, placement), raw = [];
@@ -122,11 +127,19 @@ export function vectorPaths(design, placement, operation, assignment) {
     }
   }
   if (!raw.length) return {paths: [], lengthMm: 0, savedMm: 0, travelMm: 0};
+  const hit = recent.findIndex((c) => samePaths(c.raw, raw));
+  if (hit >= 0) { const [c] = recent.splice(hit, 1); recent.unshift(c); return copyResult(c.result); }
+  const key = raw.map((p) => ({closed: p.closed, parts: p.parts, points: p.points})), result = solvePaths(raw);
+  recent.unshift({raw: key, result: copyResult(result)}); recent.length = Math.min(recent.length, 6);
+  return result;
+}
+function solvePaths(raw) {
   // Interiores primero: un anillo cerrado dentro de otro de la misma operación.
   const closed = raw.filter((p) => p.closed);
+  const boxes = new Map(closed.map((p) => [p, boundsOf([{subpaths: [p]}])]));
   for (const p of closed) {
-    const b = boundsOf([{subpaths: [p]}]);
-    if (closed.some((q) => q !== p && (() => { const c = boundsOf([{subpaths: [q]}]); return c.width * c.height > b.width * b.height && b.x >= c.x && b.y >= c.y && b.x + b.width <= c.x + c.width && b.y + b.height <= c.y + c.height && pointInPolygon(p.points[0], q.points); })())) p.role = 'hole';
+    const b = boxes.get(p);
+    if (closed.some((q) => q !== p && (() => { const c = boxes.get(q); return c.width * c.height > b.width * b.height && b.x >= c.x && b.y >= c.y && b.x + b.width <= c.x + c.width && b.y + b.height <= c.y + c.height && pointInPolygon(p.points[0], q.points); })())) p.role = 'hole';
   }
   let result;
   try {

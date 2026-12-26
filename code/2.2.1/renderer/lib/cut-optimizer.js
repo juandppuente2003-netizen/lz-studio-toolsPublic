@@ -18,7 +18,7 @@
 export const DEFAULT_TOLERANCE=0.01;
 export const OPERATIONS={cut:{label:'Corte',layer:'CUT',color:'#ff0000'},mark:{label:'Marcado',layer:'MARK',color:'#0000ff'},engrave:{label:'Grabado',layer:'ENGRAVE',color:'#000000'}};
 
-const dist=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
+const dist=(a,b)=>{const x=b[0]-a[0],y=b[1]-a[1];return Math.sqrt(x*x+y*y);};
 const opOf=p=>OPERATIONS[p.op]?p.op:'cut';
 // Same operation, passes and layer: tramos de capas distintas nunca se fusionan.
 const groupKey=p=>`${opOf(p)}|${Math.max(1,Math.round(+p.passes||1))}|${p.layer||OPERATIONS[opOf(p)].layer}`;
@@ -40,14 +40,14 @@ export function pathsFromItems(items){
 /** Índice espacial simple por celdas para puntos y segmentos. */
 class Grid{
  constructor(cell){this.cell=Math.max(cell,1e-9);this.map=new Map();}
- key(i,j){return i+','+j;}
+ key(i,j){return (i+4194304)*16777216+(j+8388608);} // número en vez de texto: mismo resultado, mucho más rápido
  cellOf(v){return Math.floor(v/this.cell);}
  add(minX,minY,maxX,maxY,val){const c=this.cell,i0=Math.floor(minX/c),i1=Math.floor(maxX/c),j0=Math.floor(minY/c),j1=Math.floor(maxY/c);for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const k=this.key(i,j);let a=this.map.get(k);if(!a)this.map.set(k,a=[]);a.push(val);}}
  query(minX,minY,maxX,maxY,fn){const c=this.cell,i0=Math.floor(minX/c),i1=Math.floor(maxX/c),j0=Math.floor(minY/c),j1=Math.floor(maxY/c);for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const a=this.map.get(this.key(i,j));if(a)for(const v of a)fn(v);}}
 }
 
 /** Distancia de un punto a la recta (no al segmento) a→b, y parámetro u en mm a lo largo de a→b. */
-function lineInfo(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy);if(L<1e-12)return{d:dist(p,a),u:0,L};const ux=dx/L,uy=dy/L,px=p[0]-a[0],py=p[1]-a[1];return{d:Math.abs(px*uy-py*ux),u:px*ux+py*uy,L};}
+function lineInfo(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.sqrt(dx*dx+dy*dy);if(L<1e-12)return{d:dist(p,a),u:0,L};const ux=dx/L,uy=dy/L,px=p[0]-a[0],py=p[1]-a[1];return{d:Math.abs(px*uy-py*ux),u:px*ux+py*uy,L};}
 /** Distancia de un punto a un segmento. */
 function segDist(p,a,b){const {d,u,L}=lineInfo(p,a,b);if(u<0)return dist(p,a);if(u>L)return dist(p,b);return d;}
 
@@ -121,8 +121,13 @@ const startOf=p=>p.points[0],endOf=p=>p.closed?p.points[0]:p.points[p.points.len
 export function orderPaths(paths,origin=[0,0]){
  const phases=[paths.filter(p=>p.role==='hole'),paths.filter(p=>p.role!=='hole')],out=[];let at=origin;
  for(const phase of phases){const rest=phase.slice();
-  while(rest.length){let best=null;
-   rest.forEach((p,i)=>{if(p.closed){p.points.forEach((v,k)=>{const d=dist(at,v);if(!best||d<best.d)best={d,i,k,rev:false};});}else{const d0=dist(at,startOf(p)),d1=dist(at,endOf(p));if(!best||d0<best.d)best={d:d0,i,k:0,rev:false};if(d1<best.d)best={d:d1,i,k:0,rev:true};}});
+  // Caja de cada trayectoria: si ni su punto más cercano mejora lo encontrado, no hace falta revisar sus vértices.
+  const boxes=rest.map(p=>{let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(const v of p.points){if(v[0]<x0)x0=v[0];if(v[0]>x1)x1=v[0];if(v[1]<y0)y0=v[1];if(v[1]>y1)y1=v[1];}return[x0,y0,x1,y1];});
+  while(rest.length){const best={d:Infinity,i:0,k:0,rev:false},ax=at[0],ay=at[1];
+   for(let i=0;i<rest.length;i++){const b=boxes[i],gx=ax<b[0]?b[0]-ax:ax>b[2]?ax-b[2]:0,gy=ay<b[1]?b[1]-ay:ay>b[3]?ay-b[3]:0;if(gx*gx+gy*gy>=best.d)continue;
+    const p=rest[i],r=p.points;if(p.closed){for(let k=0;k<r.length;k++){const x=r[k][0]-ax,y=r[k][1]-ay,d=x*x+y*y;if(d<best.d){best.d=d;best.i=i;best.k=k;best.rev=false;}}}
+    else{const s=startOf(p),e=endOf(p),d0=(s[0]-ax)**2+(s[1]-ay)**2,d1=(e[0]-ax)**2+(e[1]-ay)**2;if(d0<best.d){best.d=d0;best.i=i;best.k=0;best.rev=false;}if(d1<best.d){best.d=d1;best.i=i;best.k=0;best.rev=true;}}}
+   boxes.splice(best.i,1);
    const p=rest.splice(best.i,1)[0];let pts=p.points;if(p.closed&&best.k)pts=[...pts.slice(best.k),...pts.slice(0,best.k)];if(best.rev)pts=pts.slice().reverse();const q={...p,points:pts};out.push(q);at=endOf(q);}
  }
  return out;

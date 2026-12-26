@@ -1,18 +1,18 @@
 {
  "app": "lz-nest",
- "version": "2.2.0",
+ "version": "2.2.1",
  "electron": "45.7.0",
  "files": {
   "main.js": {
-   "sha256": "8d82ea5e9c1fd9d04a3bc76afd9e74b55ddb210822dd5ee4a04a4e6db00ce1a7",
-   "size": 66065
+   "sha256": "784dacea5edee6dc2c92f331585649bb42688b55f2679c4cf056c3571e87e29f",
+   "size": 66549
   },
   "preload.js": {
    "sha256": "88bbdee58031d19bd35a01731c843130ece0585afaaaf27c683983926509fcf9",
    "size": 4574
   },
   "package.json": {
-   "sha256": "ed59476368ac01a63191233ff3a81e45d9f7f90fd3dc8c4aeb85ada907d72e85",
+   "sha256": "fdfabc7e8c7b6f3b65cf7bbfb82d1d8f1e7fcbbe244d0f09bf3ac1e72026dfb8",
    "size": 2282
   },
   "build/icon.png": {
@@ -24,8 +24,8 @@
    "size": 1509
   },
   "renderer/app.js": {
-   "sha256": "83845346c383a62239063d28e3d8a17a6b754788ee9b8722ad10c5b6c1665029",
-   "size": 393506
+   "sha256": "0405febc1752a699bfde4da11351cc66ae5ba262f2478c93d6f854cc86ab00ac",
+   "size": 395689
   },
   "renderer/boxgen/altar-model.js": {
    "sha256": "f07ce94b371551b7f942b6fff74965771d0112657d216dbcdfb2d9fdc37311a2",
@@ -144,8 +144,8 @@
    "size": 30424
   },
   "renderer/changelog.js": {
-   "sha256": "ed14f08edabad8e331ec74509874b3e52a674d99c50456a0a2ddb591f7ed4f9e",
-   "size": 9848
+   "sha256": "8cef315d39c82ff5e87e6ad2530cc31aee1aa35ff72c67d30431cb72d2fe5763",
+   "size": 10378
   },
   "renderer/connector/background.pyw": {
    "sha256": "b1388944f34d7504a75970a0104ccada105dbba5bde0a32c4a55e737d0df9ba2",
@@ -220,20 +220,20 @@
    "size": 2242
   },
   "renderer/index.html": {
-   "sha256": "5f4d82ef778ee8e3a2f1f4287e40d2aabe9671858d1b477161adebd4226e0b24",
-   "size": 48717
+   "sha256": "80e5831997f131c4993982d611c69a39556366949128f269f699931941534fc4",
+   "size": 48712
   },
   "renderer/job-extra.js": {
    "sha256": "052b61a33a29d788b9dd2a6bf064abbdec81311eb17de80c48120e85bf60d60c",
    "size": 31838
   },
   "renderer/lib/cut-optimizer.js": {
-   "sha256": "97aa03cc16a30e1091c057da8e08def41e1d14e86127249947d7a2092abba0bd",
-   "size": 14411
+   "sha256": "06f18937548f89d0ccc1c0e7cd3f2285d192074867c20febed0069ea5f67ac33",
+   "size": 15201
   },
   "renderer/lib/job-ops.js": {
-   "sha256": "f8de72729a0ad8b0dd3bc4c8ab0e5515432766ee472052c6314b5184cab87d37",
-   "size": 31401
+   "sha256": "908fef4acd60fb6f3292cc116f62b06e8f713a2a286dd13cad7e1574a4a0fcd8",
+   "size": 32520
   },
   "renderer/lib/svg-import.js": {
    "sha256": "b4bbcbfd77db6d63b01d564bc96fdaee0cb989ca03f0a9ce5c0803f5c87821a5",
@@ -256,8 +256,8 @@
    "size": 3387
   },
   "renderer/lz3.css": {
-   "sha256": "d1fb42a6a990bb6c21e3b96f6ea402b1c2858d97740b658c1c2be433a77d553b",
-   "size": 51187
+   "sha256": "a1c30de698acb1e1045dd6f2b16396979b33238d181b10f6e3895a7e65455e55",
+   "size": 52758
   },
   "renderer/machine.js": {
    "sha256": "8b005e7055d3b0b709c137064970ccd7fbd86d7061fb2939ae7ba0e5541407a1",
@@ -340,8 +340,8 @@
    "size": 4468
   },
   "renderer/review.js": {
-   "sha256": "1aece85d6eec0db228e9a6e04d8ff683e964ec638d2234776b139a3f5c875877",
-   "size": 7879
+   "sha256": "b675111e252ec017bb671505950e4db1b091a16516de150943df32323a616a6a",
+   "size": 8151
   },
   "renderer/rotary-profiles.js": {
    "sha256": "e93f2f9d5277e66d9ff77aaccbadcbb011341c26c0519ed1c88cf4ee6bf6abd6",
@@ -376,8 +376,8 @@
    "size": 20837
   },
   "renderer/toolpath.js": {
-   "sha256": "958767e53ae7edf552f92ae117eabeef14ee6a1a9b757d4fbd23069e8c1ed68d",
-   "size": 6781
+   "sha256": "0fb443ca276540126ddb27e63db36dca28f7d3a97f241d968ebce7b6d9c62c12",
+   "size": 6845
   },
   "renderer/vendor/clipper.js": {
    "sha256": "a650c6946682edc1a64016f6553eeb5c32ce45eb7ca0ad5d8221961af011d97c",
@@ -404,6 +404,6 @@
    "size": 51907
   }
  },
- "notes": "Nueva interfaz LZ Pro y orden de corte. La anterior sigue en Ajustes › Interfaz › Clásica.",
- "published": "2026-12-26T08:33:24.743Z"
+ "notes": "Arreglo de paneles ocultos, importación más ágil y revisión del diseño sin falsas alarmas.",
+ "published": "2026-12-26T22:17:39.658Z"
 }

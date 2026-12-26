@@ -128,9 +128,6 @@
 :root.v3.v3.v3 dialog h2, :root.v3.v3.v3 dialog .modal-title { font-size: 14px; font-weight: 600; }
 :root.v3.v3.v3 .toasts { right: 14px; left: auto; bottom: 34px; transform: none; align-items: flex-end; }
 :root.v3.v3.v3 .toast { background: var(--panel); border: 1px solid var(--line2); border-radius: 6px; box-shadow: var(--pop-shadow); color: var(--text); font-size: var(--fs); padding: 8px 12px; max-width: 380px; }
-:root.v3.v3.v3 .toast.warn { border-left: 3px solid var(--warn); border-radius: 0 6px 6px 0; }
-:root.v3.v3.v3 .toast.ok { border-left: 3px solid var(--ok); border-radius: 0 6px 6px 0; }
-:root.v3.v3.v3 .toast.bad, :root.v3.v3.v3 .toast.err { border-left: 3px solid var(--bad); border-radius: 0 6px 6px 0; }
 
 /* ------------------------------------------------------------ paneles */
 :root.v3.v3.v3 .panel { background: var(--panel); border-color: var(--line); }
@@ -202,7 +199,12 @@
 :root.v3.v3.v3 .rail { display: none !important; }
 /* todas las vistas empiezan debajo de las dos filas y usan todo el ancho */
 :root.v3.v3.v3 .layout, :root.v3.v3.v3 .siteview, :root.v3.v3.v3 .ordersview, :root.v3.v3.v3 .designview { top: calc(var(--v3-top) + var(--v3-mod)) !important; left: 0 !important; }
-:root.v3.v3.v3 .layout { grid-template-columns: var(--left-w, 248px) 1fr var(--right-w, 312px) !important; }
+/* Anchos en variables: al ocultar paneles o entrar a modo taller cambia el acomodo, en cualquier tamaño de ventana. */
+:root.v3.v3.v3 { --v3-l: var(--left-w, 248px); --v3-r: var(--right-w, 312px); }
+:root.v3.v3.v3 body.shop { --v3-r: max(var(--right-w, 312px), 440px); }
+:root.v3.v3.v3 .layout { grid-template-columns: var(--v3-l) minmax(0, 1fr) var(--v3-r) !important; }
+:root.v3.v3.v3 body.left-off .layout { grid-template-columns: minmax(0, 1fr) var(--v3-r) !important; }
+:root.v3.v3.v3 body.focus-mode .layout { grid-template-columns: minmax(0, 1fr) !important; }
 :root.v3.v3.v3 .jobbar { top: calc(var(--v3-top) + var(--v3-mod) + 6px); border-radius: 6px; }
 
 /* lienzo: barra de propiedades fija, pestañas de hoja, columna de herramientas, barra de estado */
@@ -451,7 +453,7 @@ body.fiber #secOrder { display: none; }
 /* ================================================================== FASE 5 · ventanas chicas, tema claro y detalles */
 @media (max-width: 1240px) { :root.v3.v3.v3 .status .stats > :nth-child(n+4) { display: none; } :root.v3.v3.v3 .layout .status { gap: 8px; } }
 @media (max-width: 1120px) { :root.v3.v3.v3 .status .palette .pal b { display: none; } :root.v3.v3.v3 .status .palette .pal { padding: 0 4px; } :root.v3.v3.v3 .status .stats { display: none; } :root.v3.v3.v3 .status .hud .look-sel { max-width: 110px; }
-  :root.v3.v3.v3 .layout { grid-template-columns: min(var(--left-w, 248px), 236px) minmax(0, 1fr) min(var(--right-w, 312px), 300px) !important; } :root.v3.v3.v3 .numbar label input { width: 48px; } }
+  :root.v3.v3.v3 { --v3-l: min(var(--left-w, 248px), 236px); --v3-r: min(var(--right-w, 312px), 300px); } :root.v3.v3.v3 .numbar label input { width: 48px; } }
 :root.v3.v3.v3 label[hidden] { display: none; }
 :root.v3.v3.v3 .status .lsim-pill { position: static; height: 22px; padding: 0 8px; gap: 5px; border: 1px solid var(--line2); background: transparent; color: var(--muted); box-shadow: none; flex: none; } :root.v3.v3.v3 .status .lsim-pill:hover { background: var(--panel3); color: var(--text); } :root.v3.v3.v3 .status .lsim-pill svg { width: 11px; height: 11px; } :root.v3.v3.v3 .status .lsim-pill[hidden] { display: none; }
 @media (max-width: 1240px) { :root.v3.v3.v3 .status .lsim-pill span { display: none; } }
@@ -477,3 +479,14 @@ body.fiber #secOrder { display: none; }
 @media (max-width: 1120px) { :root.v3.v3.v3 .lt-head, :root.v3.v3.v3 #opList .op3 { grid-template-columns: 14px minmax(0, 1fr) 48px 40px 34px 20px; column-gap: 4px; } :root.v3.v3.v3 #opList .op3-name { gap: 6px; } :root.v3.v3.v3 #opList .op3-fields:not(.fib-fields) input { padding: 0 4px; } }
 :root.v3.v3.v3 body.fiber #blkLayers > #fibMatNote { order: 1; padding: 8px 12px; border-bottom: 1px solid var(--line); } :root.v3.v3.v3 body.fiber #fibMatRow { border-bottom: 0; }
 :root.v3.v3.v3 #fibPanel > label.check { padding: 8px 12px; border-bottom: 1px solid var(--line); margin: 0; }
+/* pestaña para volver a mostrar un panel: dentro de la columna de herramientas, sin tapar la mesa */
+:root.v3.v3.v3 .reopen-tab.left { bottom: 40px; width: calc(var(--v3-tools) - 1px); justify-content: center; border-radius: 0; border-left: 0; border-right: 0; }
+/* pantalla de inicio en el mismo gris, sin degradado */
+:root.v3.v3.v3 .start { background: var(--bg); padding: 40px 32px; }
+:root.v3.v3.v3 .start-act, :root.v3.v3.v3 .start-proj, :root.v3.v3.v3 .start-order { border-radius: 6px; background: var(--panel); border-color: var(--line2); }
+:root.v3.v3.v3 .start-act:hover, :root.v3.v3.v3 .start-proj:hover, :root.v3.v3.v3 .start-order:hover { transform: none; box-shadow: none; background: var(--panel2); border-color: var(--field); }
+:root.v3.v3.v3 .start-cols h3 { text-transform: none; letter-spacing: 0; font-size: var(--fs); font-weight: 600; }
+.rv-count.warn { color: var(--warn); } .rv-count.error { color: var(--bad); }
+:root.v3.v3.v3 .rv-item, :root.v3.v3.v3 .rv-item.info, :root.v3.v3.v3 .rv-item.warn, :root.v3.v3.v3 .rv-item.error { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 8px 0; font-size: var(--fs); background: none; }
+:root.v3.v3.v3 .rv-item:first-child { border-top: 0; } :root.v3.v3.v3 .rv-item .sev { text-transform: none; letter-spacing: 0; font-weight: 600; } :root.v3.v3.v3 .rv-item.info .sev { color: var(--muted); }
+:root.v3.v3.v3 .rv-item .acts .btn { height: 24px; min-height: 24px; }

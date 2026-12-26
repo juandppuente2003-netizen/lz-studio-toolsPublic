@@ -90,7 +90,7 @@ export function heatEstimate(ops, {step = 2, radius = 4, tau = 6, origin = [0, 0
   let max = 0, sum = 0;
   for (const [x, y, ti] of pts) {
     const ci = Math.floor(x / cell), cj = Math.floor(y / cell); let h = 0;
-    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const [px, py, pt] of m.get(key(i, j)) || []) { const d = Math.hypot(px - x, py - y); if (d < radius) h += (1 - d / radius) * Math.exp(-(ti - pt) / tau); }
+    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const [px, py, pt] of m.get(key(i, j)) || []) { const dx = px - x, dy = py - y, d2 = dx * dx + dy * dy; if (d2 >= radius * radius) continue; const d = Math.sqrt(d2); h += (1 - d / radius) * Math.exp(-(ti - pt) / tau); }
     const k = key(ci, cj); if (!m.has(k)) m.set(k, []); m.get(k).push([x, y, ti]);
     out.push([x, y, h]); if (h > max) max = h; sum += h;
   }
