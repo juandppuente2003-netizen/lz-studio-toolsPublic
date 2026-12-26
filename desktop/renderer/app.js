@@ -260,6 +260,7 @@ const view = createView($('view'), {
 /* ------------------------------------------------------------ importación */
 async function importFiles(files, {fromBox = false, boxInfo = null, noCommit = false} = {}) {
   if (S.nesting) return;
+  let t0 = performance.now();
   const added = [];
   const keepLayout = sheetInstances(0).length === 0 && S.instances.length === 0;
   for (const f of files) {
@@ -270,7 +271,7 @@ async function importFiles(files, {fromBox = false, boxInfo = null, noCommit = f
         design = importSVG(f.text, {DOMParser, name: f.name});
         // Sin medidas físicas: se pregunta la escala (como K40 Whisperer). 72 = Illustrator.
         if (!design.unitsDeclared) {
-          const upi = await askSvgScale(f.name, design);
+          const ask = performance.now(), upi = await askSvgScale(f.name, design); t0 += performance.now() - ask;
           if (!upi) continue;
           if (upi !== 96) design = scaleDesign(design, 96 / upi);
           if (source) source.upi = upi;
@@ -279,7 +280,7 @@ async function importFiles(files, {fromBox = false, boxInfo = null, noCommit = f
       }
       else {
         const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(Error('No se pudo leer la imagen.')); im.src = f.dataUrl; });
-        const widthMm = await askImageSize(f.name, img.naturalWidth, img.naturalHeight);
+        const ask = performance.now(), widthMm = await askImageSize(f.name, img.naturalWidth, img.naturalHeight); t0 += performance.now() - ask;
         if (!widthMm) continue;
         design = imageDesign({name: f.name, href: f.dataUrl, pixelWidth: img.naturalWidth, pixelHeight: img.naturalHeight, widthMm});
         if (source) source.widthMm = widthMm;
@@ -317,7 +318,7 @@ async function importFiles(files, {fromBox = false, boxInfo = null, noCommit = f
   if (firstBoxSheet !== null) S.sheet = firstBoxSheet;
   refreshAll(); paintBoxPanel();
   const n = added.reduce((s, a) => s + a.pieces.length, 0);
-  status(`${n} pieza${n === 1 ? '' : 's'} importada${n === 1 ? '' : 's'}${placed ? ' en su posición del archivo' : ''}.`);
+  status(`${n} pieza${n === 1 ? '' : 's'} importada${n === 1 ? '' : 's'}${placed ? ' en su posición del archivo' : ''} · ${fmt((performance.now() - t0) / 1000, 1)} s.`);
   if (tray) toast(`${tray} pieza${tray === 1 ? '' : 's'} en la bandeja. Pulsa Acomodar para colocarlas.`, 'info');
 }
 /**
@@ -2214,6 +2215,7 @@ function initFields() {
   $('homeOnConnect').checked = S.settings.homeOnConnect !== false;
   $('homeOnConnect').addEventListener('change', () => { S.settings.homeOnConnect = $('homeOnConnect').checked; saveSettings(); });
   initPlanFields(); initEngraveDialog(); initPanels(); initResizers();
+  $('secReview').addEventListener('toggle', paintPathStats);
   layersV3 = initLayersV3({
     icon: (n) => ICONS[n] ? `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>` : '',
     isHidden: (r) => hiddenRoles.has(r), toggleHidden: (r) => { hiddenRoles.has(r) ? hiddenRoles.delete(r) : hiddenRoles.add(r); paintPalette(); view.redraw(); },
@@ -2422,8 +2424,15 @@ function paintReview() {
   if (!$('reviewList')) return;
   try { reviewFindings = reviewNow(); } catch (e) { logErr('revisión', e); reviewFindings = []; }
   const SEVN = {error: 'Error', warn: 'Aviso', info: 'Nota'};
-  $('reviewCount').textContent = reviewFindings.length ? `${reviewFindings.length}` : '';
-  $('reviewList').replaceChildren(...(reviewFindings.length ? reviewFindings.slice(0, 30).map((f) => {
+  // Plegada: solo se ve cuántos errores o avisos hay. Las notas no cuentan, no piden hacer nada.
+  const nOf = (s) => reviewFindings.filter((f) => f.sev === s).length, nE = nOf('error'), nW = nOf('warn'), cnt = $('reviewCount');
+  cnt.textContent = [nE ? `${nE} error${nE === 1 ? '' : 'es'}` : '', nW ? `${nW} aviso${nW === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || (sheetInstances().length ? 'Sin problemas' : '');
+  cnt.className = 'rv-count' + (nE ? ' error' : nW ? ' warn' : '');
+  // El mismo hallazgo muchas veces en una pieza es un solo renglón.
+  const groups = new Map();
+  for (const f of reviewFindings) { const k = f.fix === 'remove' ? `${f.kind}|${f.partId}|${f.reason}` : f.id, g = groups.get(k); if (g) g.push(f); else groups.set(k, [f]); }
+  $('reviewList').replaceChildren(...(reviewFindings.length ? [...groups.values()].slice(0, 30).map((g) => {
+    const f = g.length > 1 ? {...g[0], reason: `${g.length} veces · ${g[0].reason}`, action: 'Quitar todos', group: g, bbox: unionBox(g.map((x) => x.bbox))} : g[0];
     const d = el('div', 'rv-item ' + f.sev); d.append(el('span', 'sev', SEVN[f.sev]), el('span', 'who', `${f.piece} · hoja ${f.sheet + 1}`), el('p', '', f.reason));
     const acts = el('div', 'acts');
     if (f.bbox || f.instIds?.length) { const b = el('button', 'btn', 'Ver'); b.type = 'button'; b.title = 'Acerca la vista y lo marca en el lienzo'; b.onclick = () => locateFinding(f); acts.append(b); }
@@ -2433,6 +2442,7 @@ function paintReview() {
     d.append(acts); return d;
   }) : [el('p', 'rv-ok', sheetInstances().length ? 'Sin problemas en esta hoja: contornos cerrados, sin duplicados, sin piezas encimadas y parámetros válidos.' : 'La hoja está vacía.')]));
 }
+const unionBox = (l) => { l = l.filter(Boolean); if (!l.length) return null; const x = Math.min(...l.map((b) => b.x)), y = Math.min(...l.map((b) => b.y)); return {x, y, width: Math.max(...l.map((b) => b.x + b.width)) - x, height: Math.max(...l.map((b) => b.y + b.height)) - y}; };
 function locateFinding(f) {
   const inst = f.instIds?.filter(Boolean) || [];
   if (inst.length) { S.selection.clear(); for (const id of inst) S.selection.add(id); paintSelection(); }
@@ -2443,7 +2453,8 @@ function locateFinding(f) {
 /** Corrige con comparación antes/después, confirmación y deshacer (Ctrl+Z). Cambia el diseño de la pieza (todas sus copias). */
 async function fixFinding(f) {
   const part = partById.get(f.partId); if (!part) return;
-  const after = {...part.geom, elements: applyFix(part.geom.elements, f)};
+  // Varios a la vez: de atrás para adelante, para que quitar uno no recorra el número de los demás.
+  const after = {...part.geom, elements: [...(f.group || [f])].sort((a, b) => b.sub - a.sub).reduce((els, x) => applyFix(els, x), part.geom.elements)};
   const fig = (geom, cap) => { const g = el('figure'); const t = thumb(geom); t.setAttribute('viewBox', '-26 -26 52 52'); g.append(t, el('figcaption', '', cap)); return g; };
   const cmp = el('div', 'fix-compare'); cmp.append(fig(part.geom, 'Antes'), fig(after, 'Después'));
   const ok = await modal(`${f.action} · ${part.name}`, [el('p', '', f.reason), cmp, el('p', 'note', `Cambia el diseño de «${part.name}»${f.copies > 1 ? ` (sus ${f.copies} copias en la hoja)` : ''}. Puedes deshacer con Ctrl+Z.`)], [{label: 'Cancelar', value: 'no'}, {label: f.action, value: 'yes', kind: 'primary'}]);
@@ -2475,9 +2486,10 @@ function computePathStats() {
   // Lo que el optimizador de cortes (job-ops, verificado) ya quita de las trayectorias finales.
   const cutData = lastAnalysis?.ops.find((o) => o.op.id === FIXED.cut)?.data, cutOp = opById(FIXED.cut);
   const savedMm = cutData?.savedMm || 0, savedS = cutOp?.speed ? savedMm / cutOp.speed * (cutOp.passes || 1) : 0, optimized = !!cutData?.optimized;
-  const hN = heatEstimate(near), hS = heatEstimate(spread);
+  // El calor es caro y casi nunca se mira: se calcula solo cuando se va a mostrar.
+  let hN = null, hS = null;
   const tN = near.reduce((t, o) => t + travelMm(o.paths), 0), tS = spread.reduce((t, o) => t + travelMm(o.paths), 0);
-  return {plan, savedMm, savedS, optimized, heatNear: hN, heatSpread: hS, travelNear: tN, travelSpread: tS, cutMm: near.reduce((t, o) => t + o.paths.reduce((u, p) => u + pathLength(p), 0) * o.passes, 0)};
+  return {plan, savedMm, savedS, optimized, get heatNear() { return hN ||= heatEstimate(near); }, get heatSpread() { return hS ||= heatEstimate(spread); }, travelNear: tN, travelSpread: tS, cutMm: near.reduce((t, o) => t + o.paths.reduce((u, p) => u + pathLength(p), 0) * o.passes, 0)};
 }
 /* ------------------------------------------------------------ planificador de corte */
 const PLAN_ROUTES = ['near', 'short', 'rows', 'cols', 'spread', 'file'];
@@ -2541,7 +2553,7 @@ function schedulePathStats() { clearTimeout(pathTimer); pathTimer = setTimeout((
 function paintPathStats() {
   const p = $('pathStats'); if (!p) return;
   $('spreadOrder').checked = !!S.settings.spreadOrder; $('heatView').checked = !!S.settings.heatView;
-  if (!pathStats) { p.textContent = ''; return; }
+  if (!pathStats || !($('secReview').open || S.settings.heatView)) { p.textContent = ''; return; }
   const lines = [];
   lines.push(pathStats.savedMm > 0.5 ? `Trayectorias finales: el optimizador de cortes ya quita ${fmt(pathStats.savedMm, 1)} mm repetidos (≈ ${fmtTime(pathStats.savedS)}) y lo verifica antes de enviar.` : `Trayectorias finales: sin tramos de corte repetidos${Number(S.settings.kerf) > 0 ? ' (con el kerf, las piezas ya no comparten orillas)' : ''}.`);
   const hn = pathStats.heatNear.max, hs = pathStats.heatSpread.max, dT = pathStats.travelSpread - pathStats.travelNear;
@@ -4128,7 +4140,14 @@ function paintTitle() {
   $('projectName').textContent = (S.projectPath ? S.projectPath.split(/[\\/]/).pop() : 'Proyecto sin guardar') + (S.dirty ? ' •' : '');
   const st = $('saveState'); if (st) { st.textContent = S.dirty || !S.projectPath ? 'Guardar' : 'Guardado'; $('btnSaveTop').classList.toggle('dirty', !!S.dirty); }
 }
-async function pickFiles() { if (window.lz) importFiles(await lz.files.openDesigns()); else $('devFile').click(); }
+let picking = false;
+async function pickFiles() {
+  if (!window.lz) { $('devFile').click(); return; }
+  if (picking) return; // un segundo clic mientras Windows abre la ventana no la abre dos veces
+  picking = true; status('Abriendo tus archivos…');
+  try { const files = await lz.files.openDesigns(); if (!files.length) { status('Listo.'); return; } status(`Importando ${files.length === 1 ? files[0].name : files.length + ' diseños'}…`); await new Promise((r) => setTimeout(r, 30)); await importFiles(files); }
+  finally { picking = false; }
+}
 
 async function previewJob() {
   if (S.nesting) return;

@@ -4,7 +4,8 @@ import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), src = join(root, '..', 'web', 'box'), dst = join(root, 'renderer', 'lib');
 mkdirSync(dst, {recursive: true});
-for (const f of ['svg-import.js', 'job-ops.js', 'cut-optimizer.js']) {
+// job-ops.js y cut-optimizer.js ya NO se copian: la app tiene su versión acelerada (mismos resultados) y copiarlos la borraría.
+for (const f of ['svg-import.js']) {
   // Las rutas «?v=» de la web no hacen falta en la app.
   writeFileSync(join(dst, f), readFileSync(join(src, f), 'utf8').replace(/(from '\.\/[a-z0-9-]+\.js)\?v=[0-9.]+'/g, "$1'"));
 }

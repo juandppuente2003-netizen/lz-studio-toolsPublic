@@ -22,7 +22,7 @@ try {
     const [a, b] = L.S.parts.slice(-2);
     L.S.instances = L.S.instances.filter((i) => ![a.id, b.id].includes(i.part));
     L.S.instances.push({id: 'tA', part: a.id, sheet: 0, x: 60, y: 60, rot: 0}, {id: 'tB', part: b.id, sheet: 0, x: 100, y: 60, rot: 0});
-    L.S.sheet = 0; document.querySelector('.rtab[data-tab=blkLayers]').click();
+    L.S.sheet = 0; document.querySelector('.rtab[data-tab=blkLayers]').click();  document.getElementById('secReview').open = true;
   }, [bad, sq]);
   await pc.evaluate(() => { window.__lznest.view.redraw(); document.querySelector('#kerf').value = '0.2'; document.querySelector('#kerf').dispatchEvent(new Event('change')); });
   await sleep(1500);

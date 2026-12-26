@@ -43,11 +43,13 @@ export function reviewDesign({design, pieces = [], sheet = 0, kerf = 0, ops = []
       const where = {piece: pc.name || 'Pieza', partId: pc.partId, instId: pc.instId, elId, sub: i, bbox: s.points.length ? boxOf(s.points) : null};
       const L = subLength(s) + (s.closed && s.points.length > 2 ? len(s.points.at(-1), s.points[0]) : 0);
       // Geometría degenerada: sin largo o con un solo punto.
-      if (s.points.length < 2 || L < 0.05) { add({...where, kind: 'degenerate', sev: 'warn', reason: `Trazo sin largo (${fmt(L)} mm): no hace nada y puede confundir al conector.`, action: 'Quitar el trazo', fix: 'remove'}); return; }
+      if (s.points.length < 2 || L < 0.05) { if (role !== 'raster') add({...where, kind: 'degenerate', sev: 'info', reason: `Trazo sin largo (${fmt(L)} mm): no se envía a la máquina. Puedes quitarlo para limpiar el diseño.`, action: 'Quitar el trazo', fix: 'remove'}); return; }
       if (!role) return;
-      // Duplicados exactos dentro de la misma pieza.
+      // El grabado se convierte en una sola imagen (o relleno unido): lo encimado se quema una vez, no hay nada que avisar.
+      if (role === 'raster') return;
+      // Duplicados exactos dentro de la misma pieza. El optimizador los manda una sola vez.
       const key = `${role}|${k}|${shapeKey(s)}`;
-      if (seen.has(key)) { add({...where, kind: 'duplicate', sev: 'warn', reason: `Trazo repetido (${role === 'cut' ? 'corte' : role === 'engrave' ? 'marcado' : 'grabado'}): se haría dos veces en el mismo lugar.`, action: 'Quitar el repetido', fix: 'remove'}); return; }
+      if (seen.has(key)) { add({...where, kind: 'duplicate', sev: 'info', reason: `Trazo repetido (${role === 'cut' ? 'corte' : 'marcado'}): está dos veces en el archivo, pero se hace una sola. Puedes quitarlo para limpiar el diseño.`, action: 'Quitar el repetido', fix: 'remove'}); return; }
       seen.set(key, where);
       if (role !== 'cut') return; // Las líneas abiertas de marcado son intencionales.
       const gap = s.points.length > 1 ? len(s.points[0], s.points.at(-1)) : 0;

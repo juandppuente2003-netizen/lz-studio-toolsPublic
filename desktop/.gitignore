@@ -1,6 +1,8 @@
 node_modules/
 dist/
-renderer/lib/
+renderer/lib/*
+!renderer/lib/job-ops.js
+!renderer/lib/cut-optimizer.js
 renderer/vendor/
 web-seed/
 __pycache__/
