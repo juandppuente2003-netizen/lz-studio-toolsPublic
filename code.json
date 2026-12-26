@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "2.1.0",
+ "version": "2.2.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,20 +12,20 @@
    "size": 4574
   },
   "package.json": {
-   "sha256": "dbf5e5205272e145798b2f203fce892ea3ed821bcc0e624a7374aa6afa3ef566",
-   "size": 2252
+   "sha256": "ed59476368ac01a63191233ff3a81e45d9f7f90fd3dc8c4aeb85ada907d72e85",
+   "size": 2282
   },
   "build/icon.png": {
    "sha256": "cb800ac604edf3a9452176bb8df50a41e2ac27ba7a0e5935c519aa68449ba539",
    "size": 30423
   },
   "renderer/.impeccable/hook.cache.json": {
-   "sha256": "6de25d2508e6bba7009a909f9bc1657cf0e78e6065f4036dd0e05022f06621a8",
-   "size": 1352
+   "sha256": "c082b47fb87984f4f89d46079569c3d30ca74518e3cc52d0446ed4208e01bf4e",
+   "size": 1509
   },
   "renderer/app.js": {
-   "sha256": "957636bf8c4a846bb9efcdaf8a3f6468cd6d28c406f20f7c5196a5b308e426b5",
-   "size": 383810
+   "sha256": "83845346c383a62239063d28e3d8a17a6b754788ee9b8722ad10c5b6c1665029",
+   "size": 393506
   },
   "renderer/boxgen/altar-model.js": {
    "sha256": "f07ce94b371551b7f942b6fff74965771d0112657d216dbcdfb2d9fdc37311a2",
@@ -140,12 +140,12 @@
    "size": 3908
   },
   "renderer/canvas.js": {
-   "sha256": "19107cb78c89571111704b299ed9ef26e9e2653e5bc41b4b28ef2076aef11479",
-   "size": 27766
+   "sha256": "85946ed9e95cebccee5bb62d4c136cf18f4d272e06e156b95f8fab5cde3ae861",
+   "size": 30424
   },
   "renderer/changelog.js": {
-   "sha256": "1471f1239ec55ba5df327ce70a635666800dcc1f799c05379a1053c621f33355",
-   "size": 9118
+   "sha256": "ed14f08edabad8e331ec74509874b3e52a674d99c50456a0a2ddb591f7ed4f9e",
+   "size": 9848
   },
   "renderer/connector/background.pyw": {
    "sha256": "b1388944f34d7504a75970a0104ccada105dbba5bde0a32c4a55e737d0df9ba2",
@@ -220,12 +220,12 @@
    "size": 2242
   },
   "renderer/index.html": {
-   "sha256": "6040cef764b6a7b876290d4ca9bac11bf91e8a5ba9236138f71a98145bc5f2c8",
-   "size": 46966
+   "sha256": "5f4d82ef778ee8e3a2f1f4287e40d2aabe9671858d1b477161adebd4226e0b24",
+   "size": 48717
   },
   "renderer/job-extra.js": {
-   "sha256": "93c86ef23fbf4f7d1f1e1488d7a9296d46c97bebf9045dd0447823450a86cb3f",
-   "size": 27004
+   "sha256": "052b61a33a29d788b9dd2a6bf064abbdec81311eb17de80c48120e85bf60d60c",
+   "size": 31838
   },
   "renderer/lib/cut-optimizer.js": {
    "sha256": "97aa03cc16a30e1091c057da8e08def41e1d14e86127249947d7a2092abba0bd",
@@ -243,6 +243,22 @@
    "sha256": "5366cea4eb095ab18c42a03183efa35c5c7a0d084b9465a2fd4e6bb34f738207",
    "size": 19595
   },
+  "renderer/lz3-layout.js": {
+   "sha256": "0b536872f8b31be2eb16fbe41c0acd6f03172a9f891079b9b49f55fd05a81cfd",
+   "size": 2475
+  },
+  "renderer/lz3-panel.js": {
+   "sha256": "72ee7bd11b888f15e1ff28755e77970cbced37c939b0e8fdee1d14ca7be2f1aa",
+   "size": 6756
+  },
+  "renderer/lz3-rulers.js": {
+   "sha256": "c5457112bd5e50b033a9d6a81fc47973ebfe69d153a451c0207307b63c7238e2",
+   "size": 3387
+  },
+  "renderer/lz3.css": {
+   "sha256": "d1fb42a6a990bb6c21e3b96f6ea402b1c2858d97740b658c1c2be433a77d553b",
+   "size": 51187
+  },
   "renderer/machine.js": {
    "sha256": "8b005e7055d3b0b709c137064970ccd7fbd86d7061fb2939ae7ba0e5541407a1",
    "size": 36986
@@ -252,8 +268,8 @@
    "size": 5779
   },
   "renderer/modern.css": {
-   "sha256": "4465f2b6a4661c653698ce9da03f0592122c24eb5d837e53dea39f1c62190587",
-   "size": 26378
+   "sha256": "d0542a77ce5684bc51799da9c999d586472a27489368d625c3c4c2bfd62b479c",
+   "size": 26396
   },
   "renderer/nest-core.js": {
    "sha256": "ce67c26f61133394532df0b016356d06ff3f844e0648e9a4be3a436039ede9a6",
@@ -280,8 +296,8 @@
    "size": 9318
   },
   "renderer/preview.js": {
-   "sha256": "a6de33f79c95cd353170a6f024f5e7bab729ab74e339cd757f0f4cce19e9b1fa",
-   "size": 14063
+   "sha256": "e34198d402ae73db349b30092ecff19ac72d2f8b3ac103181da881c2f2a75a5d",
+   "size": 15931
   },
   "renderer/pro.css": {
    "sha256": "a53742295723937488a9681934c716cb9d5d8f95fab2f03ba5902d2c49591327",
@@ -388,6 +404,6 @@
    "size": 51907
   }
  },
- "notes": "Nuevo apartado Fibra (EZCAD2): ventana propia con su conector, perfil markcfg7/COR, rotativo por franjas, luz roja, materiales y prueba de matriz. La K40 no cambia.",
- "published": "2026-12-25T23:08:27.076Z"
+ "notes": "Nueva interfaz LZ Pro y orden de corte. La anterior sigue en Ajustes › Interfaz › Clásica.",
+ "published": "2026-12-26T08:33:24.743Z"
 }
