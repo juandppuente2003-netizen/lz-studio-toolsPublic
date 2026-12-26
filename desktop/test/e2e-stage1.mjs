@@ -63,7 +63,7 @@ try {
   await phone.click('#bRun'); await phone.waitForSelector('#rv[open]');
   await phone.click('label.present');
   await phone.evaluate(() => { document.querySelector('#rvGo').click(); document.querySelector('#rvGo').click(); });
-  await pc.waitForFunction(() => window.__lznest.machine.job?.end, null, {timeout: 60000});
+  await pc.waitForFunction(() => window.__lznest.machine.job?.end && window.__lznest.machine.job.end.result !== 'rejected', null, {timeout: 60000});
   const job = await pc.evaluate(() => window.__lznest.machine.job);
   check('El celular inicia el trabajo revisado y la PC confirma su fin', job.source === 'phone' && job.end?.result === 'simulated', `${job.phase} · ${job.end?.result}`);
   await phone.waitForFunction(() => /terminad/i.test(document.querySelector('#banner').textContent), null, {timeout: 15000});

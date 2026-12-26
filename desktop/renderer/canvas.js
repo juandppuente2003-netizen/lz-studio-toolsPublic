@@ -10,7 +10,11 @@ import {texturePattern, LOOKS} from './materials-look.js';
 // La hoja se dibuja clara (como el material) para que negro = grabado, azul = marcado y rojo = corte se vean como en el archivo.
 const DARK = {bg: '#101318', bed: '#171c23', grid: '#1d242d', grid10: '#242c37', sheet: '#f2f1ed', sheetLine: '#a88a5c', margin: '#bfae8c', text: '#b6c1ce', sheetGrid: '#dadcd8'};
 const LIGHT = {bg: '#dde1e6', bed: '#c9cfd7', grid: '#bdc4cd', grid10: '#aeb6c0', sheet: '#f6f5f1', sheetLine: '#9c7c4c', margin: '#c4ae86', text: '#4f5967', sheetGrid: '#dfe1dd'};
-let COLORS = DARK;
+// Interfaz LZ Pro: los mismos papeles en gris neutro y la selección en ámbar.
+const DARK3 = {...DARK, bg: '#161719', bed: '#1e1f22', grid: '#25272a', grid10: '#2e3035', text: '#a9abb2'};
+const LIGHT3 = {...LIGHT, bg: '#d6d7da', bed: '#c8cacd', grid: '#bdbfc3', grid10: '#adb0b5', text: '#555860'};
+const isV3 = () => document.documentElement.classList.contains('v3');
+let COLORS = DARK, SELC = '#ff7a59', SELD = '#c93d1c', REFC = '#c1f542';
 const SHOW = {'#000000': '#0a0a0a'};
 const showColor = (c) => SHOW[c] || c;
 const luma = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || '')); if (!m) return 0; const n = parseInt(m[1], 16); return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255); };
@@ -36,6 +40,11 @@ export function createView(canvas, host) {
     const r = canvas.getBoundingClientRect(), bed = host.bed();
     if (!r.width || !r.height) return;
     // Se deja lugar a la izquierda para la barra de herramientas.
+    if (isV3()) { // reglas fijas de 18 px arriba y a la izquierda; las herramientas ya no flotan
+      const m = 24, r0 = 18; view.zoom = Math.min((r.width - r0 - m * 2) / bed.width, (r.height - r0 - m * 2) / bed.height);
+      view.panX = r0 + (r.width - r0 - bed.width * view.zoom) / 2; view.panY = r0 + (r.height - r0 - bed.height * view.zoom) / 2;
+      view.fitted = true; host.onZoom?.(view.zoom); redraw(); return;
+    }
     const pad = 46, left = 58;
     view.zoom = Math.min((r.width - pad * 2 - left) / bed.width, (r.height - pad * 2) / bed.height);
     view.panX = left + (r.width - left - bed.width * view.zoom) / 2; view.panY = (r.height - bed.height * view.zoom) / 2;
@@ -68,15 +77,16 @@ export function createView(canvas, host) {
 
   function redraw() { needs = true; }
   function frame() {
+    requestAnimationFrame(frame); // primero se agenda el siguiente cuadro: un error al dibujar no deja la mesa congelada
     if (needs) { needs = false; draw(); }
-    requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 
   function draw() {
     const k = dpr(), bed = host.bed(), sheet = host.sheet(), z = view.zoom;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    COLORS = document.documentElement.dataset.theme === 'light' ? LIGHT : DARK;
+    const v3 = isV3(), lightTheme = document.documentElement.dataset.theme === 'light';
+    COLORS = v3 ? (lightTheme ? LIGHT3 : DARK3) : lightTheme ? LIGHT : DARK; SELC = v3 ? '#f0a43a' : '#ff7a59'; SELD = v3 ? '#8a5200' : '#c93d1c'; REFC = v3 ? '#12b886' : '#c1f542';
     ctx.fillStyle = COLORS.bg; ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(k * z, 0, 0, k * z, k * view.panX, k * view.panY);
     const px = 1 / z;
@@ -91,9 +101,9 @@ export function createView(canvas, host) {
     for (let y = 0; y <= bed.height + 1e-6; y += step) { ctx.strokeStyle = y % 50 === 0 ? COLORS.grid10 : COLORS.grid; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(bed.width, y); ctx.stroke(); }
     // Reglas.
     ctx.fillStyle = COLORS.text; ctx.font = `${11 * px}px Segoe UI, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-    for (let x = 0; x <= bed.width + 1e-6; x += 50) ctx.fillText(String(x), x, -5 * px);
+    if (!v3) for (let x = 0; x <= bed.width + 1e-6; x += 50) ctx.fillText(String(x), x, -5 * px);
     ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-    for (let y = 50; y <= bed.height + 1e-6; y += 50) ctx.fillText(String(y), -6 * px, y);
+    if (!v3) for (let y = 50; y <= bed.height + 1e-6; y += 50) ctx.fillText(String(y), -6 * px, y);
     ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('Home', 3 * px, 3 * px);
     // Hoja de material.
     const look = cam ? 'plano' : (host.look?.() || 'plano'), lk = LOOKS[look] || LOOKS.plano;
@@ -150,7 +160,7 @@ export function createView(canvas, host) {
       // Trazos gruesos y saturados: rojo y azul se distinguen a cualquier zoom.
       ctx.lineWidth = 1.8 * px;
       for (const s of P.strokes) { if (hid.has(s.role)) continue; ctx.strokeStyle = showColor(s.color); ctx.stroke(s.p); }
-      if (sel.has(inst.id) || bad.has(inst.id)) { ctx.strokeStyle = bad.has(inst.id) ? '#ff2a3d' : '#e2582c'; ctx.lineWidth = 2 * px; ctx.setLineDash([5 * px, 3 * px]); ctx.stroke(P.material); ctx.setLineDash([]); }
+      if (sel.has(inst.id) || bad.has(inst.id)) { ctx.strokeStyle = bad.has(inst.id) ? '#ff2a3d' : v3 ? '#f0a43a' : '#e2582c'; ctx.lineWidth = 2 * px; ctx.setLineDash([5 * px, 3 * px]); ctx.stroke(P.material); ctx.setLineDash([]); }
       ctx.restore();
     }
     // Avance en vivo: lo ya hecho se pinta encima (estimado por tiempo).
@@ -191,26 +201,36 @@ export function createView(canvas, host) {
     if (heat?.points?.length && heat.max > 0) {
       for (const [x, y, h] of heat.points) { const t = h / heat.max; if (t < 0.15) continue; ctx.fillStyle = t > 0.6 ? `rgba(239,68,68,${0.25 + 0.5 * t})` : `rgba(245,158,11,${0.15 + 0.4 * t})`; ctx.beginPath(); ctx.arc(x, y, (1.2 + 1.8 * t) * Math.max(px * 2, 0.6), 0, Math.PI * 2); ctx.fill(); }
     }
+    // Orden de corte: traslados sin láser y un número donde arranca cada pieza.
+    const ord = host.order?.();
+    if (ord) {
+      ctx.strokeStyle = 'rgba(20,22,26,.75)'; ctx.lineWidth = 1.2 * px; ctx.setLineDash([5 * px, 4 * px]); ctx.beginPath();
+      for (const [a, b] of ord.moves) { ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); } ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(20,22,26,.85)';
+      for (const [a, b] of ord.moves) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L * z < 26) continue; const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], h = 5 * px; ctx.beginPath(); ctx.moveTo(m[0] + u[0] * h, m[1] + u[1] * h); ctx.lineTo(m[0] - u[0] * h - u[1] * h * .7, m[1] - u[1] * h + u[0] * h * .7); ctx.lineTo(m[0] - u[0] * h + u[1] * h * .7, m[1] - u[1] * h - u[0] * h * .7); ctx.fill(); }
+      ctx.font = `600 ${10.5 * px}px Inter LZ, Segoe UI, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (const m of ord.marks) { const t = String(m.n), w = Math.max(16 * px, ctx.measureText(t).width + 8 * px); ctx.fillStyle = m.cut ? '#d3262e' : '#2440d8'; ctx.beginPath(); ctx.roundRect(m.at[0] - w / 2, m.at[1] - 8 * px, w, 16 * px, 8 * px); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2 * px; ctx.stroke(); ctx.fillStyle = '#fff'; ctx.fillText(t, m.at[0], m.at[1] + .5 * px); }
+    }
     const hl = host.highlight?.();
     if (hl) { ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2 * px; ctx.setLineDash([5 * px, 3 * px]); ctx.strokeRect(hl.x - 2, hl.y - 2, hl.width + 4, hl.height + 4); ctx.setLineDash([]); }
     // Referencia de inicio real del trabajo (donde empieza el diseño en la máquina).
     const sr = host.startRef?.();
     if (sr) {
       const [x, y] = sr.pt, r = 7 * px;
-      ctx.strokeStyle = '#c1f542'; ctx.fillStyle = 'rgba(193,245,66,.18)'; ctx.lineWidth = 2 * px;
+      ctx.strokeStyle = REFC; ctx.fillStyle = v3 ? 'rgba(18,184,134,.2)' : 'rgba(193,245,66,.18)'; ctx.lineWidth = 2 * px;
       ctx.beginPath(); ctx.rect(x - r, y - r, 2 * r, 2 * r); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(x - 2 * r, y); ctx.lineTo(x + 2 * r, y); ctx.moveTo(x, y - 2 * r); ctx.lineTo(x, y + 2 * r); ctx.stroke();
       ctx.font = `600 ${11 * px}px Inter LZ, Segoe UI, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
       const t = sr.label, w = ctx.measureText(t).width + 8 * px; ctx.fillStyle = 'rgba(9,10,12,.88)'; ctx.fillRect(x + r + 3 * px, y + r + 2 * px, w, 16 * px);
-      ctx.fillStyle = '#c1f542'; ctx.fillText(t, x + r + 7 * px, y + r + 4 * px);
+      ctx.fillStyle = REFC; ctx.fillText(t, x + r + 7 * px, y + r + 4 * px);
     }
     // Marco y manijas de la selección: las esquinas mantienen proporción (Shift = libre); los lados estiran un eje.
     const sb = selBox();
     if (sb) {
       const b = preview ? {x: preview.ax + (sb.x - preview.ax) * preview.sx, y: preview.ay + (sb.y - preview.ay) * preview.sy, width: sb.width * preview.sx, height: sb.height * preview.sy} : sb;
-      ctx.strokeStyle = '#ff7a59'; ctx.lineWidth = px; ctx.setLineDash([3 * px, 3 * px]); ctx.strokeRect(b.x, b.y, b.width, b.height); ctx.setLineDash([]);
+      ctx.strokeStyle = SELC; ctx.lineWidth = px; ctx.setLineDash([3 * px, 3 * px]); ctx.strokeRect(b.x, b.y, b.width, b.height); ctx.setLineDash([]);
       const h = 4.5 * px;
-      for (const [, fx, fy] of HANDLES) { const x = b.x + b.width * fx, y = b.y + b.height * fy; ctx.fillStyle = '#fff'; ctx.fillRect(x - h, y - h, 2 * h, 2 * h); ctx.strokeStyle = '#c93d1c'; ctx.lineWidth = 1.5 * px; ctx.strokeRect(x - h, y - h, 2 * h, 2 * h); }
+      for (const [, fx, fy] of HANDLES) { const x = b.x + b.width * fx, y = b.y + b.height * fy; ctx.fillStyle = '#fff'; ctx.fillRect(x - h, y - h, 2 * h, 2 * h); ctx.strokeStyle = SELD; ctx.lineWidth = 1.5 * px; ctx.strokeRect(x - h, y - h, 2 * h, 2 * h); }
       if (preview) { ctx.fillStyle = '#ffd78a'; ctx.font = `${12 * px}px Segoe UI, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText(`${b.width.toFixed(1)} × ${b.height.toFixed(1)} mm`, b.x, b.y - 4 * px); }
     }
     // Distancias a las orillas de la hoja mientras se mueve (como una regla).
@@ -240,10 +260,11 @@ export function createView(canvas, host) {
     }
     if (drag?.kind === 'box') {
       const [a, b] = [drag.start, drag.now];
-      ctx.strokeStyle = '#ff7a59'; ctx.fillStyle = 'rgba(255,122,89,.08)'; ctx.lineWidth = px;
+      ctx.strokeStyle = SELC; ctx.fillStyle = 'rgba(240,164,58,.10)'; ctx.lineWidth = px;
       ctx.fillRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
       ctx.strokeRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
     }
+    host.onDraw?.({zoom: view.zoom, panX: view.panX, panY: view.panY, sel: sb});
   }
 
   /** Caja de la selección en coordenadas de la cama (o null). */

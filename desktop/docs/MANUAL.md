@@ -77,3 +77,10 @@ Ver `docs/FIRMA-WINDOWS.md`. Estado actual: **pendiente** (sin certificado). La 
   traslape; «Probar giro (360°)»; guarda la configuración con el nombre del termo.
 - **Seguridad:** lentes para 1064 nm y mampara. Iniciar siempre pide confirmación; Cancelar, Esc dos veces o el botón de la
   máquina detienen; nada se reanuda solo.
+
+## 9. Interfaz LZ Pro y orden de corte
+- Para volver a la ventana anterior: **Ajustes › Interfaz › Clásica**. No cambia tus trabajos ni tus materiales.
+- **Capas:** velocidad, potencia y pasadas se cambian en la fila. El ojo solo oculta en pantalla; la casilla decide si se envía.
+- **Capas › Orden de corte:** elige el recorrido, dónde empieza cada contorno y el sentido. Con una pieza elegida, «Primero» o
+  «Al final» cambia su turno (también con clic derecho). Lo de adentro de una pieza siempre se corta antes que su contorno.
+- Prueba un recorrido nuevo primero en material de descarte.

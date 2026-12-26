@@ -30,13 +30,16 @@ import {initStudio} from './studio/studio.js';
 import {offsetRing, ROLES, loadFont, fontName, textGeometry, shapeGeometry, maskFromImage, traceMask, ringsToImage, offsetRings, invertEngraving} from './design.js';
 import {loadImage} from './imaging.js';
 import {createCamera, homography} from './camera.js';
-import {smartOrder, compensateCut, engraveClusters, colorRole, zoneStrips, cropZone, sweepSeconds} from './job-extra.js';
+import {smartOrder, travelOf, compensateCut, engraveClusters, colorRole, zoneStrips, cropZone, sweepSeconds} from './job-extra.js';
 import {DEFAULT_MATERIALS, MATERIAL_CATEGORIES, OP_KEY, costOf, buildTestGrid, loadHistory, addHistory, saveHistory, loadMaint, saveMaint, dueTasks, MAINT} from './production.js';
 import {mul, apply as applyM, boundsOf} from './lib/svg-import.js';
 import {createFiberMachine} from './fiber/machine.js';
 import {initFiberPanel, matrixDialog} from './fiber/panel.js';
 import {buildFiberJob, makeImageSegments, fiberOps, estimateOps, ensureFiberOp} from './fiber/job.js';
 import {mergeProfile as fiberMerge, circumference as fiberCirc, sliceRotary as fiberSlice} from './fiber/core.js';
+import {applyLayoutV3} from './lz3-layout.js';
+import {initLayersV3, initHelpTips} from './lz3-panel.js';
+import {createRulers} from './lz3-rulers.js';
 
 const $ = (id) => document.getElementById(id);
 const BIG = {rasterLimit: ENGRAVE_MAX_PIXELS}; // la app manda los grabados grandes en franjas
@@ -45,6 +48,11 @@ const SETTINGS_KEY = 'lznest-settings-v1';
 // Ventana «Fibra» (EZCAD2): el mismo editor con otra máquina. Su almacenamiento está separado (partición propia),
 // así que ajustes, materiales e historial de la K40 no se tocan.
 const FIBER = new URLSearchParams(location.search).get('machine') === 'fiber';
+/** Pone o quita el acomodo LZ Pro y avisa al lienzo para que se vuelva a medir. */
+function setLayoutV3(want) { const was = document.documentElement.dataset.v3lay; applyLayoutV3(want); document.documentElement.dataset.v3lay = want ? '1' : '0'; if (was !== document.documentElement.dataset.v3lay) requestAnimationFrame(() => { window.dispatchEvent(new Event('resize')); requestAnimationFrame(() => $('btnFit')?.click()); }); }
+/** Interfaz «LZ Pro» (v3) por defecto; «Interfaz clásica» en Ajustes la quita. */
+const uiV3 = () => (S?.settings?.ui ?? (() => { try { return JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}').ui; } catch { return null; } })()) !== 'classic';
+document.documentElement.classList.toggle('v3', (() => { try { return JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}').ui !== 'classic'; } catch { return true; } })());
 // Registro de errores: lo que falle en la interfaz queda en un archivo que se puede mandar.
 const logErr = (kind, e) => { try { lz.log?.write(kind, e?.stack || e?.message || String(e)); } catch {} };
 window.addEventListener('error', (e) => logErr('ui', e.error || `${e.message} @ ${e.filename}:${e.lineno}`));
@@ -200,7 +208,9 @@ function problems() {
 }
 
 /* ------------------------------------------------------------ vista */
+const rulers = createRulers($('canvasWrap'));
 const view = createView($('view'), {
+  onDraw: (st) => rulers.update(st),
   bed: () => S.settings.bed,
   sheet: () => S.settings.sheet,
   margin: () => S.settings.margin,
@@ -215,6 +225,7 @@ const view = createView($('view'), {
   head: () => machine?.head(),
   startRef: () => startRef(),
   heat: () => heatForView(),
+  order: () => orderForView(),
   sheetOutline: () => { const o = activeOffcut(); return o ? {outline: o.outline, unusable: o.unusable} : null; },
   lockedBoxes: () => sheetInstances().filter((i) => i.locked).map((i) => instanceBounds(geomOf(i.part), i)),
   highlight: () => reviewHL,
@@ -460,7 +471,7 @@ function paintParts() {
     minus.type = plus.type = 'button'; minus.title = 'Una copia menos'; plus.title = 'Una copia más';
     minus.onclick = () => setCopies(p.id, Math.max(0, mine.length - 1)); plus.onclick = () => setCopies(p.id, Math.min(500, mine.length + 1));
     stp.append(minus, copies, plus);
-    ctl.append(document.createTextNode('Copias'), stp, rot, x);
+    ctl.append(el('span', 'cp-lbl', 'Copias'), stp, rot, x);
     info.append(ctl);
     if (tray) info.append(el('div', 'tray', `${tray} en la bandeja`));
     row.append(t, info);
@@ -501,7 +512,7 @@ function paintSheets() {
   const tabs = $('sheetTabs'); tabs.replaceChildren();
   for (let k = 0; k < S.sheetCount; k++) {
     const b = el('button', 'sheet-tab' + (k === S.sheet ? ' active' : ''));
-    b.append(document.createTextNode(`Hoja ${k + 1}`), el('small', '', `${sheetInstances(k).length} piezas`));
+    b.append(document.createTextNode(`Hoja ${k + 1}`), el('small', '', `${sheetInstances(k).length} pieza${sheetInstances(k).length === 1 ? '' : 's'}`));
     b.onclick = () => { S.sheet = k; S.selection.clear(); refreshAll(); };
     tabs.append(b);
   }
@@ -516,7 +527,7 @@ function paintSelection() {
   const n = S.selection.size;
   $('selInfo').textContent = n ? `${n} seleccionada${n === 1 ? '' : 's'} · R gira 90° · [ ] giran 15° · flechas mueven · Supr quita · Ctrl+D duplica` : '';
   view.redraw();
-  paintPartsSel();
+  paintPartsSel(); paintPlanner();
 }
 function paintPartsSel() {
   const selParts = new Set([...S.selection].map((id) => S.instances.find((i) => i.id === id)?.part));
@@ -859,6 +870,7 @@ function openContextMenu(ev, inst, mm = null) {
     add('Cortar', () => copySelection(true), {key: 'Ctrl+X'});
     add('Duplicar', duplicateSelection, {key: 'Ctrl+D'});
     if (sel.some((i) => i.sheet >= 0)) add(sel.every((i) => i.locked) ? 'Desbloquear (el acomodo la puede mover)' : 'Bloquear en su lugar (el acomodo no la mueve)', () => toggleLock(), {key: 'L'});
+    if (!FIBER && sel.some((i) => i.sheet >= 0)) { const v = sel.every((i) => (i.prio || 0) === (sel[0].prio || 0)) ? sel[0].prio || 0 : null; if (v !== -1) add('Cortar primero', () => setPriority(-1)); if (v !== 1) add('Cortar al final', () => setPriority(1)); if (v !== 0) add('Quitar prioridad de corte', () => setPriority(0)); }
     add('Girar 90° a la derecha', () => rotateSelection(90), {key: 'R'});
     add('Girar 90° a la izquierda', () => rotateSelection(-90), {key: 'Shift+R'});
     add('Espejo horizontal', () => mirrorSelection(true));
@@ -1410,8 +1422,9 @@ function paintPalette() {
     wrap.append(eye, b);
     return wrap;
   }));
-  paintIcons(bar);
+  paintIcons(bar); layersV3?.paint();
 }
+let layersV3 = null;
 /** Capas ocultas en la mesa (solo vista). */
 const hiddenRoles = new Set();
 let soloSaved = null;
@@ -2201,6 +2214,12 @@ function initFields() {
   $('homeOnConnect').checked = S.settings.homeOnConnect !== false;
   $('homeOnConnect').addEventListener('change', () => { S.settings.homeOnConnect = $('homeOnConnect').checked; saveSettings(); });
   initPlanFields(); initEngraveDialog(); initPanels(); initResizers();
+  layersV3 = initLayersV3({
+    icon: (n) => ICONS[n] ? `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>` : '',
+    isHidden: (r) => hiddenRoles.has(r), toggleHidden: (r) => { hiddenRoles.has(r) ? hiddenRoles.delete(r) : hiddenRoles.add(r); paintPalette(); view.redraw(); },
+    solo: soloLayer, isSolo: (id) => soloSaved?.id === id,
+  });
+  initHelpTips();
   for (const id of ['btnRotarySettings', 'btnRotarySettings2']) $(id).onclick = () => $('rotaryDlg').showModal();
   for (const id of ['rotation', 'precision', 'threads', 'earlyStop', 'useHoles', 'multiSheet']) $(id).addEventListener('change', readNestFields);
   // Medidas rápidas de hoja.
@@ -2347,8 +2366,8 @@ function initEngraveDialog() {
 /* ------------------------------------------------------------ análisis de la hoja */
 let analysisTimer = null, lastAnalysis = null, liveSim = null;
 function scheduleAnalysis() { clearTimeout(analysisTimer); analysisTimer = setTimeout(analyzeSheet, 350); }
-function currentBedDesign(k = S.sheet, {forMachine = true, post = null} = {}) {
-  const insts = sheetInstances(k);
+function currentBedDesign(k = S.sheet, {forMachine = true, post = null, only = null} = {}) {
+  const insts = only ? [only] : sheetInstances(k);
   if (!insts.length) return null;
   const parts = new Map(S.parts.map((p) => [p.id, p.geom]));
   const mirror = forMachine && rotaryOn() && !post && activeProfile(S.settings.rotary)?.direction === 'inverse';
@@ -2441,14 +2460,84 @@ function computePathStats() {
   for (const e of els) { const r = (e.stroke && colorRole(e.stroke.color)); if (r !== 'cut' && r !== 'engrave') continue; const op = opById(r === 'cut' ? FIXED.cut : FIXED.engrave); if (!op?.enabled) continue; if (!byOp.has(op)) byOp.set(op, []); for (const s of e.subpaths) if (s.points.length > 1) byOp.get(op).push({points: s.points, closed: !!s.closed}); }
   const ordered = (spread) => [...byOp.entries()].map(([op, paths]) => ({op, paths: smartOrder(paths, [0, 0], {spread}), speed: op.speed, passes: op.passes || 1}));
   const near = ordered(false), spread = ordered(true);
+  // El orden que de verdad se enviará, con las opciones del planificador (marcado y luego corte, encadenados).
+  // Mismas trayectorias que el trabajo final (ya optimizadas), no las del dibujo: así el número en pantalla es el orden real.
+  const plan = {steps: [], travelMm: 0}; let at = [0, 0];
+  const bed = machine.machine?.bed || S.settings.bed; let kd = null;
+  try { kd = kerfDesign(design, bed); } catch { /* no cabe con el kerf: el aviso sale al preparar el trabajo */ }
+  const final = !kd ? {ops: []} : kd === design && lastAnalysis ? lastAnalysis : analyzePlan(kd, identityPlacement(kd), {...S.plan, assignment: fixedAssignment(kd.layers).assignment}, bed, BIG);
+  for (const {op, data, empty} of final.ops) {
+    const paths = op.type !== 'raster' && op.enabled && !empty ? data.paths.filter((q) => q.points.length > 1) : []; if (!paths.length) continue;
+    const trace = [], on = S.settings.smartOrder !== false, out = on ? smartOrder(paths, at, plannerOpts({trace})) : paths;
+    plan.travelMm += travelOf(out, at);
+    out.forEach((q, i) => plan.steps.push({op: op.id, group: on ? trace[i].root : q, from: at, to: q.points[0], end: at = q.closed ? q.points[0] : q.points.at(-1)}));
+  }
   // Lo que el optimizador de cortes (job-ops, verificado) ya quita de las trayectorias finales.
   const cutData = lastAnalysis?.ops.find((o) => o.op.id === FIXED.cut)?.data, cutOp = opById(FIXED.cut);
   const savedMm = cutData?.savedMm || 0, savedS = cutOp?.speed ? savedMm / cutOp.speed * (cutOp.passes || 1) : 0, optimized = !!cutData?.optimized;
   const hN = heatEstimate(near), hS = heatEstimate(spread);
   const tN = near.reduce((t, o) => t + travelMm(o.paths), 0), tS = spread.reduce((t, o) => t + travelMm(o.paths), 0);
-  return {savedMm, savedS, optimized, heatNear: hN, heatSpread: hS, travelNear: tN, travelSpread: tS, cutMm: near.reduce((t, o) => t + o.paths.reduce((u, p) => u + pathLength(p), 0) * o.passes, 0)};
+  return {plan, savedMm, savedS, optimized, heatNear: hN, heatSpread: hS, travelNear: tN, travelSpread: tS, cutMm: near.reduce((t, o) => t + o.paths.reduce((u, p) => u + pathLength(p), 0) * o.passes, 0)};
 }
-function schedulePathStats() { clearTimeout(pathTimer); pathTimer = setTimeout(() => { try { pathStats = computePathStats(); } catch (e) { logErr('trayectorias', e); pathStats = null; } paintPathStats(); view.redraw(); }, 500); }
+/* ------------------------------------------------------------ planificador de corte */
+const PLAN_ROUTES = ['near', 'short', 'rows', 'cols', 'spread', 'file'];
+/** Recorrido elegido. «Orden inteligente» y «Orden alternado» son los ajustes de siempre; aquí solo se juntan en una lista. */
+const planRoute = () => S.settings.smartOrder === false ? 'file' : S.settings.spreadOrder ? 'spread' : S.settings.planner?.route || 'near';
+/** Opciones para smartOrder. La prioridad se asigna por pieza completa, buscando de qué pieza de la hoja es cada contorno. */
+function plannerOpts({trace = null, post = null} = {}) {
+  const p = S.settings.planner || {}, opts = {spread: !!S.settings.spreadOrder, route: p.route || 'near', start: p.start || 'near', dir: p.dir || 'any'};
+  if (trace) opts.trace = trace;
+  const insts = sheetInstances();
+  if (insts.some((i) => i.prio)) {
+    const boxes = insts.map((i) => { const b = currentBedDesign(S.sheet, {only: i, post})?.bbox; return b && {b, prio: i.prio || 0, a: b.width * b.height}; }).filter(Boolean).sort((x, y) => x.a - y.a);
+    opts.prioOf = (path) => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of path.points) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      return boxes.find(({b}) => x0 >= b.x - 1 && y0 >= b.y - 1 && x1 <= b.x + b.width + 1 && y1 <= b.y + b.height + 1)?.prio || 0;
+    };
+  }
+  return opts;
+}
+/** Prioridad de las piezas seleccionadas: -1 se cortan primero, 1 al final. */
+function setPriority(v) {
+  const sel = selected(); if (!sel.length) { toast('Selecciona primero la pieza en la mesa.', 'info'); return; }
+  commit(); for (const i of sel) i.prio = v || undefined;
+  markDirty(); scheduleAnalysis(); paintPlanner(); view.redraw();
+}
+let showOrder = false;
+/** Orden sobre la mesa: un número por pieza y los traslados sin láser. */
+function orderForView() {
+  const plan = showOrder && !FIBER ? pathStats?.plan : null; if (!plan || !plan.steps.length) return null;
+  const seen = new Map(), marks = [];
+  for (const s of plan.steps) { const k = s.op + '|'; let m = seen.get(k); if (!m) seen.set(k, m = new Set()); if (!m.has(s.group)) { m.add(s.group); marks.push({n: marks.length + 1, at: s.to, cut: s.op === FIXED.cut}); } }
+  return {marks, moves: plan.steps.map((s) => [s.from, s.to])};
+}
+function paintPlanner() {
+  const box = $('secOrder'); if (!box) return;
+  const p = S.settings.planner || {}, r = planRoute(), off = r === 'file';
+  $('planRoute').value = r; $('planStart').value = p.start || 'near'; $('planDir').value = p.dir || 'any'; $('planStart').disabled = $('planDir').disabled = off;
+  const sel = selected(), v = sel.length && sel.every((i) => (i.prio || 0) === (sel[0].prio || 0)) ? sel[0].prio || 0 : null;
+  for (const b of $('planPrio').children) { b.disabled = off || !sel.length; b.classList.toggle('on', v !== null && Number(b.dataset.v) === v); }
+  $('planPrio').title = sel.length ? '' : 'Selecciona una pieza en la mesa';
+  $('planShow').classList.toggle('on', showOrder); $('planShow').textContent = showOrder ? 'Ocultar orden' : 'Ver orden en la mesa';
+  const st = pathStats, out = $('planStats');
+  if (!st?.plan.steps.length) { out.textContent = 'Sin líneas de marcado o corte en esta hoja.'; return; }
+  const d = st.travelNear - st.plan.travelMm;
+  out.textContent = `${st.plan.steps.length} trayectoria${st.plan.steps.length === 1 ? '' : 's'} · traslado sin láser ${fmt(st.plan.travelMm / 1000, 2)} m${Math.abs(d) > 1 ? ` (${fmt(Math.abs(d) / 1000, 2)} m ${d > 0 ? 'menos' : 'más'} que por cercanía)` : ''}`;
+}
+function initPlanner() {
+  const set = (k, v) => { S.settings.planner = {...(S.settings.planner || {}), [k]: v}; };
+  $('planRoute').onchange = () => {
+    const r = $('planRoute').value; if (!PLAN_ROUTES.includes(r)) return;
+    S.settings.smartOrder = r !== 'file'; S.settings.spreadOrder = r === 'spread'; if (r !== 'file' && r !== 'spread') set('route', r);
+    $('smartOrder').checked = S.settings.smartOrder; $('spreadOrder').checked = S.settings.spreadOrder;
+    saveSettings(); markDirty(); scheduleAnalysis(); paintPlanner();
+  };
+  for (const [id, k] of [['planStart', 'start'], ['planDir', 'dir']]) $(id).onchange = () => { set(k, $(id).value); saveSettings(); markDirty(); scheduleAnalysis(); };
+  for (const b of $('planPrio').children) b.onclick = () => setPriority(Number(b.dataset.v));
+  $('planShow').onclick = () => { showOrder = !showOrder; paintPlanner(); view.redraw(); };
+  $('planPreview').onclick = () => previewJob();
+}
+function schedulePathStats() { clearTimeout(pathTimer); pathTimer = setTimeout(() => { try { pathStats = computePathStats(); } catch (e) { logErr('trayectorias', e); pathStats = null; } paintPathStats(); paintPlanner(); view.redraw(); }, 500); }
 function paintPathStats() {
   const p = $('pathStats'); if (!p) return;
   $('spreadOrder').checked = !!S.settings.spreadOrder; $('heatView').checked = !!S.settings.heatView;
@@ -2566,14 +2655,34 @@ function paintZoneSaving(seconds, saved, zonesOn = false) {
 }
 
 /* ------------------------------------------------------------ trabajo para la máquina */
+/** El diseño como se corta: con kerf y puentes aplicados. Devuelve el mismo objeto si no hay nada que compensar. */
+function kerfDesign(design, bed) {
+  const kerf = Number(S.settings.kerf) || 0, tabs = S.settings.tabs;
+  if (kerf > 0 || tabs?.enabled) {
+    let elements = compensateCut(design.elements, {kerf, tabs, offset: offsetRing}), images = design.images;
+    let bbox = boundsOf(elements, images);
+    // Diseño pegado a Home u otra orilla: lo que crece con el kerf (medio kerf) no cabe fuera de la cama, así que
+    // todo el trabajo se recorre esa fracción de milímetro hacia adentro en vez de dar error.
+    const dx = bbox.x < 0 ? -bbox.x : Math.min(0, bed.width - (bbox.x + bbox.width)), dy = bbox.y < 0 ? -bbox.y : Math.min(0, bed.height - (bbox.y + bbox.height));
+    if ((dx || dy) && Math.abs(dx) <= kerf / 2 + 1e-3 && Math.abs(dy) <= kerf / 2 + 1e-3) {
+      elements = elements.map((e) => ({...e, subpaths: e.subpaths.map((sp) => ({...sp, points: sp.points.map(([x, y]) => [x + dx, y + dy])}))}));
+      images = images.map((im) => ({...im, matrix: mul([1, 0, 0, 1, dx, dy], im.matrix), corners: im.corners.map(([x, y]) => [x + dx, y + dy])}));
+      bbox = boundsOf(elements, images);
+    }
+    // Lo que crece con el kerf no puede salir de la cama.
+    if (bbox.x < -1e-6 || bbox.y < -1e-6 || bbox.x + bbox.width > bed.width + 1e-6 || bbox.y + bbox.height > bed.height + 1e-6) throw Error('Con el kerf, el corte queda pegado a la orilla de la cama: deja al menos medio kerf de margen.');
+    design = {...design, elements, images, bbox, widthMm: bbox.width, heightMm: bbox.height, layers: layersOf(elements, images)};
+  }
+  return design;
+}
 async function buildJob({bed, mode, origin, profile, preview = false}) {
   let design = currentBedDesign();
   if (!design) throw Error('La hoja actual está vacía.');
-  let wireOrigin = null;
+  let wireOrigin = null, post = null;
   if (origin === 'registro') {
     if (S.settings.rotary.enabled) throw Error('El corte a registro no se usa con rotativo.');
     const fit = registro.fit();
-    design = currentBedDesign(S.sheet, {post: fit.matrix});
+    design = currentBedDesign(S.sheet, {post: post = fit.matrix});
     const b = design.bbox;
     if (b.x < 0 || b.y < 0 || b.x + b.width > bed.width || b.y + b.height > bed.height) throw Error('Con el registro, parte del trabajo queda fuera de la cama.');
     origin = 'home'; wireOrigin = 'home';
@@ -2598,23 +2707,7 @@ async function buildJob({bed, mode, origin, profile, preview = false}) {
     return f > 1 ? {...op, step: Math.ceil(op.step * f)} : op;
   })};
   // Kerf y puentes: solo en lo que se manda a la máquina (la pantalla muestra la medida real de la pieza).
-  const kerf = Number(S.settings.kerf) || 0, tabs = S.settings.tabs;
-  if (kerf > 0 || tabs?.enabled) {
-    let elements = compensateCut(design.elements, {kerf, tabs, offset: offsetRing}), images = design.images;
-    let bbox = boundsOf(elements, images);
-    // Diseño pegado a Home u otra orilla: lo que crece con el kerf (medio kerf) no cabe fuera de la cama, así que
-    // todo el trabajo se recorre esa fracción de milímetro hacia adentro en vez de dar error.
-    const dx = bbox.x < 0 ? -bbox.x : Math.min(0, bed.width - (bbox.x + bbox.width)), dy = bbox.y < 0 ? -bbox.y : Math.min(0, bed.height - (bbox.y + bbox.height));
-    if ((dx || dy) && Math.abs(dx) <= kerf / 2 + 1e-3 && Math.abs(dy) <= kerf / 2 + 1e-3) {
-      elements = elements.map((e) => ({...e, subpaths: e.subpaths.map((sp) => ({...sp, points: sp.points.map(([x, y]) => [x + dx, y + dy])}))}));
-      images = images.map((im) => ({...im, matrix: mul([1, 0, 0, 1, dx, dy], im.matrix), corners: im.corners.map(([x, y]) => [x + dx, y + dy])}));
-      bbox = boundsOf(elements, images);
-    }
-    // Lo que crece con el kerf no puede salir de la cama.
-    if (bbox.x < -1e-6 || bbox.y < -1e-6 || bbox.x + bbox.width > bed.width + 1e-6 || bbox.y + bbox.height > bed.height + 1e-6) throw Error('Con el kerf, el corte queda pegado a la orilla de la cama: deja al menos medio kerf de margen.');
-    design = {...design, elements, images, bbox, widthMm: bbox.width, heightMm: bbox.height, layers: layersOf(elements, images)};
-    plan = {...plan, assignment: fixedAssignment(design.layers).assignment};
-  }
+  const kd = kerfDesign(design, bed); if (kd !== design) { design = kd; plan = {...plan, assignment: fixedAssignment(design.layers).assignment}; }
   const placement = identityPlacement(design);
   const a = analyzePlan(design, placement, plan, bed, BIG);
   if (a.problems.length) throw Error(a.problems[0]);
@@ -2642,7 +2735,8 @@ async function buildJob({bed, mode, origin, profile, preview = false}) {
     interleave(job, job.operations.map((w) => ({op: w.sourceOp || {}})));
   }
   // Orden inteligente: pieza por pieza, de adentro hacia afuera, y por cercanía.
-  if (S.settings.smartOrder !== false) { let at = [0, 0]; for (const op of job.operations) if (op.type === 'vector' && op.paths.length) { op.paths = smartOrder(op.paths, at, {spread: !!S.settings.spreadOrder}); const l = op.paths.at(-1); at = l.closed ? l.points[0] : l.points.at(-1); } }
+  const planOpts = plannerOpts({post});
+  if (S.settings.smartOrder !== false) { let at = [0, 0]; for (const op of job.operations) if (op.type === 'vector' && op.paths.length) { op.paths = smartOrder(op.paths, at, planOpts); const l = op.paths.at(-1); at = l.closed ? l.points[0] : l.points.at(-1); } }
   Object.defineProperty(job, 'analysis', {value: a, enumerable: false});
   job.summarySeconds = a.seconds;
   if (wireOrigin) job.wireOrigin = wireOrigin;
@@ -2848,10 +2942,10 @@ function paintKerf() {
 }
 function initKerf() {
   const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
-  $('kerf').onchange = () => { S.settings.kerf = num($('kerf').value, 0, 1, 0); saveSettings(); paintKerf(); };
-  $('tabsOn').onchange = () => { S.settings.tabs = {...S.settings.tabs, enabled: $('tabsOn').checked}; saveSettings(); paintKerf(); };
-  $('tabsCount').onchange = () => { S.settings.tabs = {...S.settings.tabs, count: Math.round(num($('tabsCount').value, 1, 12, 2))}; saveSettings(); paintKerf(); };
-  $('tabsWidth').onchange = () => { S.settings.tabs = {...S.settings.tabs, width: num($('tabsWidth').value, 0.1, 5, 0.6)}; saveSettings(); paintKerf(); };
+  $('kerf').onchange = () => { S.settings.kerf = num($('kerf').value, 0, 1, 0); saveSettings(); paintKerf(); schedulePathStats(); };
+  $('tabsOn').onchange = () => { S.settings.tabs = {...S.settings.tabs, enabled: $('tabsOn').checked}; saveSettings(); paintKerf(); schedulePathStats(); };
+  $('tabsCount').onchange = () => { S.settings.tabs = {...S.settings.tabs, count: Math.round(num($('tabsCount').value, 1, 12, 2))}; saveSettings(); paintKerf(); schedulePathStats(); };
+  $('tabsWidth').onchange = () => { S.settings.tabs = {...S.settings.tabs, width: num($('tabsWidth').value, 0.1, 5, 0.6)}; saveSettings(); paintKerf(); schedulePathStats(); };
 }
 function deleteMaterial(m) {
   S.settings.materials = S.settings.materials.filter((x) => x !== m);
@@ -3438,7 +3532,7 @@ const canPress = (id) => { const b = $(id); return !!b && !b.disabled && !b.hidd
 function remoteState() {
   const L = machine.live, d = $('modal');
   return {
-    t: Date.now(), brand: S.settings.brand === 'cobre' ? 'cobre' : 'lz', accent: accentHex(S.settings.accent || 'lima'), project: S.projectPath ? S.projectPath.split(/[\\/]/).pop() : 'Proyecto sin guardar',
+    t: Date.now(), brand: S.settings.brand === 'cobre' ? 'cobre' : 'lz', accent: accentHex(accentNow()), project: S.projectPath ? S.projectPath.split(/[\\/]/).pop() : 'Proyecto sin guardar',
     pill: $('machinePill').textContent.trim(), conn: $('connTitle').textContent, connDetail: $('connDetail').textContent, msg: $('machineMsg').textContent,
     head: machine.head(), board: S.settings.board, origin: $('origin').value,
     live: L ? {frac: L.frac, text: L.text, paused: L.paused} : null,
@@ -3788,13 +3882,17 @@ function togglePanels() {
   $('tbPanels').title = on ? 'Mostrar los paneles (Tab)' : 'Ocultar los paneles (Tab)';
   setTimeout(() => view.fit(), 60);
 }
-const ACCENTS = {lima: ['#c1f542', 'Lima (como la web LZ)'], verde: ['#3ddc84', 'Verde'], azul: ['#3d8bff', 'Azul'], cian: ['#4fd8ff', 'Cian'], morado: ['#a78bfa', 'Morado'], rosa: ['#ff5fa2', 'Rosa'], rojo: ['#ff5252', 'Rojo'], naranja: ['#ff8a3d', 'Naranja'], dorado: ['#e2c275', 'Dorado'], ninguno: ['#f5f5f4', 'Sin color (blanco y negro)']};
+const ACCENTS = {ambar: ['#f0a43a', 'Ámbar (LZ Pro)'], lima: ['#c1f542', 'Lima (como la web LZ)'], verde: ['#3ddc84', 'Verde'], azul: ['#3d8bff', 'Azul'], cian: ['#4fd8ff', 'Cian'], morado: ['#a78bfa', 'Morado'], rosa: ['#ff5fa2', 'Rosa'], rojo: ['#ff5252', 'Rojo'], naranja: ['#ff8a3d', 'Naranja'], dorado: ['#e2c275', 'Dorado'], ninguno: ['#f5f5f4', 'Sin color (blanco y negro)']};
 const accentHex = (v) => ACCENTS[v]?.[0] || (/^#[0-9a-f]{6}$/i.test(v || '') ? v : ACCENTS.lima[0]);
 /** En tema claro el acento se oscurece para que se lea sobre blanco. */
-function applyAccent(v = S.settings.accent || 'lima') {
+/** Cada interfaz recuerda su propio color: LZ Pro empieza en ámbar y la clásica conserva el que ya tenías. */
+const accentNow = () => (uiV3() ? S.settings.accentV3 || 'ambar' : S.settings.accent || 'lima');
+function applyAccent(v = accentNow(), v3 = uiV3()) {
+  setLayoutV3(v3);
   const light = S.settings.theme === 'light', hex = accentHex(v), root = document.documentElement;
   const dark = (h, k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(h.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
-  if (S.settings.brand === 'cobre') { root.style.removeProperty('--hi'); delete root.dataset.accent; return; }
+  if (v3 && v === 'ambar') { root.style.removeProperty('--hi'); root.style.removeProperty('--on-hi'); delete root.dataset.accent; return; } // el ámbar ya viene afinado en lz3.css
+  if (!v3 && S.settings.brand === 'cobre') { root.style.removeProperty('--hi'); delete root.dataset.accent; return; }
   root.dataset.accent = v === 'ninguno' ? 'ninguno' : 'custom';
   const hi = v === 'ninguno' ? (light ? '#111111' : '#f5f5f4') : light ? dark(hex, 0.55) : hex;
   root.style.setProperty('--hi', hi);
@@ -4104,16 +4202,19 @@ async function openSettings() {
   const styleSel = el('select'); styleSel.append(new Option('LZ Studio · negro y blanco', 'lz'), new Option('Cobre · naranja', 'cobre')); styleSel.value = s.brand === 'cobre' ? 'cobre' : 'lz';
   styleSel.onchange = () => { document.documentElement.dataset.brand = styleSel.value; }; // se ve al momento
   const lst = el('label', '', 'Estilo de la app'); lst.append(styleSel);
+  const uiSel = el('select'); uiSel.append(new Option('LZ Pro (nueva)', 'v3'), new Option('Clásica', 'classic')); uiSel.value = s.ui === 'classic' ? 'classic' : 'v3';
+  uiSel.onchange = () => { const v3 = uiSel.value !== 'classic'; accPick = v3 ? s.accentV3 || 'ambar' : s.accent || 'lima'; applyAccent(accPick, v3); paintSw(); lst.hidden = v3; }; // se ve al momento
+  const lui = el('label', '', 'Interfaz'); lui.append(uiSel);
   // Color de acento: muestras rápidas o cualquier color con el selector. Se ve al momento.
-  let accPick = s.accent || 'lima';
+  let accPick = accentNow();
   const lacc = el('div', 'acc-box'); lacc.append(el('span', 'acc-lbl', 'Color de acento (líneas y detalles)'));
   const sw = el('div', 'acc-sw'), custom = el('input'); custom.type = 'color'; custom.title = 'Cualquier color';
   custom.value = /^#[0-9a-f]{6}$/i.test(accPick) ? accPick : accentHex(accPick);
   const paintSw = () => { for (const b of sw.querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === accPick); custom.classList.toggle('on', /^#/.test(accPick) && !ACCENTS[accPick]); };
-  for (const [k, [hex, name]] of Object.entries(ACCENTS)) { const b = el('button'); b.type = 'button'; b.dataset.v = k; b.title = name; b.style.background = k === 'ninguno' ? 'linear-gradient(135deg,#f5f5f4 50%,#111 50%)' : hex; b.onclick = () => { accPick = k; applyAccent(k); paintSw(); }; sw.append(b); }
-  custom.oninput = () => { accPick = custom.value; applyAccent(accPick); paintSw(); };
+  for (const [k, [hex, name]] of Object.entries(ACCENTS)) { const b = el('button'); b.type = 'button'; b.dataset.v = k; b.title = name; b.style.background = k === 'ninguno' ? 'linear-gradient(135deg,#f5f5f4 50%,#111 50%)' : hex; b.onclick = () => { accPick = k; applyAccent(k, uiSel.value !== 'classic'); paintSw(); }; sw.append(b); }
+  custom.oninput = () => { accPick = custom.value; applyAccent(accPick, uiSel.value !== 'classic'); paintSw(); };
   sw.append(custom); lacc.append(sw); paintSw();
-  const grid = el('div', 'grid2'); grid.append(lw, lh, lr, lc, lsv, lim, lst);
+  const grid = el('div', 'grid2'); grid.append(lw, lh, lr, lc, lsv, lim, lui, lst); lst.hidden = uiV3();
   const adv = el('div', 'adv');
   const chk = (label, val, title = '') => { const l = el('label', 'check'); const i = el('input'); i.type = 'checkbox'; i.checked = !!val; l.title = title; l.append(i, document.createTextNode(' ' + label)); return [l, i]; };
   const [lUnlock, iUnlock] = chk('Al terminar un trabajo, desbloquear el riel (para mover el cabezal o la pieza a mano)', s.unlockAfterJob, 'Suelta los motores al terminar. Para el siguiente trabajo haz Home o usa «Posición actual».');
@@ -4137,7 +4238,7 @@ async function openSettings() {
   const r = await modal('Ajustes de la máquina', body, [{label: 'Cancelar', value: 'no'}, {label: 'Guardar', value: 'yes', kind: 'primary'}]);
   if (r === 'restore') { restoreSettings(); applyTheme(); return; }
   if (r !== 'yes') { applyTheme(); return; }
-  s.brand = styleSel.value; s.accent = accPick;
+  s.brand = styleSel.value; s.ui = uiSel.value; if (uiV3()) s.accentV3 = accPick; else s.accent = accPick; applyTheme();
   const W = Number(w.value), H = Number(h.value);
   if (!(W >= 50 && W <= 2500 && H >= 50 && H <= 2500)) { toast('Medidas entre 50 y 2500 mm.', 'warn'); return; }
   s.bed = {width: W, height: H};
@@ -4259,6 +4360,9 @@ async function boot() {
   // Pantalla de inicio con el logo: se desvanece en cuanto la app está lista (máximo ~1 s).
   setTimeout(() => { const sp = $('splash'); if (!sp) return; sp.classList.add('out'); setTimeout(() => sp.remove(), 500); }, 650);
   // Simulación en vivo del trabajo (solo dibujo: nunca habla con la máquina).
+  // LZ Pro: nada flota sobre la mesa al empezar; la simulación queda como botón (una sola vez, luego manda lo que elijas)
+  const v3SimDefault = () => { if (uiV3() && !S.settings.v3SimInit) { S.settings.v3SimInit = true; S.settings.liveSim = {...(S.settings.liveSim || {speed: 'auto'}), open: false}; saveSettings(); liveSim?.refresh?.(); } };
+  v3SimDefault();
   liveSim = createLiveSim({
     host: $('canvasWrap'), settings: () => S.settings, save: saveSettings, fmtTime,
     icon: (n) => ICONS[n] ? `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>` : '',
@@ -4324,7 +4428,8 @@ async function boot() {
   $('lookSel').value = S.settings.look || 'auto';
   $('lookSel').onchange = () => { S.settings.look = $('lookSel').value; saveSettings(); view.redraw(); paintQuickMaterials(); };
   $('engraveZones').onchange = () => { if (rotaryOn()) { paintRotaryLock(); toast(ROTARY_LOCK_MSG, 'info', 5000); return; } S.settings.engraveZones = $('engraveZones').checked; saveSettings(); scheduleAnalysis(); };
-  $('smartOrder').onchange = () => { S.settings.smartOrder = $('smartOrder').checked; saveSettings(); };
+  $('smartOrder').onchange = () => { S.settings.smartOrder = $('smartOrder').checked; saveSettings(); schedulePathStats(); };
+  initPlanner();
   // Diseño: editor de vectores (se arma la primera vez que se abre).
   let studio = null;
   const getStudio = () => (studio ||= initStudio({lz, toast, modal, svgDpi: () => 96,
@@ -4354,7 +4459,7 @@ async function boot() {
   try {
     // Se queda la copia más reciente (el almacenamiento interno puede no alcanzar a guardarse si Windows cierra la app de golpe).
     const t = await lz.prefs?.load(), file = t ? JSON.parse(t) : null, local = localStorage.getItem(SETTINGS_KEY) ? S.settings : null;
-    if (file && (!local || (file.savedAt || 0) > (local.savedAt || 0))) { S.settings = mergeSettings(file); ensureMaterials(); saveSettings(); paintFields(); machine.paint(); refreshAll(); }
+    if (file && (!local || (file.savedAt || 0) > (local.savedAt || 0))) { S.settings = mergeSettings(file); ensureMaterials(); saveSettings(); paintFields(); machine.paint(); refreshAll(); applyTheme(); v3SimDefault(); }
     else saveSettings(); // crea o pone al día la copia en archivo
   } catch {}
   // Último trabajo: se abre solo (o se pregunta, según Ajustes). Solo se muestra; nunca se envía a la máquina.
@@ -4493,5 +4598,5 @@ function devBridge() {
     session: {save: async (t) => { session = t; }, load: async () => null}, app: {onBeforeClose() {}, close() {}, version: async () => 'dev'}};
 }
 
-window.__lznest = {runRemote, dlg: {textDialog, openSettings, traceDialog, offsetDialog, arrayDialog, probetaDialog, quoteDialog, orderDialog, cameraCalibrate, cameraToggle}, S, paintSelection: () => paintSelection(), selBounds: () => selectionBounds(), importFiles, startNesting, buildJob, machine, applyRemote, offcuts, useOffcut, offcutAfterJob, toggleLock, seriesDialog, seriesTrackDialog, seriesAfterJob, activeRun, problems, view, serialize, load, copySelection, pasteClip, compensate: compensateCut, setLive: (v) => { liveOverride = v; }};
+window.__lznest = {runRemote, dlg: {textDialog, openSettings, traceDialog, offsetDialog, arrayDialog, probetaDialog, quoteDialog, orderDialog, cameraCalibrate, cameraToggle}, S, paintSelection: () => paintSelection(), selBounds: () => selectionBounds(), importFiles, startNesting, buildJob, machine, applyRemote, offcuts, useOffcut, offcutAfterJob, toggleLock, seriesDialog, seriesTrackDialog, seriesAfterJob, activeRun, problems, view, pathStats: () => pathStats, serialize, load, copySelection, pasteClip, compensate: compensateCut, setLive: (v) => { liveOverride = v; }};
 boot();

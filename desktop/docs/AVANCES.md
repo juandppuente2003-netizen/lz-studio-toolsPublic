@@ -177,3 +177,13 @@ Pruebas: `test/fiber.test.mjs` (en `npm test`), `connectors/fiber/test_fiber_bri
 material, cuadro de 50 mm). K40: e2e-rotary-lock y etapa 2 siguen OK.
 🟡 Nada probado con la máquina real (no ha llegado). Pendiente Fase 2: driver WinUSB, conectar, luz roja, orientación,
    cuadro de 50 mm, paro; Fase 3: calibrar rotativo con termos de 20 y 30 oz; Fase 4: probar materiales con la matriz.
+
+## Interfaz LZ Pro y orden de corte · 2.2.0
+✅ `renderer/lz3.css` (tokens, controles, paneles), `lz3-layout.js` (solo mueve elementos existentes; reversible),
+   `lz3-panel.js` (tabla de capas y ayudas «?»), `lz3-rulers.js` (reglas fijas). Todo vive bajo `<html class="v3">`.
+✅ Ajustes › Interfaz: LZ Pro (por defecto) o Clásica. Cada una guarda su color (`accentV3` / `accent`).
+✅ Orden de corte: `smartOrder(paths, origen, {route, start, dir, prioOf, trace})`. Sin opciones el resultado es idéntico
+   al de 2.1.0 (comparado en 600 casos al azar). La prioridad se guarda en la pieza (`inst.prio`).
+✅ El orden que se ve en la mesa sale de las mismas trayectorias que el trabajo final, con kerf y puentes incluidos.
+✅ Pruebas: `test/planner.test.mjs` (en `npm test`) y `test/e2e-lzpro.mjs` (22). Etapas 1–6, rotativo y fibra OK en simulación.
+🟡 Sin probar en la K40 real: las opciones nuevas de recorrido, inicio y sentido (la primera vez, en una pieza de descarte).

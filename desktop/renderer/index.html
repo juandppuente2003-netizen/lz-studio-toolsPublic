@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="studio/studio.css">
 <link rel="stylesheet" href="modern.css">
 <link rel="stylesheet" href="brand-lz.css">
+<link rel="stylesheet" href="lz3.css">
 <link rel="icon" href="data:,">
 </head>
 <body data-view="nest">
@@ -311,7 +312,7 @@
           <div class="meta js-meta"></div>
         </div>
       </div>
-      <details class="sec card"><summary><span data-icon="sliders-horizontal"></span>Kerf, puentes y orden</summary>
+      <details class="sec card"><summary><span data-icon="sliders-horizontal"></span>Kerf, puentes y grabado</summary>
         <div class="kerf-box">
           <label title="Ancho de la línea que quema el láser. Las piezas salen a medida: los contornos crecen la mitad y los huecos se encogen la mitad.">Kerf (mm)<input type="number" id="kerf" min="0" max="1" step="0.01"></label>
           <label class="check" title="Tramos sin cortar para que las piezas no se caigan ni se muevan durante el corte"><input type="checkbox" id="tabsOn"> Dejar puentes</label>
@@ -323,6 +324,17 @@
         <label class="check" title="Si el grabado tiene partes separadas (un logo y un nombre), graba una completa y luego la otra."><input type="checkbox" id="engraveParts"> Grabar por partes (logo, luego nombre)</label>
         <label class="check" title="Parte el grabado en columnas para que el láser no barra los huecos entre figuras. Solo se usa si ahorra tiempo."><input type="checkbox" id="engraveZones"> Grabar por zonas (no barre los huecos)</label>
         <p class="note rotary-lock-note" id="rotaryLockNote" hidden>Rotativo activo: «por partes» y «por zonas» quedan apagadas para que el grabado salga completo, de arriba a abajo, sin regresar el objeto.</p>
+      </details>
+      <details class="sec card" id="secOrder"><summary>Orden de corte</summary>
+        <div class="plan-form">
+          <label>Recorrido<select id="planRoute" title="En qué orden se visitan las piezas. Lo de adentro de una pieza siempre se corta antes que su contorno.">
+            <option value="near">Por cercanía</option><option value="short">El más corto (optimizado)</option><option value="rows">Por filas</option><option value="cols">Por columnas</option><option value="spread">Alternado, reparte el calor</option><option value="file">Como viene en el archivo</option></select></label>
+          <label>Inicio del contorno<select id="planStart" title="Dónde entra el láser en cada contorno cerrado. En una esquina la marca de entrada se nota menos."><option value="near">Punto más cercano</option><option value="corner">En una esquina</option></select></label>
+          <label>Sentido<select id="planDir" title="Hacia dónde gira el corte en los contornos cerrados"><option value="any">Como está dibujado</option><option value="cw">Horario</option><option value="ccw">Antihorario</option></select></label>
+          <div class="plan-row"><span>Pieza elegida</span><span class="seg" id="planPrio" role="group" aria-label="Prioridad de la pieza elegida"><button type="button" data-v="-1">Primero</button><button type="button" data-v="0">Normal</button><button type="button" data-v="1">Al final</button></span></div>
+        </div>
+        <p class="plan-stats" id="planStats"></p>
+        <div class="row gap"><button class="btn small" type="button" id="planShow">Ver orden en la mesa</button><button class="btn small" type="button" id="planPreview">Vista previa</button></div>
       </details>
       <details class="sec card" id="secReview" open><summary><span data-icon="scan-line"></span>Revisión del diseño <small class="rv-count" id="reviewCount"></small></summary>
         <div class="review-list" id="reviewList"></div>

@@ -201,8 +201,47 @@ const boxOf = (pts) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = 
  * Pieza por pieza: todo lo que está dentro de un contorno (de lo más profundo a lo de afuera) se corta antes que
  * ese contorno, y las piezas se recorren por cercanía. Así una pieza nunca se suelta antes de terminar sus huecos,
  * y el cabezal no cruza la hoja de ida y vuelta. Cada anillo empieza en su vértice más cercano.
+ * Planificador de corte (opcional; sin opciones el resultado es el de siempre):
+ *  - route: 'near' (por cercanía) · 'short' (prueba varios recorridos y se queda con el más corto) · 'rows' · 'cols'
+ *  - start: 'near' · 'corner' (el corte arranca en una esquina, donde la marca de entrada se nota menos)
+ *  - dir: 'any' · 'cw' · 'ccw' (sentido de los contornos cerrados)
+ *  - prioOf(path) → -1 primero, 0 normal, 1 al final (por pieza completa; lo de adentro siempre va antes)
+ *  - trace: arreglo donde se anota a qué pieza (grupo) pertenece cada trayectoria, para numerar la vista
  */
-export function smartOrder(paths, origin = [0, 0], {spread = false} = {}) {
+export function smartOrder(paths, origin = [0, 0], opts = {}) {
+  const {route = 'near', spread = false} = opts;
+  if (route !== 'short' || spread) return orderOnce(paths, origin, opts);
+  // «Más corto»: se construyen varios recorridos completos y solo se cambia el de cercanía si alguno de verdad viaja menos.
+  let best = null;
+  const attempt = (o) => { const trace = [], out = orderOnce(paths, origin, {...opts, ...o, trace}), L = travelOf(out, origin); if (!best || L < best.L - 1e-6) best = {out, L, trace}; return trace; };
+  const seq = (trace) => [...new Set(trace.map((t) => t.root))];
+  const near = seq(attempt({route: 'near'})), rows = seq(attempt({route: 'rows'})), cols = seq(attempt({route: 'cols'}));
+  if (near.length > 2 && near.length <= 400) for (const base of [near, rows, cols]) attempt({route: 'near', sequence: twoOpt(base, origin)});
+  if (opts.trace) opts.trace.push(...best.trace);
+  return best.out;
+}
+/** Mejora una secuencia de piezas (por el centro de su contorno) quitando cruces: 2-opt con límite de vueltas. */
+function twoOpt(roots, origin) {
+  const c = roots.map((r) => { const b = boxOf(r.points); return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]; }), idx = roots.map((_, i) => i), n = idx.length;
+  const at = (i) => (i < 0 ? origin : c[idx[i]]);
+  for (let round = 0, better = true; better && round < 30; round++) {
+    better = false;
+    for (let i = 0; i < n - 1; i++) for (let j = i + 1; j < n; j++) {
+      const before = dist2(at(i - 1), at(i)) + (j + 1 < n ? dist2(at(j), at(j + 1)) : 0), after = dist2(at(i - 1), at(j)) + (j + 1 < n ? dist2(at(i), at(j + 1)) : 0);
+      if (after < before - 1e-9) { for (let a = i, b = j; a < b; a++, b--) [idx[a], idx[b]] = [idx[b], idx[a]]; better = true; }
+    }
+  }
+  return idx.map((i) => roots[i]);
+}
+const TURN = Math.cos(35 * Math.PI / 180);
+/** Vértices con quiebre de más de 35° (una curva fina no cuenta como esquina). */
+function corners(pts) {
+  const n = pts.length, out = [];
+  for (let i = 0; i < n; i++) { const a = pts[(i + n - 1) % n], b = pts[i], c = pts[(i + 1) % n], u = [b[0] - a[0], b[1] - a[1]], v = [c[0] - b[0], c[1] - b[1]], l = Math.hypot(...u) * Math.hypot(...v); if (l > 1e-9 && (u[0] * v[0] + u[1] * v[1]) / l < TURN) out.push(i); }
+  return out;
+}
+const clockwise = (pts) => { let s = 0; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; s += a[0] * b[1] - b[0] * a[1]; } return s > 0; }; // Y hacia abajo
+function orderOnce(paths, origin, {spread = false, route = 'near', start = 'near', dir = 'any', prioOf = null, trace = null, sequence = null} = {}) {
   const items = paths.map((p, i) => ({p, i, box: boxOf(p.points), closed: !!p.closed && p.points.length > 2}));
   for (const it of items) {
     let parent = null;
@@ -223,17 +262,29 @@ export function smartOrder(paths, origin = [0, 0], {spread = false} = {}) {
   let at = origin;
   const take = (it) => {
     let pts = it.p.points;
-    if (it.closed) { let k = 0, best = Infinity; pts.forEach((v, j) => { const d = dist2(at, v); if (d < best) { best = d; k = j; } }); if (k) pts = [...pts.slice(k), ...pts.slice(0, k)]; }
+    if (it.closed) {
+      let k = 0, best = Infinity; const only = start === 'corner' ? corners(pts) : [], can = only.length ? new Set(only) : null;
+      pts.forEach((v, j) => { if (can && !can.has(j)) return; const d = dist2(at, v); if (d < best) { best = d; k = j; } }); if (k) pts = [...pts.slice(k), ...pts.slice(0, k)];
+      if (dir !== 'any' && clockwise(pts) !== (dir === 'cw')) pts = [pts[0], ...pts.slice(1).reverse()];
+    }
     else if (dist2(at, pts.at(-1)) < dist2(at, pts[0])) pts = pts.slice().reverse();
-    out.push({...it.p, points: pts}); at = it.closed ? pts[0] : pts.at(-1);
+    out.push({...it.p, points: pts}); trace?.push({root: root(it).p, path: out.at(-1)}); at = it.closed ? pts[0] : pts.at(-1);
   };
-  const rest = [...groups.entries()], recent = [];
+  const all = [...groups.entries()], recent = [];
   const centerOf = (list) => { let x = 0, y = 0; for (const it of list) { x += (it.box.x0 + it.box.x1) / 2; y += (it.box.y0 + it.box.y1) / 2; } return [x / list.length, y / list.length]; };
+  // Prioridad de la pieza completa: primero → normal → al final.
+  const prio = prioOf ? new Map(all.map(([r]) => [r, prioOf(r.p) || 0])) : null;
+  const buckets = prio ? [-1, 0, 1].map((k) => all.filter(([r]) => prio.get(r) === k)).filter((b) => b.length) : [all];
+  for (const rest of buckets) {
+  if (sequence) { const pos = new Map(sequence.map((p, i) => [p, i])); rest.sort((a, b) => pos.get(a[0].p) - pos.get(b[0].p)); }
+  else if ((route === 'rows' || route === 'cols') && !spread) lanes(rest, route === 'rows', centerOf);
+  const fixed = !spread && (!!sequence || route === 'rows' || route === 'cols');
   while (rest.length) {
     // Siguiente pieza: la que tenga algo más cerca del cabezal. Con «spread» (repartir el calor): la que quede más
     // lejos de las últimas piezas cortadas; dentro de cada pieza se respeta lo de adentro antes que el contorno.
     let bi = 0, bd = Infinity;
-    if (spread && recent.length) { let best = -1; rest.forEach(([, list], i) => { const c = centerOf(list), d = Math.min(...recent.map((r) => dist2(c, r))); if (d > best) { best = d; bi = i; } }); }
+    if (fixed) bi = 0;
+    else if (spread && recent.length) { let best = -1; rest.forEach(([, list], i) => { const c = centerOf(list), d = Math.min(...recent.map((r) => dist2(c, r))); if (d > best) { best = d; bi = i; } }); }
     else rest.forEach(([, list], i) => { for (const it of list) for (const v of [it.p.points[0], it.p.points.at(-1)]) { const d = dist2(at, v); if (d < bd) { bd = d; bi = i; } } });
     if (spread) { recent.push(centerOf(rest[bi][1])); if (recent.length > 3) recent.shift(); }
     const [, list] = rest.splice(bi, 1)[0];
@@ -244,7 +295,16 @@ export function smartOrder(paths, origin = [0, 0], {spread = false} = {}) {
       while (lv.length) { let k = 0, kd = Infinity; lv.forEach((it, j) => { const dd = Math.min(...it.p.points.map((v) => dist2(at, v))); if (dd < kd) { kd = dd; k = j; } }); take(lv.splice(k, 1)[0]); }
     }
   }
+  }
   return out;
+}
+/** Ordena las piezas por filas (o columnas) en zigzag: útil con aire asistido, material largo o rotativo. */
+function lanes(list, rows, centerOf) {
+  const it = list.map((g) => { const c = centerOf([g[0]]), b = g[0].box; return {g, main: rows ? c[1] : c[0], side: rows ? c[0] : c[1], size: rows ? b.y1 - b.y0 : b.x1 - b.x0}; }).sort((a, b) => a.main - b.main);
+  const tol = Math.max(0.5, it.map((x) => x.size).sort((a, b) => a - b)[it.length >> 1] / 2 || 0.5), bands = [];
+  for (const x of it) { const l = bands.at(-1); if (l && x.main - l[0].main <= tol) l.push(x); else bands.push([x]); }
+  bands.forEach((b, i) => b.sort((a, c) => (i % 2 ? c.side - a.side : a.side - c.side)));
+  list.splice(0, list.length, ...bands.flat().map((x) => x.g));
 }
 export function travelOf(paths, origin = [0, 0]) { let at = origin, L = 0; for (const p of paths) { if (!p.points.length) continue; L += dist2(at, p.points[0]); at = p.closed ? p.points[0] : p.points.at(-1); } return L; }
 

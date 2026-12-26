@@ -48,12 +48,14 @@ export function openPreview({job, analysis, bed, onClose, pick = null}) {
     <button class="btn" data-a="play">▶ Reproducir</button>
     <select data-a="speed"><option value="1">×1 (real)</option><option value="4">×4</option><option value="16" selected>×16</option><option value="64">×64</option><option value="256">×256</option></select>
     <label class="check small"><input type="checkbox" data-a="travel" checked> Ver viajes</label>
+    <label class="check small" title="Número de cada trayectoria, donde entra el láser"><input type="checkbox" data-a="nums" checked> Ver orden</label>
     <button class="btn" data-a="end">Ver terminado</button>
     <span class="pv-zoom"><button class="btn icon" data-a="zout" title="Alejar (rueda del ratón)">−</button><span data-a="zlabel">100%</span><button class="btn icon" data-a="zin" title="Acercar (rueda del ratón)">+</button><button class="btn" data-a="zpiece" title="Encuadrar el trabajo">Pieza</button><button class="btn" data-a="zfit" title="Ver toda la cama (doble clic)">Cama</button></span>
     <button class="btn primary" data-a="close">Cerrar</button></div>
     <canvas class="pv-canvas"></canvas>
     <div class="pv-foot"><input type="range" min="0" max="1000" value="0" data-a="seek"><span class="pv-time"></span></div>
     <div class="pv-legend"><span><i style="background:${COLORS.raster}"></i>Grabado</span><span><i style="background:${COLORS.engrave}"></i>Marcado</span><span><i style="background:${COLORS.cut}"></i>Corte</span><span><i class="dash"></i>Viaje sin láser</span><span>El tiempo es aproximado (viajes a ${TRAVEL} mm/s).</span></div>`;
+  if (pick) wrap.querySelector('[data-a=nums]').checked = false;
   if (pick) {
     // Continuar un trabajo: el usuario mueve la barra hasta donde de verdad llegó el láser en su material.
     wrap.classList.add('pv-pick');
@@ -66,6 +68,9 @@ export function openPreview({job, analysis, bed, onClose, pick = null}) {
   const cv = wrap.querySelector('canvas'), ctx = cv.getContext('2d'), q = (a) => wrap.querySelector(`[data-a=${a}]`);
   const images = new Map();
   for (const s of segs) if (s.raster && !images.has(s.raster.png)) { const im = new Image(); im.onload = () => draw(); im.src = 'data:image/png;base64,' + s.raster.png; images.set(s.raster.png, im); }
+  const starts = segs.filter((s) => s.path && s.pass === 0);
+  { const sum = (f) => segs.filter(f).reduce((a, s) => a + (s.len ?? dist(s.from, s.to)), 0) / 1000, cut = sum((s) => s.kind === 'cut'), eng = sum((s) => s.kind === 'engrave'), tr = sum((s) => s.kind === 'travel');
+    wrap.querySelector('.pv-legend').insertAdjacentHTML('beforeend', `<span class="pv-sum">${starts.length ? `${starts.length} trayectorias · ` : ''}${cut ? `corte ${cut.toFixed(2)} m · ` : ''}${eng ? `marcado ${eng.toFixed(2)} m · ` : ''}viajes ${tr.toFixed(2)} m</span>`); }
   let now = pick ? Math.max(0, Math.min(total, pick.t || 0)) : 0, playing = false, last = 0, raf = 0;
   const fmt = (s) => s < 60 ? `${s.toFixed(0)} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;
   function size() { const r = cv.getBoundingClientRect(), k = devicePixelRatio || 1; cv.width = r.width * k; cv.height = r.height * k; draw(); }
@@ -81,9 +86,9 @@ export function openPreview({job, analysis, bed, onClose, pick = null}) {
     q('zlabel').textContent = Math.round(vz * 100) + '%'; draw();
   }
   function draw() {
-    const {W, H, z0, ox0, oy0} = base();
+    const {W, H, z0, ox0, oy0, k: b0} = base();
     const z = z0 * vz, ox = ox0 + vx, oy = oy0 + vy;
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#0b0e12'; ctx.fillRect(0, 0, W, H);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = document.documentElement.classList.contains('v3') ? getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() : '#0b0e12'; ctx.fillRect(0, 0, W, H);
     ctx.setTransform(z, 0, 0, z, ox, oy);
     const px = 1 / z;
     ctx.fillStyle = '#ece6da'; ctx.fillRect(0, 0, bed.width, bed.height);
@@ -111,6 +116,16 @@ export function openPreview({job, analysis, bed, onClose, pick = null}) {
       ctx.strokeStyle = COLORS[s.kind]; ctx.lineWidth = (s.kind === 'cut' ? 2 : 1.6) * px;
       head = partial(s.path, s.len * f);
     }
+    if (q('nums').checked) {
+      // Un número por trayectoria (primera pasada). Los que se encimarían a este zoom se omiten: acércate para verlos.
+      const put = [], g = 17 * b0 * px; ctx.font = `600 ${10.5 * b0 * px}px "Inter LZ", "Segoe UI", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (const [i, s] of starts.entries()) {
+        const [x, y] = s.path[0]; if (put.some((o) => Math.abs(o[0] - x) < g && Math.abs(o[1] - y) < g)) continue; put.push([x, y]);
+        const t = String(i + 1), h = 15 * b0 * px, w = Math.max(h, ctx.measureText(t).width + 7 * b0 * px);
+        ctx.globalAlpha = s.t0 <= now ? 1 : .55; ctx.fillStyle = COLORS[s.kind]; ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = b0 * px; ctx.stroke(); ctx.fillStyle = '#fff'; ctx.fillText(t, x, y + .5 * b0 * px);
+      }
+      ctx.globalAlpha = 1;
+    }
     // Cabezal.
     ctx.fillStyle = '#e2582c'; ctx.beginPath(); ctx.arc(head[0], head[1], 4 * px, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = 'rgba(226,88,44,.55)'; ctx.lineWidth = px; ctx.beginPath(); ctx.arc(head[0], head[1], 9 * px, 0, Math.PI * 2); ctx.stroke();
@@ -133,7 +148,7 @@ export function openPreview({job, analysis, bed, onClose, pick = null}) {
   q('play').onclick = () => { playing = !playing; if (now >= total) now = 0; q('play').textContent = playing ? '❚❚ Pausa' : '▶ Reproducir'; last = 0; if (playing) raf = requestAnimationFrame(tick); };
   q('end').onclick = () => { playing = false; now = total; q('play').textContent = '▶ Reproducir'; draw(); };
   q('seek').oninput = () => { now = Number(q('seek').value) / 1000 * total; draw(); };
-  q('travel').onchange = draw;
+  q('travel').onchange = q('nums').onchange = draw;
   // Encuadrar el trabajo (lo que se quema), no toda la cama.
   q('zpiece').onclick = () => {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
