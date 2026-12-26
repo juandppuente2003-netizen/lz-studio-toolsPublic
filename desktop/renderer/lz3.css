@@ -128,9 +128,6 @@
 :root.v3.v3.v3 dialog h2, :root.v3.v3.v3 dialog .modal-title { font-size: 14px; font-weight: 600; }
 :root.v3.v3.v3 .toasts { right: 14px; left: auto; bottom: 34px; transform: none; align-items: flex-end; }
 :root.v3.v3.v3 .toast { background: var(--panel); border: 1px solid var(--line2); border-radius: 6px; box-shadow: var(--pop-shadow); color: var(--text); font-size: var(--fs); padding: 8px 12px; max-width: 380px; }
-:root.v3.v3.v3 .toast.warn { border-left: 3px solid var(--warn); border-radius: 0 6px 6px 0; }
-:root.v3.v3.v3 .toast.ok { border-left: 3px solid var(--ok); border-radius: 0 6px 6px 0; }
-:root.v3.v3.v3 .toast.bad, :root.v3.v3.v3 .toast.err { border-left: 3px solid var(--bad); border-radius: 0 6px 6px 0; }
 
 /* ------------------------------------------------------------ paneles */
 :root.v3.v3.v3 .panel { background: var(--panel); border-color: var(--line); }
