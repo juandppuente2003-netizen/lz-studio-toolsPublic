@@ -37,4 +37,9 @@ for (const c of Object.values(TERMOS)) { const k = layCup(c, 128), z = []; for (
 assert.ok(designBase(TERMOS.yeti30, {mount: 'four', dx: 100, dy: 60}).errors.length); assert.equal(designBase(TERMOS.yeti30, {mount: 'four', dx: 150, dy: 160}).errors.length, 0); assert.equal(designBase(TERMOS.yeti30, {mount: 'four', dx: 250, dy: 100}).errors.length, 0); assert.ok(designBase(TERMOS.yeti30, {top: 105}).errors.length);
 { const g = designBase(TERMOS.yeti20, {mount: 'grid', pitchX: 50, pitchY: 50}).info; assert.equal(g.dx % 50, 0); assert.equal(g.dy % 50, 0); }
 for (const p of testStrip(3)) assert.ok(!p.rings.some(selfX)); assert.match(platesToSvg(testStrip(3)), /mm"/);
+// Kerf: por fuera crece y por dentro cierra, en todas las piezas. Si no se puede compensar, avisa en vez de callarse.
+{ const fs = await import('node:fs'), vm = await import('node:vm'); const mod = {exports: {}}; vm.runInThisContext('(function(module,exports,window,self){' + fs.readFileSync(new URL('../renderer/vendor/clipper.js', import.meta.url), 'utf8') + '\n})')(mod, mod.exports, globalThis, globalThis); globalThis.ClipperLib ||= mod.exports;
+  const {offsetRing} = await import('../renderer/design.js'), w = (r, k) => Math.max(...r.map((q) => q[k])) - Math.min(...r.map((q) => q[k])); let k = 0;
+  for (const c of Object.values(TERMOS)) for (const p of [...designBase(c).plates, ...testStrip(3)]) { p.rings.forEach((r, i) => { const o = offsetRing(r, (i ? -1 : 1) * 0.075); for (const a of [0, 1]) assert.ok(Math.abs(w(o, a) - w(r, a) - (i ? -0.15 : 0.15)) < 0.02, `${p.id} contorno ${i}`); k++; }); platesToSvg([p], {kerf: 0.15, offset: offsetRing}); }
+  assert.ok(k > 120); assert.throws(() => platesToSvg(testStrip(3), {kerf: 0.15, offset: () => null}), /kerf/); }
 console.log(`base para termo: ${n} diseños sin cruces; armado desde arriba, apoyos, topes y agujeros OK`);
