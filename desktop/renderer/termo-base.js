@@ -73,7 +73,7 @@ export function mountHoles(o, half) {
 export function designBase(cupSize, options = {}) {
   const o = {...BASE_DEFAULTS, ...options}, t = o.t, errors = [], warnings = [], cup = layCup(cupSize, o.top), {L} = cup, plates = [];
   const Rmax = Math.max(cupSize.mouth, cupSize.mid, cupSize.base) / 2, Rmin = Math.min(cupSize.mouth, cupSize.mid, cupSize.base) / 2;
-  const layers = t < 4.5 ? 2 : 1, zb = layers * t, fit = o.fit, slotFit = fit + 0.1; // las ranuras cerradas no ceden: un poco más de holgura
+  const layers = t < 4.5 ? 2 : 1, zb = layers * t, fit = o.fit, slotFit = o.slotFit ?? fit + 0.1; // las ranuras cerradas no ceden: un poco más de holgura
   const half = Rmax + 10, ys = Math.min(34, Math.max(16, Rmin * 0.8)), pair = t < 4.5 ? 2 : 1;
 
   /* Costillas: dónde y de qué tipo. Se numeran del fondo a la boca. */

@@ -3328,6 +3328,11 @@ const BOX_FIELDS = [
   ['thickness', 'Grosor del material', 1, 20, 0.1], ['kerf', 'Kerf (ancho del corte)', 0, 1, 0.01],
   ['clearance', 'Holgura de unión (dientes)', 0, 0.5, 0.05], ['slotFit', 'Holgura de ranuras (base, rieles)', 0, 1, 0.05], ['finger', 'Largo del diente', 2, 150, 1],
 ];
+// La base para termo se calcula con las medidas del termo, no con ancho × fondo × alto.
+const TERMOBASE_FIELDS = [
+  ['tbMouth', 'Boca del termo', 40, 160, 0.1], ['tbMid', 'A la mitad', 40, 160, 0.1], ['tbBase', 'Fondo del termo', 40, 160, 0.1], ['tbLength', 'Largo sin tapa', 110, 330, 1],
+  ['tbTop', 'Altura del lomo', 90, 220, 1], ['tbPad', 'Tira antiderrapante', 0, 4, 0.5], ...BOX_FIELDS.slice(3, 7),
+];
 let boxSel = null, boxEdit = null;
 function boxGroups() { const m = new Map(); for (const p of S.parts) if (p.box?.group && S.instances.some((i) => i.part === p.id)) if (!m.has(p.box.group)) m.set(p.box.group, p.box.info); return m; }
 async function paintBoxPanel() {
@@ -3341,23 +3346,23 @@ async function paintBoxPanel() {
   const G = await import('./boxgen/geometry.js');
   const body = $('boxPanel'); body.replaceChildren();
   if (groups.size > 1) { const sel = el('select'); [...groups.entries()].forEach(([g, i], k) => sel.append(new Option(`${k + 1}. ${i.state.name || 'Caja'}`, g))); sel.value = boxSel; sel.onchange = () => { boxSel = sel.value; boxEdit = null; paintBoxPanel(); }; body.append(labeled('Caja', sel)); }
-  else body.append(el('div', 'box-name', `${info.state.name || 'Caja'} · ${info.state.model === 'box' || !info.state.model ? 'caja' : info.state.model}`));
+  else body.append(el('div', 'box-name', `${info.state.name || 'Caja'} · ${info.state.model === 'box' || !info.state.model ? 'caja' : info.state.model === 'termobase' ? 'láser de fibra' : info.state.model}`));
   // Exterior / interior: las medidas que escribes son por fuera o el espacio útil de adentro.
   const seg = el('div', 'seg box-seg');
   for (const [v, t] of [['outer', 'Exteriores'], ['inner', 'Interiores']]) { const b = el('button', 'btn small' + ((boxEdit.measure || 'outer') === v ? ' on' : ''), t); b.type = 'button'; b.onclick = () => { boxEdit.measure = v; paintBoxPanel(); }; seg.append(b); }
-  body.append(labeled('Las medidas son', seg));
+  if (boxEdit.model !== 'termobase') body.append(labeled('Las medidas son', seg));
   const grid = el('div', 'grid2 box-grid'), info2 = el('p', 'note box-dims');
   const recompute = () => {
     try { const s = {...G.defaults, ...boxEdit}, o = G.dimensions(s), i = G.innerDimensions(s), f = (n) => fmt(n, 1);
-      info2.textContent = `Por fuera ${f(o.W)} × ${f(o.D)} × ${f(o.H)} mm · por dentro ${f(i.W ?? i.w ?? 0)} × ${f(i.D ?? i.d ?? 0)} × ${f(i.H ?? i.h ?? 0)} mm`;
+      info2.textContent = boxEdit.model === 'termobase' ? `Base de ${f(o.W)} × ${f(o.D)} mm` : `Por fuera ${f(o.W)} × ${f(o.D)} × ${f(o.H)} mm · por dentro ${f(i.W ?? i.w ?? 0)} × ${f(i.D ?? i.d ?? 0)} × ${f(i.H ?? i.h ?? 0)} mm`;
       const errs = G.validate(s); apply.disabled = !!errs.length; if (errs.length) info2.textContent = errs[0];
     } catch (e) { info2.textContent = e.message; }
     const changed = JSON.stringify(boxEdit) !== JSON.stringify(info.state); apply.classList.toggle('primary', changed); reset.disabled = !changed;
   };
-  for (const [k, label, mn, mx, st] of BOX_FIELDS) {
+  for (const [k, label, mn, mx, st] of boxEdit.model === 'termobase' ? TERMOBASE_FIELDS : BOX_FIELDS) {
     if (boxEdit[k] === undefined || (k === 'finger' && boxEdit.jointMode && boxEdit.jointMode !== 'finger')) continue;
     const inp = numIn(Number(boxEdit[k]), mn, mx, st); inp.oninput = () => { if (inp.value !== '' && Number.isFinite(Number(inp.value))) { boxEdit[k] = Number(inp.value); recompute(); } };
-    grid.append(labeled(`${label}${['width', 'depth', 'height', 'thickness', 'finger', 'kerf', 'clearance', 'slotFit'].includes(k) ? ' (mm)' : ''}`, inp));
+    grid.append(labeled(`${label}${['width', 'depth', 'height', 'thickness', 'finger', 'kerf', 'clearance', 'slotFit'].includes(k) || k.startsWith('tb') ? ' (mm)' : ''}`, inp));
   }
   const row = el('div', 'row gap box-actions'), apply = el('button', 'btn', 'Aplicar a la caja'), reset = el('button', 'btn', 'Deshacer cambios');
   apply.type = reset.type = 'button';
