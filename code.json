@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "2.3.0",
+ "version": "2.4.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,8 +12,8 @@
    "size": 4574
   },
   "package.json": {
-   "sha256": "d0608d59964d26533dece3a1d1a84c289166a28bf8f4a6f01badae7c094e01ef",
-   "size": 2315
+   "sha256": "85c40a7161211d47f6550f1098fc7e663d1269207c5b57b2d2230ed6d313eef7",
+   "size": 2348
   },
   "build/icon.png": {
    "sha256": "cb800ac604edf3a9452176bb8df50a41e2ac27ba7a0e5935c519aa68449ba539",
@@ -24,8 +24,8 @@
    "size": 1509
   },
   "renderer/app.js": {
-   "sha256": "44db7e21647e5e34c9000593219961f821761d0a66a1734016dc2e2e436982b2",
-   "size": 395478
+   "sha256": "0bbcbc6f377f56d0fcd29f27639402319ae6fc138fed66dd4d88719d974c5b0f",
+   "size": 396346
   },
   "renderer/boxgen/altar-model.js": {
    "sha256": "f07ce94b371551b7f942b6fff74965771d0112657d216dbcdfb2d9fdc37311a2",
@@ -144,8 +144,8 @@
    "size": 30424
   },
   "renderer/changelog.js": {
-   "sha256": "264f94d07bd03f0a7184de714141c34cec10214711c39af2dc959501794a020a",
-   "size": 10914
+   "sha256": "252becc30e1dc16ef7930d9f5ad9d1f854c26b7d0e397e7f3bec2218f3b4ae96",
+   "size": 11573
   },
   "renderer/connector/background.pyw": {
    "sha256": "b1388944f34d7504a75970a0104ccada105dbba5bde0a32c4a55e737d0df9ba2",
@@ -256,8 +256,8 @@
    "size": 3387
   },
   "renderer/lz3.css": {
-   "sha256": "cf15443d7d7085626cf1d0c31cbd9fd8fede83cdea8d4ff9b22e749dd784b29a",
-   "size": 56566
+   "sha256": "4d9426a3f97640a5bab0e16a16dc7cccb3f6ffa426d45ad141baf379e066e762",
+   "size": 57432
   },
   "renderer/machine.js": {
    "sha256": "8b005e7055d3b0b709c137064970ccd7fbd86d7061fb2939ae7ba0e5541407a1",
@@ -375,6 +375,14 @@
    "sha256": "17359692c25195259234a3370f36272809a4e4e2f27abe0a6202909059734aed",
    "size": 20837
   },
+  "renderer/termo-base-ui.js": {
+   "sha256": "0b43f0a895c050eff853ac29fa054c1086a623373e5d175720b2295703ecafc3",
+   "size": 18922
+  },
+  "renderer/termo-base.js": {
+   "sha256": "285f2ec0b418fbd999b125cbbebb96616e09240caf364384ffd41608c3eb005e",
+   "size": 18243
+  },
   "renderer/toolpath.js": {
    "sha256": "0fb443ca276540126ddb27e63db36dca28f7d3a97f241d968ebce7b6d9c62c12",
    "size": 6845
@@ -416,6 +424,6 @@
    "size": 51907
   }
  },
- "notes": "Vectorizador nuevo: logos, dibujos, línea central y varios colores.",
- "published": "2026-12-27T19:51:06.280Z"
+ "notes": "Base atornillable para termos",
+ "published": "2026-12-27T22:57:58.505Z"
 }

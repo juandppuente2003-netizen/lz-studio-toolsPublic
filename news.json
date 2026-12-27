@@ -1,7 +1,17 @@
 {
- "version": "2.3.0",
- "published": "2026-12-27T19:51:06.280Z",
+ "version": "2.4.0",
+ "published": "2026-12-27T22:57:58.505Z",
  "items": [
+  {
+   "version": "2.4.0",
+   "title": "Base para termo (láser de fibra)",
+   "items": [
+    "Herramientas › Base para termo: diseña una base atornillable de acrílico para Yeti 20 oz, Yeti 30 oz, skinny o el termo que midas. Se ve en 3D y se desarma para revisar cada unión.",
+    "Agujeros de tu mesa: ranuras ajustables si todavía no sabes, cuadrícula con la distancia entre agujeros, o cuatro agujeros a tu medida. Avisa si un tornillo choca.",
+    "El termo apoya en cuatro puntos, con topes en los dos extremos y ganchos para ligas. El lomo queda a la misma altura en todos.",
+    "Las piezas pasan al Acomodo con letra y número, con el kerf ya compensado y una probeta para encontrar la holgura."
+   ]
+  },
   {
    "version": "2.3.0",
    "title": "Vectorizador nuevo",
@@ -64,13 +74,6 @@
    "title": "Configuraciones guardadas del rotativo",
    "items": [
     "En Ajustes rotatorios escribe un nombre (p. ej. «Termo 30 oz») y pulsa Guardar: se guarda con su factor de escala, diámetro y sentido. La próxima vez solo picas el botón y se aplica. Cada accesorio (rodillos o mandril) tiene sus propias configuraciones."
-   ]
-  },
-  {
-   "version": "2.0.1",
-   "title": "Colocar diseño ordenado",
-   "items": [
-    "Posicionar › Colocar diseño ya no se desacomoda en el panel: explicación arriba y los 9 puntos debajo, con botones más grandes."
    ]
   }
  ]

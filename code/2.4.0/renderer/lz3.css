@@ -505,3 +505,8 @@ dialog.vz[open] { display: grid; } dialog.vz { width: 96vw; height: 92vh; max-wi
 .vz-colors { display: grid; gap: 5px; } .vz-color { display: grid; grid-template-columns: 18px 1fr 128px; gap: 8px; align-items: center; } .vz-color i { width: 18px; height: 18px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(128, 128, 128, .6); } .vz-color code { color: var(--muted); font-size: 11px; }
 .vz-info p { margin: 0 0 6px; color: var(--muted); line-height: 1.45; } .vz-info p.warn { color: var(--warn); } .vz-foot { display: grid; grid-template-columns: 1fr 1.6fr; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line2); } .vz-foot .btn { height: 30px; min-height: 30px; justify-content: center; }
 @media (max-width: 1100px) { dialog.vz { grid-template-columns: minmax(0, 1fr) 280px; } .vz-head small { display: none; } }
+
+/* base para termo */
+.tb .vz-types { grid-template-columns: 1fr 1fr; } .tb-row { display: grid; grid-template-columns: minmax(0, 1fr) 92px 22px; align-items: center; gap: 8px; color: var(--muted); } .tb-row input, .tb-row select { width: 100%; min-width: 0; } .tb-row small { color: var(--faint); }
+.tb-row[hidden] { display: none; } .tb-steps { color: var(--muted); line-height: 1.45; } .tb-steps summary { cursor: pointer; color: var(--text); font-weight: 600; } .tb-steps ol { margin: 6px 0 0; padding-left: 18px; } .tb-steps li { margin-bottom: 4px; }
+.tb .vz-scroll { gap: 8px; } .tb .vz-scroll > .vz-cap:not(:first-child) { margin-top: 8px; } .tb-foot { grid-template-columns: 1fr 1fr; } .vz-head .tb-ex { display: flex; flex-direction: row; margin: 0; align-items: center; gap: 8px; color: var(--muted); } .vz-head .tb-ex input { width: 150px; margin: 0; }
