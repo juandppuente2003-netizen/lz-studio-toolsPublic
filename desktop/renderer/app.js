@@ -41,6 +41,7 @@ import {applyLayoutV3} from './lz3-layout.js';
 import {initLayersV3, initHelpTips} from './lz3-panel.js';
 import {createRulers} from './lz3-rulers.js';
 import {openVectorizer} from './vectorizer-ui.js';
+import {openTermoBase} from './termo-base-ui.js';
 import {flattenPath} from './vectorizer.js';
 
 const $ = (id) => document.getElementById(id);
@@ -260,7 +261,7 @@ const view = createView($('view'), {
 });
 
 /* ------------------------------------------------------------ importación */
-async function importFiles(files, {fromBox = false, boxInfo = null, noCommit = false} = {}) {
+async function importFiles(files, {fromBox = false, boxInfo = null, noCommit = false, noKerf = false} = {}) {
   if (S.nesting) return;
   let t0 = performance.now();
   const added = [];
@@ -289,7 +290,7 @@ async function importFiles(files, {fromBox = false, boxInfo = null, noCommit = f
       }
       for (const issue of design.issues) if (issue.level !== 'info') toast(`${f.name}: ${issue.message}`, issue.level === 'error' ? 'err' : 'warn', 7000);
       const pieces = splitDesign(design, {split: S.settings.split, name: f.name.replace(/\.[a-z]+$/i, '')});
-      if (fromBox) for (const g of pieces) for (const e of g.elements) e.noKerf = true; // Box ya compensa el kerf
+      if (fromBox || noKerf) for (const g of pieces) for (const e of g.elements) e.noKerf = true; // Box ya compensa el kerf
       added.push({file: f.name, design, pieces, source});
     } catch (e) { toast(`${f.name}: ${e.message}`, 'err', 7000); }
   }
@@ -1136,6 +1137,13 @@ const PATCH_SHAPES = {
 function arcPts(cx, cy, rx, ry, a0, a1) { const n = Math.max(12, Math.round(Math.abs(a1 - a0) / 4)), out = []; for (let k = 0; k <= n; k++) { const a = (a0 + (a1 - a0) * k / n) * Math.PI / 180; out.push([cx + rx * Math.cos(a), cy + ry * Math.sin(a)]); } if (a1 - a0 >= 360) out.pop(); return out; }
 function roundRect(w, h, r) { return [...arcPts(w - r, r, r, r, 270, 360), ...arcPts(w - r, h - r, r, r, 0, 90), ...arcPts(r, h - r, r, r, 90, 180), ...arcPts(r, r, r, r, 180, 270)]; }
 const PATCH_SIZES = [['Frente chico', 70, 45], ['Frente mediano', 80, 52], ['Frente grande', 95, 58], ['Lateral', 50, 35], ['Trasero', 60, 25]];
+/** Base atornillable para grabar termos en láser de fibra: diseña las piezas y las deja en la bandeja del Acomodo. */
+async function termoBaseDialog() {
+  const r = await openTermoBase({bed: sheetBox(), kerf: Number(S.settings.kerf) || 0.15, offset: offsetRing, save: (svg, name) => lz.files.exportSvg(svg, name)}); if (!r) return;
+  const split = S.settings.split; S.settings.split = false;
+  try { await importFiles(r.files, {noKerf: true}); } finally { S.settings.split = split; }
+  toast(`${r.files.length} piezas en la bandeja. Pulsa Acomodar y corta primero la probeta.`, 'ok', 8000);
+}
 async function capTemplateDialog() {
   let shape = S.settings.patchShape || 'ovalo';
   const grid = el('div', 'patch-grid'), tiles = [];
@@ -3757,7 +3765,7 @@ function menus() {
       M('Centrar en la hoja', centerOnSheet, {off: () => !sel()}), M('Alinear a la izquierda', () => alignSelection('left'), {off: () => !sel()}), M('Alinear a la derecha', () => alignSelection('right'), {off: () => !sel()}),
       M('Alinear arriba', () => alignSelection('top'), {off: () => !sel()}), M('Alinear abajo', () => alignSelection('bottom'), {off: () => !sel()}), '-',
       M('Acomodar todo', () => startNesting()), M('Llenar la hoja con la selección', fillSheet, {off: () => !one()}), M('Mandar a la bandeja', toTray, {off: () => !sel()})]],
-    ['Herramientas', [M('Texto…', () => textDialog(), {key: 'T'}), M('Texto variable y numeración…', () => variableTextDialog()), M('Plantilla de parche para gorra…', () => capTemplateDialog()), M('Formas…', shapeDialog), M('Medir', () => setTool('measure'), {key: 'M'}), '-',
+    ['Herramientas', [M('Texto…', () => textDialog(), {key: 'T'}), M('Texto variable y numeración…', () => variableTextDialog()), M('Plantilla de parche para gorra…', () => capTemplateDialog()), M('Base para termo (láser de fibra)…', () => termoBaseDialog()), M('Formas…', shapeDialog), M('Medir', () => setTool('measure'), {key: 'M'}), '-',
       M('Repetir en matriz…', arrayDialog, {off: () => !one()}), M('Contorno desplazado (offset)…', offsetDialog, {off: () => !one()}), M('Vectorizar imagen…', traceDialog), M('Brillo y contraste de imagen…', imageAdjustDialog, {off: () => !imgs()}), '-',
       M('Biblioteca de materiales…', materialLibrary), M('Probeta de potencia y velocidad…', probetaDialog)]],
     ['Máquina', [M('Conectar', press('btnConnect'), {off: () => $('btnConnect').hidden || $('btnConnect').disabled}), M('Home', press('btnHome'), {off: () => $('btnHome').disabled}), M('Marco', press('btnFrame'), {off: () => $('btnFrame').disabled}),
@@ -3780,7 +3788,7 @@ function commandList() {
   const extra = [['Simulación: mostrar u ocultar', 'Ver', () => document.querySelector('.lsim:not([hidden]) [data-a=min]')?.click() || document.querySelector('.lsim-pill')?.click()],
     ['Continuar trabajo sin terminar…', 'Máquina', () => { rightTab('blkLaser'); $('btnResumeJob').click(); }, () => $('resumeBox').hidden],
     ['Grabar por zonas (activar / desactivar)', 'Grabado', () => { if (rotaryOn()) { toast(ROTARY_LOCK_MSG, 'info', 5000); return; } const c = $('engraveZones'); c.checked = !c.checked; c.dispatchEvent(new Event('change')); toast(`Grabar por zonas: ${c.checked ? 'activado' : 'desactivado'}.`, 'info'); }],
-    ['Plantilla de parche para gorra…', 'Herramientas', () => capTemplateDialog()], ['Hacer una caja (Box)', 'Secciones', () => document.querySelector('.rail-btn[data-view=box]')?.click()],
+    ['Base atornillable para termos Yeti y skinny (láser de fibra)…', 'Herramientas', () => termoBaseDialog()], ['Plantilla de parche para gorra…', 'Herramientas', () => capTemplateDialog()], ['Hacer una caja (Box)', 'Secciones', () => document.querySelector('.rail-btn[data-view=box]')?.click()],
     ['Vectorizar imagen (logo, dibujo, firma, colores)…', 'Imagen', () => traceDialog()],
     ['Texto variable y numeración (nombres, folios)…', 'Herramientas', () => variableTextDialog()], ['Comparar tramados de una foto…', 'Imagen', () => ditherCompareDialog()], ['Ajustar imagen (brillo, contraste, nitidez)…', 'Imagen', () => imageAdjustDialog()],
     ['Panel de capas', 'Ver', () => rightTab('blkLayers')], ['Retazos (sobrantes)…', 'Acomodo', () => offcutsDialog()], ['Producción en serie (CSV / XLSX)…', 'Pedidos', () => seriesDialog()], ['Seguimiento de la producción', 'Pedidos', () => seriesTrackDialog()], ['Bloquear o liberar la selección', 'Acomodo', () => toggleLock()], ['Panel Posicionar', 'Ver', () => rightTab('blkLaser')], ['Panel Máquina', 'Ver', () => rightTab('blkMachine')], ['Panel Producción', 'Ver', () => { rightTab('blkProd'); paintProd(); }], ['Pantalla completa (F11)', 'Ver', () => toggleFullscreen()]];
@@ -4614,5 +4622,5 @@ function devBridge() {
     session: {save: async (t) => { session = t; }, load: async () => null}, app: {onBeforeClose() {}, close() {}, version: async () => 'dev'}};
 }
 
-window.__lznest = {runRemote, dlg: {textDialog, openSettings, traceDialog, offsetDialog, arrayDialog, probetaDialog, quoteDialog, orderDialog, cameraCalibrate, cameraToggle}, S, paintSelection: () => paintSelection(), selBounds: () => selectionBounds(), importFiles, startNesting, buildJob, machine, applyRemote, offcuts, useOffcut, offcutAfterJob, toggleLock, seriesDialog, seriesTrackDialog, seriesAfterJob, activeRun, problems, view, pathStats: () => pathStats, serialize, load, copySelection, pasteClip, compensate: compensateCut, setLive: (v) => { liveOverride = v; }};
+window.__lznest = {runRemote, dlg: {termoBaseDialog, textDialog, openSettings, traceDialog, offsetDialog, arrayDialog, probetaDialog, quoteDialog, orderDialog, cameraCalibrate, cameraToggle}, S, paintSelection: () => paintSelection(), selBounds: () => selectionBounds(), importFiles, startNesting, buildJob, machine, applyRemote, offcuts, useOffcut, offcutAfterJob, toggleLock, seriesDialog, seriesTrackDialog, seriesAfterJob, activeRun, problems, view, pathStats: () => pathStats, serialize, load, copySelection, pasteClip, compensate: compensateCut, setLive: (v) => { liveOverride = v; }};
 boot();

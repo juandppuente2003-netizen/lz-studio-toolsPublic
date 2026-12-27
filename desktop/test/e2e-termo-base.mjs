@@ -1,0 +1,23 @@
+// Apartado «Base para termo»: vista 3D, agujeros de la mesa, medidas y piezas al Acomodo. No toca la máquina.
+import fs from 'node:fs';
+import {launch, closeModals, sleep, results} from './e2e-lib.mjs';
+const OUT = process.argv[2] || '/tmp/tb/out'; fs.rmSync('/tmp/tb/ud', {recursive: true, force: true});
+const R = results(), ok = (c, m, d = '') => R.check(m, c, d), {pc, cleanup} = await launch({out: OUT, ud: '/tmp/tb/ud', port: 9397, display: ':96', size: [1500, 900]}), errors = []; pc.on('pageerror', (e) => errors.push(e.message));
+const D = '#termoBaseDialog', open = async () => { pc.evaluate(() => { window.__lznest.dlg.termoBaseDialog(); }); await pc.waitForSelector(D + '[open]'); await sleep(500); }, info = () => pc.evaluate((D) => document.querySelector(D + ' .vz-info').textContent, D);
+const press = (t) => pc.evaluate(([D, t]) => [...document.querySelectorAll(D + ' button')].find((b) => b.textContent === t).click(), [D, t]), set = async (label, v) => { await pc.evaluate(([D, l, v]) => { const i = [...document.querySelectorAll(D + ' .tb-row')].find((r) => r.firstChild.textContent === l).querySelector('input'); i.value = v; i.dispatchEvent(new Event('input')); }, [D, label, v]); await sleep(150); };
+const mount = async (v) => { await pc.evaluate(([D, v]) => { const s = document.querySelector(D + ' select'); s.value = v; s.dispatchEvent(new Event('change')); }, [D, v]); await sleep(150); }, primary = () => pc.evaluate((D) => !document.querySelector(D + ' .primary').disabled, D);
+try {
+  await sleep(1500); await closeModals(pc); await open(); await pc.screenshot({path: OUT + '/1-yeti20.png'});
+  ok(/12 piezas/.test(await info()), 'abre con una base lista', await info()); ok(await pc.evaluate((D) => { const c = document.querySelector(D + ' canvas'), p = c.getContext('2d').getImageData((c.width >> 1) - 200, c.height >> 1, 400, 1).data, s = new Set(); for (let i = 0; i < 1600; i += 4) s.add(p[i] + ',' + p[i + 1]); return s.size > 8; }, D), 'la vista 3D dibuja');
+  await press('Tipo Yeti 30 oz'); await pc.evaluate((D) => { const r = document.querySelector(D + ' .tb-ex input'); r.value = 100; r.dispatchEvent(new Event('input')); }, D); await sleep(200); await pc.screenshot({path: OUT + '/2-yeti30-desarmado.png'});
+  await mount('grid'); await set('Entre agujeros, a lo largo', 50); await set('Entre agujeros, a lo ancho', 25); ok(/a 150 × 150 mm/.test(await info()), 'cuadrícula 50 × 25 cae en agujeros de la mesa', await info());
+  await mount('four'); await set('Distancia a lo largo', 100); await set('Distancia a lo ancho', 60); ok(/chocan/.test(await info()) && !await primary(), 'agujeros imposibles: lo explica y no deja cortar'); await set('Distancia a lo largo', 140); await set('Distancia a lo ancho', 160); ok(/a 140 × 160 mm/.test(await info()) && await primary(), 'a la medida exacta'); await pc.screenshot({path: OUT + '/3-medida.png'});
+  await set('Distancia a lo largo', 380); ok(/no cabe/.test(await info()) || /260/.test(await info()), 'avisa el tamaño contra la hoja'); await press('Cancelar'); await sleep(300); ok(await pc.evaluate((D) => !document.querySelector(D) && !window.__lznest.S.parts.length, D), 'Cancelar no deja nada');
+  await open(); ok(/380/.test(await info()), 'recuerda las medidas'); await mount('slots'); await press('Pasar los 3'); await sleep(1500);
+  const s = await pc.evaluate(() => { const L = window.__lznest, S = L.S, p = S.parts; return {n: p.length, tray: S.instances.filter((i) => i.sheet === -1).length, kerf: p.every((q) => q.geom.elements.every((e) => e.noKerf)), split: S.settings.split, cut: p.every((q) => q.geom.elements.some((e) => e.stroke?.color === '#ff0000')), w: p.find((q) => /20 oz - Placa de arriba/.test(q.name))?.geom.width, names: p.slice(0, 4).map((q) => q.name)}; });
+  ok(s.n === 38 && s.tray === 38, '36 piezas y la probeta en la bandeja', JSON.stringify(s)); ok(s.kerf && s.cut && s.split !== false, 'kerf compensado una sola vez, todo en corte');
+  await pc.evaluate(() => [...document.querySelectorAll('button')].find((b) => /^\s*Acomodar/.test(b.textContent) && b.offsetParent).click()); await pc.waitForFunction(() => window.__lznest.S.instances.every((i) => i.sheet >= 0), null, {timeout: 90000}).catch(() => {}); await sleep(800);
+  ok(await pc.evaluate(() => window.__lznest.S.instances.every((i) => i.sheet >= 0)), 'todas caben al acomodar', await pc.evaluate(() => 'hojas: ' + (Math.max(...window.__lznest.S.instances.map((i) => i.sheet)) + 1))); await pc.screenshot({path: OUT + '/4-acomodo.png'});
+  ok(!errors.length, 'sin errores', errors.join(' | '));
+} finally { cleanup(); }
+process.exit(R.list.every((r) => r.ok) ? 0 : 1);

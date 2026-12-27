@@ -90,3 +90,10 @@ Ver `docs/FIRMA-WINDOWS.md`. Estado actual: **pendiente** (sin certificado). La 
 - Elige el tipo; los ajustes se ponen solos. Arrastra la línea ámbar para comparar y usa la rueda para acercar.
 - «Borrar o rellenar» quita manchas o tapa huecos con un clic. Ctrl+Z regresa el último.
 - «Colores encimados» evita rendijas al imprimir o pegar vinil; apagado, cada color embona con el de al lado.
+
+## 11. Base para termo (láser de fibra)
+- Herramientas › Base para termo. Elige el termo y corrige sus medidas: boca, mitad, fondo y largo, sin tapa.
+- «Agujeros de tu mesa»: ranuras ajustables, cuadrícula (distancia entre agujeros) o cuatro agujeros a la medida.
+- Mide el grosor real del acrílico y corta primero la probeta: la ranura donde la lengüeta entra justa es tu holgura (2 = 0.2 mm).
+- «Pasar al Acomodo» deja las piezas en la bandeja. El kerf ya va compensado; no se aplica dos veces.
+- Letras: A = 20 oz, B = 30 oz, C = skinny, D = otro. El número es el lugar de la costilla, del fondo a la boca.

@@ -193,3 +193,8 @@ material, cuadro de 50 mm). K40: e2e-rotary-lock y etapa 2 siguen OK.
 ✅ Limpieza → contorno entre píxeles (marching squares) → esquinas por cruce de rectas → Bézier (Schneider). Colores por mezcla local; línea central Zhang-Suen.
 ✅ Pruebas: `test/vectorizer.test.mjs` (en `npm test`) y `test/e2e-vector.mjs`.
 🟡 Límites: imágenes de menos de ~350 px pierden letra fina; la línea central no conviene en letra gruesa ni conserva puntos sueltos.
+
+## 2.4.0 · Base para termo
+✅ `renderer/termo-base.js` (geometría), `renderer/termo-base-ui.js` (ventana y 3D por software, sin WebGL). `test/termo-base.test.mjs`: 36 diseños,
+   armado pieza por pieza desde arriba, apoyos, topes y agujeros. `test/e2e-termo-base.mjs`: ventana y paso al Acomodo.
+🟡 Sin cortar ni probar en físico: falta confirmar medidas de termos reales, holgura del acrílico y agujeros de la mesa de fibra.
