@@ -5,7 +5,8 @@
  * nombres en dos capas). Exporta SVG, PNG, JPG, PDF y DXF, y manda el diseño al Acomodo.
  */
 import {ICONS} from '../vendor/icons.js';
-import {P, itemRings, ringsToItem, solidRings, clipRings, offsetRegion, smoothRings, roundCorners, vectorize, textPath, WARPS, warpItem} from './geo.js';
+import {openVectorizer} from '../vectorizer-ui.js';
+import {P, itemRings, ringsToItem, solidRings, clipRings, offsetRegion, smoothRings, roundCorners, textPath, WARPS, warpItem} from './geo.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
@@ -1037,54 +1038,19 @@ export function initStudio(ctx) {
     };
   }
   async function traceDialog() {
-    const r = sel.find((it) => it instanceof pp.Raster); if (!r) { toast('Elige una imagen (Archivo › Importar) para vectorizarla.', 'info'); return; }
-    const img = r.image;
-    const mode = el('select'); mode.append(new Option('Blanco y negro (un color)', 'bw'), new Option('A colores (separa cada color)', 'color')); mode.value = st.traceMode || 'bw';
-    const thr = el('input'); thr.type = 'range'; thr.min = 1; thr.max = 254; thr.value = st.traceThr ?? 128;
-    const inv = el('input'); inv.type = 'checkbox';
-    const colors = el('input'); colors.type = 'number'; colors.min = 2; colors.max = 12; colors.value = st.traceColors ?? 4;
-    const dropBg = el('input'); dropBg.type = 'checkbox'; dropBg.checked = true;
-    const smooth = el('input'); smooth.type = 'range'; smooth.min = 0; smooth.max = 4; smooth.step = 0.1; smooth.value = st.traceSmooth ?? 1.2;
-    const speck = el('input'); speck.type = 'range'; speck.min = 0; speck.max = 200; speck.value = st.traceSpeck ?? 12;
-    const detail = el('select'); detail.append(new Option('Normal (rápido)', '700'), new Option('Alto', '1200'), new Option('Muy alto (lento)', '2000')); detail.value = st.traceDetail || '1200';
-    const keep = el('input'); keep.type = 'checkbox'; keep.checked = false;
-    const prev = el('div', 'ds-names-prev'); const info = el('p', 'note');
-    const lab = (t, n) => { const l = el('label', 'ds-field', t); l.append(n); return l; };
-    const chk = (n, t) => { const l = el('label', 'check'); l.append(n, document.createTextNode(' ' + t)); return l; };
-    const bwRow = el('div', 'ds-sub'); bwRow.append(lab('Umbral (más alto = más negro)', thr), chk(inv, 'Invertir (vectorizar lo claro)'));
-    const colRow = el('div', 'ds-sub'); colRow.append(lab('Número de colores', colors), chk(dropBg, 'Quitar el fondo (color de las orillas)'));
-    const paintMode = () => { bwRow.hidden = mode.value !== 'bw'; colRow.hidden = mode.value !== 'color'; };
-    let res = null, t = 0;
-    const run = () => { paintMode(); clearTimeout(t); t = setTimeout(() => {
-      try {
-        res = vectorize(img, {mode: mode.value, threshold: Number(thr.value), invert: inv.checked, colors: Number(colors.value), dropBg: dropBg.checked, maxSide: Number(detail.value), speckle: Number(speck.value)});
-        const g = buildTrace(res, r.bounds, Number(smooth.value), true);
-        prev.replaceChildren(svgThumb(g)); info.textContent = `${res.layers.length} color(es) · ${g.children.reduce((a, c) => a + (c.children?.length || 1), 0)} contornos`; g.remove();
-      } catch (e) { info.textContent = 'Error: ' + e.message; }
-    }, 200); };
-    for (const n of [mode, thr, inv, colors, dropBg, smooth, speck, detail]) n.addEventListener('input', run);
-    run();
-    const body = [lab('Modo', mode), bwRow, colRow, lab('Suavizado de curvas', smooth), lab('Ignorar manchas pequeñas', speck), lab('Detalle', detail), chk(keep, 'Conservar la imagen debajo'), prev, info];
-    const ok = await modal('Vectorizar imagen', body, [{label: 'Cancelar', value: 'no'}, {label: 'Vectorizar', value: 'ok', kind: 'primary'}]);
-    if (ok !== 'ok' || !res) return;
-    Object.assign(st, {traceMode: mode.value, traceThr: Number(thr.value), traceColors: Number(colors.value), traceSmooth: Number(smooth.value), traceSpeck: Number(speck.value), traceDetail: detail.value});
-    const g = buildTrace(res, r.bounds, Number(smooth.value), false);
-    const made = [];
-    if (mode.value === 'color') { for (const c of [...g.children]) { const l = newLayer(`Vector ${hex(c.fillColor)}`, {color: hex(c.fillColor)}); l.addChild(c); made.push(c); } }
-    else { r.layer.activate(); r.layer.addChild(g.children[0]); made.push(r.layer.lastChild); }
-    if (!keep.checked) r.remove(); else r.opacity = 0.35;
-    dropEmptyLayers(); setSel(made); commit('Imagen vectorizada');
-  }
-  function buildTrace(res, bounds, smooth, preview) {
-    const g = new pp.Group({insert: false}); const sx = bounds.width / res.w, sy = bounds.height / res.h;
-    for (const L of res.layers) {
-      const rings = L.rings.map((r) => r.map(([x, y]) => [bounds.x + x * sx, bounds.y + y * sy]));
-      const tol = Math.max(0.005, (0.35 + smooth * 0.55) * sx);
-      const paths = smoothRings(rings, tol);
-      const cp = new pp.CompoundPath({children: paths, fillRule: 'evenodd', insert: false}); cp.fillColor = L.color; cp.strokeColor = null;
-      g.addChild(cp);
+    const r = sel.find((it) => it instanceof pp.Raster) || (sel.length ? null : userLayers().flatMap((l) => l.children).filter((c) => c instanceof pp.Raster).at(-1));
+    if (!r) { toast('Elige una imagen (Archivo › Importar) para vectorizarla.', 'info'); return; }
+    const out = await openVectorizer({img: r.image, name: r.data?.name || '', widthMm: r.bounds.width}); if (!out) return;
+    // Matriz de la imagen: respeta giro, espejo y tamaño.
+    const m = r.matrix.clone().append(new pp.Matrix(r.width / out.w, 0, 0, r.height / out.h, -r.width / 2, -r.height / 2)), made = [], home = r.layer;
+    for (const l of out.layers) {
+      const paths = l.paths.map((p) => new pp.Path({segments: p.segs.map((q) => new pp.Segment([q.x, q.y], [q.ix, q.iy], [q.ox, q.oy])), closed: p.closed, insert: false}));
+      if (l.line) for (const p of paths) { p.transform(m); p.fillColor = null; p.strokeColor = '#0000ff'; p.strokeWidth = 0.3; p.strokeCap = p.strokeJoin = 'round'; home.addChild(p); made.push(p); }
+      else { const cp = new pp.CompoundPath({children: paths, fillRule: 'evenodd', insert: false}); cp.transform(m); cp.fillColor = l.color; cp.strokeColor = null; const to = out.mode === 'color' ? newLayer(`Vector ${l.color}`, {color: l.color}) : home; to.addChild(cp); made.push(cp); }
     }
-    return g;
+    if (out.mode !== 'color') home.activate();
+    if (!out.keep) r.remove(); else r.opacity = 0.35;
+    dropEmptyLayers(); setSel(made); commit('Imagen vectorizada');
   }
 
   /* ============================================================ importar, abrir, guardar, exportar */

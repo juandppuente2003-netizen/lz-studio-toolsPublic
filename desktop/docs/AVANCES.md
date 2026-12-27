@@ -187,3 +187,9 @@ material, cuadro de 50 mm). K40: e2e-rotary-lock y etapa 2 siguen OK.
 ✅ El orden que se ve en la mesa sale de las mismas trayectorias que el trabajo final, con kerf y puentes incluidos.
 ✅ Pruebas: `test/planner.test.mjs` (en `npm test`) y `test/e2e-lzpro.mjs` (22). Etapas 1–6, rotativo y fibra OK en simulación.
 🟡 Sin probar en la K40 real: las opciones nuevas de recorrido, inicio y sentido (la primera vez, en una pieza de descarte).
+
+## Vectorizador · 2.3.0
+✅ `renderer/vectorizer.js` (motor propio, sin dependencias ni GPL), `vectorizer-worker.js`, `vectorizer-ui.js` (ventana común de Diseño y Acomodo).
+✅ Limpieza → contorno entre píxeles (marching squares) → esquinas por cruce de rectas → Bézier (Schneider). Colores por mezcla local; línea central Zhang-Suen.
+✅ Pruebas: `test/vectorizer.test.mjs` (en `npm test`) y `test/e2e-vector.mjs`.
+🟡 Límites: imágenes de menos de ~350 px pierden letra fina; la línea central no conviene en letra gruesa ni conserva puntos sueltos.

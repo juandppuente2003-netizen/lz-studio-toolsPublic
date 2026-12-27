@@ -84,3 +84,9 @@ Ver `docs/FIRMA-WINDOWS.md`. Estado actual: **pendiente** (sin certificado). La 
 - **Capas › Orden de corte:** elige el recorrido, dónde empieza cada contorno y el sentido. Con una pieza elegida, «Primero» o
   «Al final» cambia su turno (también con clic derecho). Lo de adentro de una pieza siempre se corta antes que su contorno.
 - Prueba un recorrido nuevo primero en material de descarte.
+
+## 10. Vectorizar una imagen
+- **Acomodo:** Herramientas › Vectorizar imagen (o clic derecho en la imagen). **Diseño:** Imagen › Vectorizar imagen.
+- Elige el tipo; los ajustes se ponen solos. Arrastra la línea ámbar para comparar y usa la rueda para acercar.
+- «Borrar o rellenar» quita manchas o tapa huecos con un clic. Ctrl+Z regresa el último.
+- «Colores encimados» evita rendijas al imprimir o pegar vinil; apagado, cada color embona con el de al lado.

@@ -40,6 +40,8 @@ import {mergeProfile as fiberMerge, circumference as fiberCirc, sliceRotary as f
 import {applyLayoutV3} from './lz3-layout.js';
 import {initLayersV3, initHelpTips} from './lz3-panel.js';
 import {createRulers} from './lz3-rulers.js';
+import {openVectorizer} from './vectorizer-ui.js';
+import {flattenPath} from './vectorizer.js';
 
 const $ = (id) => document.getElementById(id);
 const BIG = {rasterLimit: ENGRAVE_MAX_PIXELS}; // la app manda los grabados grandes en franjas
@@ -880,7 +882,7 @@ function openContextMenu(ev, inst, mm = null) {
     add('Repetir en matriz…', arrayDialog, {disabled: sel.length !== 1});
     add('Nombres o números en esta pieza…', variableTextDialog, {disabled: sel.length !== 1});
     add('Contorno desplazado (offset)…', offsetDialog, {disabled: sel.length !== 1});
-    if (imgs) add('Trazar imagen (a vector)…', traceDialog, {disabled: sel.length !== 1});
+    if (imgs) add('Vectorizar imagen…', traceDialog, {disabled: sel.length !== 1});
     if (sel.some((i) => { const p = partById.get(i.part); return p && hasVectorEngrave(p); })) add('Invertir grabado (negativo)', invertVectors);
     add('Agrupar', groupSelection, {key: 'Ctrl+G', disabled: sel.length < 2});
     add('Desagrupar', ungroupSelection, {key: 'Ctrl+Shift+G'});
@@ -1169,41 +1171,35 @@ async function shapeDialog() {
   const s = shapeGeometry({kind: kind.value, width: Number(w.value) || 50, height: Number(h.value) || 50, radius: Number(rad.value) || 0, sides: Number(sides.value) || 6, inner: Number(inner.value) || 0.5, role: role.value});
   addPart(makePart(s.elements, [], role.value === 'cut' ? s.rings.map((points) => ({points, depth: 0, area: Math.abs(area(points))})) : [], kind.selectedOptions[0].text), kind.selectedOptions[0].text);
 }
+/** Vectorizar: usa la imagen seleccionada; si no hay, pide un archivo y lo importa primero. */
 async function traceDialog() {
-  const inst = selected()[0], part = inst && partById.get(inst.part), im = part?.geom.images[0];
-  if (!im) { toast('Selecciona una pieza con imagen para trazarla.', 'info'); return; }
-  const img = await loadImage(im.href);
-  const mode = el('select'); mode.append(new Option('Lo oscuro de la imagen', 'dark'), new Option('La silueta (fondo transparente)', 'alpha'));
-  const th = numIn(128, 1, 254, 1), smooth = numIn(1, 0.2, 5, 0.1), role = roleSelect('engrave');
-  const inv = el('input'); inv.type = 'checkbox'; const li = el('label', 'check'); li.append(inv, document.createTextNode(' Invertir (trazar lo claro)'));
-  const keep = el('input'); keep.type = 'checkbox'; keep.checked = true; const lk = el('label', 'check'); lk.append(keep, document.createTextNode(' Conservar la imagen además del trazo'));
-  const prev = el('canvas'); prev.width = 520; prev.height = 300; prev.className = 'text-prev';
-  let result = null;
-  const run = () => {
-    const {mask, w, h} = maskFromImage(img, {maxSide: 900, threshold: Number(th.value), mode: mode.value, invert: inv.checked});
-    const rings = traceMask(mask, w, h);
-    const geomRings = ringsToImage(rings, w, h, im, Number(smooth.value));
-    result = geomRings.filter((r) => Math.abs(area(r)) > 0.5);
-    const ctx = prev.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, prev.width, prev.height);
-    const k = Math.min((prev.width - 10) / im.width, (prev.height - 10) / im.height);
-    ctx.save(); ctx.translate(5, 5); ctx.scale(k, k); ctx.globalAlpha = 0.25; ctx.drawImage(img, 0, 0, im.width, im.height); ctx.restore();
-    const inv2 = (p) => { const m = im.matrix, det = m[0] * m[3] - m[1] * m[2], x = p[0] - m[4], y = p[1] - m[5]; return [(m[3] * x - m[2] * y) / det - im.x, (-m[1] * x + m[0] * y) / det - im.y]; };
-    ctx.beginPath(); for (const r of result) r.forEach((p, i) => { const q = inv2(p); (i ? ctx.lineTo : ctx.moveTo).call(ctx, 5 + q[0] * k, 5 + q[1] * k); });
-    ctx.strokeStyle = '#e00'; ctx.lineWidth = 1; ctx.stroke();
-    info.textContent = `${result.length} contornos · ${result.reduce((n, r) => n + r.length, 0)} puntos`;
-  };
-  const info = el('small', 'muted');
-  for (const x of [mode, th, smooth, inv]) x.addEventListener('input', run);
-  run();
-  const g = el('div', 'grid2'); g.append(labeled('Trazar', mode), labeled('Umbral (más alto = más oscuro entra)', th), labeled('Suavizado (px)', smooth), labeled('Qué hacer con el trazo', role));
-  const r = await modal('Trazar imagen', [prev, info, g, li, lk], [{label: 'Cancelar', value: 'no'}, {label: 'Crear trazo', value: 'yes', kind: 'primary'}]);
-  if (r !== 'yes' || !result?.length) return;
-  // Trazo en coordenadas locales de la pieza: se agrega a la misma pieza (se mueve con la imagen).
-  const els = [{id: uid('t'), z: 9999, tag: 'path', fill: ROLES[role.value].fill ? {...ROLES[role.value].fill, rule: 'evenodd'} : null, stroke: ROLES[role.value].stroke ? {...ROLES[role.value].stroke} : null, subpaths: result.map((points) => ({points, closed: true}))}];
+  let inst = selected()[0], part = inst && partById.get(inst.part);
+  if (!part?.geom.images[0]) {
+    if (S.nesting) return;
+    const files = (await lz.files.openDesigns()).filter((f) => f.kind === 'image').slice(0, 1); if (!files.length) { toast('Elige una imagen PNG o JPG para vectorizarla.', 'info'); return; }
+    const had = new Set(S.parts.map((p) => p.id)); await importFiles(files);
+    part = S.parts.find((p) => !had.has(p.id)); inst = part && S.instances.find((i) => i.part === part.id); if (!inst) return;
+    if (inst.sheet < 0) { const spot = freeSpot(part.geom), sb = sheetBox(); Object.assign(inst, {sheet: S.sheet, x: spot ? spot[0] : sb.width / 2, y: spot ? spot[1] : sb.height / 2}); }
+    S.selection = new Set([inst.id]); refreshAll();
+  }
+  const im = part.geom.images[0], m = im.matrix, img = await loadImage(im.href);
+  const r = await openVectorizer({img, name: part.name, widthMm: im.width * Math.hypot(m[0], m[1]), roles: [['raster', 'Grabado'], ['engrave', 'Marcado'], ['cut', 'Corte']]});
+  if (!r) return;
+  const sx = im.width / r.w, sy = im.height / r.h, k = sx * Math.hypot(m[0], m[1]), toPart = ([x, y]) => applyM(m, [im.x + x * sx, im.y + y * sy]), els = [], cuts = [];
+  r.layers.forEach((l, n) => {
+    const subpaths = l.paths.map((p) => ({points: flattenPath(p, 0.01 / Math.max(1e-6, k)).map(toPart), closed: p.closed})).filter((q) => q.points.length > (q.closed ? 2 : 1)); if (!subpaths.length) return;
+    const R = ROLES[l.role], solid = l.role === 'raster' && !l.line;
+    els.push({id: uid('t'), z: 9999 + n, tag: 'path', fill: solid ? {...R.fill, rule: 'evenodd'} : null, stroke: solid ? null : {...(R.stroke || {color: '#000000'}), ...(l.role === 'raster' ? {widthMm: Math.max(0.1, (r.lineWidth || 1) * k)} : {})}, subpaths});
+    if (l.role === 'cut') l.paths.forEach((p, q) => { if (subpaths[q]?.closed) cuts.push({points: subpaths[q].points, depth: p.hole ? 1 : 0, area: Math.abs(area(subpaths[q].points))}); });
+  });
+  if (!els.length) return;
   commit();
-  const g0 = part.geom;
-  part.geom = {...g0, elements: [...g0.elements, ...els], images: keep.checked ? g0.images : [], rings: role.value === 'cut' ? result : g0.rings};
-  syncPlan(); refreshAll(); toast(`Trazo creado: ${result.length} contornos.`, 'ok');
+  const g0 = part.geom, others = g0.elements, images = r.keep ? g0.images : g0.images.filter((x) => x !== im);
+  const rings = cuts.length ? cuts : others.length || images.length ? g0.rings.map((points) => ({points, depth: 0, area: Math.abs(area(points))})) : [];
+  const geom = makePart([...others, ...els], images, rings, part.name), shift = geom.center; part.geom = geom;
+  // La pieza se recentra en su nueva forma: se compensa cada copia para que el dibujo no se mueva de lugar.
+  for (const i of S.instances.filter((x) => x.part === part.id)) { const c = applyM(instanceMatrix({...i, x: 0, y: 0}), shift); i.x += c[0]; i.y += c[1]; }
+  syncPlan(); refreshAll(); toast(`Vector listo: ${els.reduce((t, e) => t + e.subpaths.length, 0)} ${r.mode === 'line' ? 'líneas' : 'contornos'}. Ctrl+Z regresa la imagen.`, 'ok');
 }
 /** Negativo del grabado vectorial: lo negro dentro del contorno rojo pasa a no grabarse y viceversa. */
 const hasVectorEngrave = (p) => p.geom.elements.some((e) => (e.fill && colorRole(e.fill.color) === 'raster') || (e.stroke && colorRole(e.stroke.color) === 'raster'));
@@ -3762,7 +3758,7 @@ function menus() {
       M('Alinear arriba', () => alignSelection('top'), {off: () => !sel()}), M('Alinear abajo', () => alignSelection('bottom'), {off: () => !sel()}), '-',
       M('Acomodar todo', () => startNesting()), M('Llenar la hoja con la selección', fillSheet, {off: () => !one()}), M('Mandar a la bandeja', toTray, {off: () => !sel()})]],
     ['Herramientas', [M('Texto…', () => textDialog(), {key: 'T'}), M('Texto variable y numeración…', () => variableTextDialog()), M('Plantilla de parche para gorra…', () => capTemplateDialog()), M('Formas…', shapeDialog), M('Medir', () => setTool('measure'), {key: 'M'}), '-',
-      M('Repetir en matriz…', arrayDialog, {off: () => !one()}), M('Contorno desplazado (offset)…', offsetDialog, {off: () => !one()}), M('Trazar imagen…', traceDialog, {off: () => !one() || !imgs()}), M('Brillo y contraste de imagen…', imageAdjustDialog, {off: () => !imgs()}), '-',
+      M('Repetir en matriz…', arrayDialog, {off: () => !one()}), M('Contorno desplazado (offset)…', offsetDialog, {off: () => !one()}), M('Vectorizar imagen…', traceDialog), M('Brillo y contraste de imagen…', imageAdjustDialog, {off: () => !imgs()}), '-',
       M('Biblioteca de materiales…', materialLibrary), M('Probeta de potencia y velocidad…', probetaDialog)]],
     ['Máquina', [M('Conectar', press('btnConnect'), {off: () => $('btnConnect').hidden || $('btnConnect').disabled}), M('Home', press('btnHome'), {off: () => $('btnHome').disabled}), M('Marco', press('btnFrame'), {off: () => $('btnFrame').disabled}),
       M('Iniciar trabajo…', press('btnRun'), {off: () => $('btnRun').disabled}), M('Todas las hojas en fila…', press('btnQueue'), {off: () => $('btnQueue').disabled}), M('Vista previa', previewJob, {key: 'P'}), '-',
@@ -3785,6 +3781,7 @@ function commandList() {
     ['Continuar trabajo sin terminar…', 'Máquina', () => { rightTab('blkLaser'); $('btnResumeJob').click(); }, () => $('resumeBox').hidden],
     ['Grabar por zonas (activar / desactivar)', 'Grabado', () => { if (rotaryOn()) { toast(ROTARY_LOCK_MSG, 'info', 5000); return; } const c = $('engraveZones'); c.checked = !c.checked; c.dispatchEvent(new Event('change')); toast(`Grabar por zonas: ${c.checked ? 'activado' : 'desactivado'}.`, 'info'); }],
     ['Plantilla de parche para gorra…', 'Herramientas', () => capTemplateDialog()], ['Hacer una caja (Box)', 'Secciones', () => document.querySelector('.rail-btn[data-view=box]')?.click()],
+    ['Vectorizar imagen (logo, dibujo, firma, colores)…', 'Imagen', () => traceDialog()],
     ['Texto variable y numeración (nombres, folios)…', 'Herramientas', () => variableTextDialog()], ['Comparar tramados de una foto…', 'Imagen', () => ditherCompareDialog()], ['Ajustar imagen (brillo, contraste, nitidez)…', 'Imagen', () => imageAdjustDialog()],
     ['Panel de capas', 'Ver', () => rightTab('blkLayers')], ['Retazos (sobrantes)…', 'Acomodo', () => offcutsDialog()], ['Producción en serie (CSV / XLSX)…', 'Pedidos', () => seriesDialog()], ['Seguimiento de la producción', 'Pedidos', () => seriesTrackDialog()], ['Bloquear o liberar la selección', 'Acomodo', () => toggleLock()], ['Panel Posicionar', 'Ver', () => rightTab('blkLaser')], ['Panel Máquina', 'Ver', () => rightTab('blkMachine')], ['Panel Producción', 'Ver', () => { rightTab('blkProd'); paintProd(); }], ['Pantalla completa (F11)', 'Ver', () => toggleFullscreen()]];
   for (const [label, group, run, off] of extra) out.push({label, group, key: '', run, off});
