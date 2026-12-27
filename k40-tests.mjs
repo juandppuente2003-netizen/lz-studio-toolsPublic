@@ -13,7 +13,7 @@ function example(extra={}){
  const state={...defaults,...extra},panels=generate(state),packed=arrange(panels,state);
  return {state,panels,packed,valid:true};
 }
-test('25 models × 3 layouts produce M2 snapshots for every sheet',()=>{
+test('26 models × 3 layouts produce M2 snapshots for every sheet',()=>{
  let combinations=0;
  for(const model of Object.keys(modelInfo))for(const layoutMode of ['rows','compact','shared']){
   const app=example({...modelPresets[model],model,layoutMode});
@@ -22,7 +22,7 @@ test('25 models × 3 layouts produce M2 snapshots for every sheet',()=>{
    assert.ok(job.paths.every(p=>p.points.every(([x,y])=>x>=0&&y>=0&&x<=400&&y<=400)));
    let outer=false;for(const p of job.paths){if(p.role==='outer')outer=true;else assert.equal(outer,false);}
   }combinations++;
- }assert.equal(combinations,75);
+ }assert.equal(combinations,78);
 });
 test('overlap, outside, unplaced and invalid model block sending',()=>{
  const app=example(),positions=freeze(app.packed),[a,b]=app.panels;
@@ -259,4 +259,15 @@ test('placa con base: ranura = espesor + holgura, pestaña capturada y validaci�
   assert.equal(p.material,s.plaqueMaterial==='mdf'?undefined:'acrylic');
  }
  assert.throws(()=>generate({...base,depth:12}),/fondo|espesor/);
+});
+test('base para termo: piezas, armado, agujeros de la mesa y marcas',async()=>{
+ const {termoBaseTypes}=await import('./web/box/termobase-model.js'),{assemblyPlan}=await import('./web/box/assembly.js'),{ringSelfIntersects,layout}=await import('./web/box/geometry.js');
+ const base={...defaults,...modelPresets.termobase,model:'termobase'},area=r=>r.reduce((a,b,i)=>{const c=r[(i+1)%r.length];return a+b[0]*c[1]-c[0]*b[1];},0);
+ for(const p of Object.values(termoBaseTypes))for(const extra of[{},{thickness:5},{tbMount:'grid',tbPitchX:50,tbPitchY:25},{kerf:.6}]){
+  const s={...base,...p,...extra},parts=generate(s),d=dimensions(s);assert.equal(parts.length,s.thickness===5?9:12);assert.equal(assemblyPlan(s,parts).length,parts.length);
+  for(const q of parts){for(const r of[q.p,...q.holes]){assert.ok(area(r)>0,q.id);assert.ok(!ringSelfIntersects(r),q.id);}
+   for(const[u,v]of q.p)for(const n of[0,d.t])q.frame.o.forEach((o,i)=>{const w=o+u*q.frame.u[i]+v*q.frame.v[i]+n*q.frame.n[i];assert.ok(w>-1e-6&&w<[d.W,d.D,d.H][i]+1e-6,`${q.id} dentro de la envolvente`);});assert.ok(q.engrave.areas.length,q.id+' lleva marca');}
+  layout(parts,s);
+ }
+ assert.throws(()=>generate({...base,tbMount:'four',tbDx:100,tbDy:60}),/chocan/);assert.throws(()=>generate({...base,tbMouth:10}),/boca/);
 });
