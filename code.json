@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "2.2.1",
+ "version": "2.3.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,8 +12,8 @@
    "size": 4574
   },
   "package.json": {
-   "sha256": "fdfabc7e8c7b6f3b65cf7bbfb82d1d8f1e7fcbbe244d0f09bf3ac1e72026dfb8",
-   "size": 2282
+   "sha256": "d0608d59964d26533dece3a1d1a84c289166a28bf8f4a6f01badae7c094e01ef",
+   "size": 2315
   },
   "build/icon.png": {
    "sha256": "cb800ac604edf3a9452176bb8df50a41e2ac27ba7a0e5935c519aa68449ba539",
@@ -24,8 +24,8 @@
    "size": 1509
   },
   "renderer/app.js": {
-   "sha256": "0405febc1752a699bfde4da11351cc66ae5ba262f2478c93d6f854cc86ab00ac",
-   "size": 395689
+   "sha256": "44db7e21647e5e34c9000593219961f821761d0a66a1734016dc2e2e436982b2",
+   "size": 395478
   },
   "renderer/boxgen/altar-model.js": {
    "sha256": "f07ce94b371551b7f942b6fff74965771d0112657d216dbcdfb2d9fdc37311a2",
@@ -144,8 +144,8 @@
    "size": 30424
   },
   "renderer/changelog.js": {
-   "sha256": "8cef315d39c82ff5e87e6ad2530cc31aee1aa35ff72c67d30431cb72d2fe5763",
-   "size": 10378
+   "sha256": "264f94d07bd03f0a7184de714141c34cec10214711c39af2dc959501794a020a",
+   "size": 10914
   },
   "renderer/connector/background.pyw": {
    "sha256": "b1388944f34d7504a75970a0104ccada105dbba5bde0a32c4a55e737d0df9ba2",
@@ -256,8 +256,8 @@
    "size": 3387
   },
   "renderer/lz3.css": {
-   "sha256": "a1c30de698acb1e1045dd6f2b16396979b33238d181b10f6e3895a7e65455e55",
-   "size": 52758
+   "sha256": "cf15443d7d7085626cf1d0c31cbd9fd8fede83cdea8d4ff9b22e749dd784b29a",
+   "size": 56566
   },
   "renderer/machine.js": {
    "sha256": "8b005e7055d3b0b709c137064970ccd7fbd86d7061fb2939ae7ba0e5541407a1",
@@ -364,8 +364,8 @@
    "size": 12866
   },
   "renderer/studio/studio.js": {
-   "sha256": "358af5e3640af3bbd3b44de92057e84fbf4d9ebe72afd817668cabf8c0f5e921",
-   "size": 130288
+   "sha256": "3b0e1d3a4c41f6d38f8310d4dc18d5e15b136e0024ca5f47f47d1f9ece9013e9",
+   "size": 127387
   },
   "renderer/studio.css": {
    "sha256": "a554af58531c8aadd243ea5d06ba6576bf73f9555272c30a2a291f25eb7c811e",
@@ -378,6 +378,18 @@
   "renderer/toolpath.js": {
    "sha256": "0fb443ca276540126ddb27e63db36dca28f7d3a97f241d968ebce7b6d9c62c12",
    "size": 6845
+  },
+  "renderer/vectorizer-ui.js": {
+   "sha256": "119401327d604bf53aad4cde334c131aa4fa63656232f85dc32dee6409c30f90",
+   "size": 19039
+  },
+  "renderer/vectorizer-worker.js": {
+   "sha256": "1903df3fc1041dfa954888c8279887f5e8bc20360e145f5d0c126449d0919029",
+   "size": 384
+  },
+  "renderer/vectorizer.js": {
+   "sha256": "77e34278301b8891810ad33cfc7a481f3930435cdcbc21ad8fd813048efe0f8c",
+   "size": 39413
   },
   "renderer/vendor/clipper.js": {
    "sha256": "a650c6946682edc1a64016f6553eeb5c32ce45eb7ca0ad5d8221961af011d97c",
@@ -404,6 +416,6 @@
    "size": 51907
   }
  },
- "notes": "Arreglo de paneles ocultos, importación más ágil y revisión del diseño sin falsas alarmas.",
- "published": "2026-12-26T22:17:39.658Z"
+ "notes": "Vectorizador nuevo: logos, dibujos, línea central y varios colores.",
+ "published": "2026-12-27T19:51:06.280Z"
 }
