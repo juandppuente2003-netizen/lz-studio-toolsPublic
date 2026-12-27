@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "2.4.0",
+ "version": "2.4.1",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 4574
   },
   "package.json": {
-   "sha256": "85c40a7161211d47f6550f1098fc7e663d1269207c5b57b2d2230ed6d313eef7",
+   "sha256": "3f33ab4213ba64214ac10892e6c6eb2754c1d2848462a8f52c0f29646c69c4ae",
    "size": 2348
   },
   "build/icon.png": {
@@ -24,8 +24,8 @@
    "size": 1509
   },
   "renderer/app.js": {
-   "sha256": "0bbcbc6f377f56d0fcd29f27639402319ae6fc138fed66dd4d88719d974c5b0f",
-   "size": 396346
+   "sha256": "1def15abaf7aa9aadd40368be48b5a7bf85d5de4b762a7f5d9c11c23fc72b77d",
+   "size": 396992
   },
   "renderer/boxgen/altar-model.js": {
    "sha256": "f07ce94b371551b7f942b6fff74965771d0112657d216dbcdfb2d9fdc37311a2",
@@ -60,8 +60,8 @@
    "size": 8361
   },
   "renderer/boxgen/geometry.js": {
-   "sha256": "6f0382cf4b11a953e72d29d032825f401a383b92f1d0ea0d37dd856511c4c61f",
-   "size": 29018
+   "sha256": "50bbed1cb9ec433f8701372add550513df902d47322bd75c858597868111cf8d",
+   "size": 29618
   },
   "renderer/boxgen/inside-base.js": {
    "sha256": "6f2c4978b1e3cbca66a94cad908ac053871164d10e167e911d686aaf5e372d48",
@@ -72,16 +72,16 @@
    "size": 3642
   },
   "renderer/boxgen/layout-plus.js": {
-   "sha256": "1eb4d4728c08d4dcea27f39ab84304837b91d706a5e5fd94efff717dc6a5b24e",
-   "size": 11353
+   "sha256": "510b6709e4e34ff8c40912a6e67bc0c24be9e7c286cf24391f2996bf23ac33e1",
+   "size": 13355
   },
   "renderer/boxgen/letters-model.js": {
    "sha256": "1b264c642449991c35744b614c0fbe2d9b85fc619e95f45aeb05f0a69e0eb513",
    "size": 11651
   },
   "renderer/boxgen/models.js": {
-   "sha256": "86be5614ca621e6e83a59fcc544e7737a48610699926175bf1024f586ff99095",
-   "size": 40439
+   "sha256": "a18bb042382a2acff790d51f19b4f1ca195838c695e285ec52e3cbb050f15f85",
+   "size": 41835
   },
   "renderer/boxgen/patterns.js": {
    "sha256": "77d9bd7a54839c17493e7433f4c3c28a6407767b81227fccf0d5e91e8eb32a40",
@@ -106,6 +106,14 @@
   "renderer/boxgen/structure.js": {
    "sha256": "6c302e0a9ef8498f39bf1ac4592dda5b2b7fa88f7ea091505809fffe0729ff35",
    "size": 1654
+  },
+  "renderer/boxgen/termo-base.js": {
+   "sha256": "ed3e64e9db1a94c75155f59a8570e121816cdd5bdb2c385bdd8b8d3f12c019bf",
+   "size": 18347
+  },
+  "renderer/boxgen/termobase-model.js": {
+   "sha256": "4c790671e4f1ec887e0f70d9f142ea95ea9d2bc5af154e1222cc504f5169e301",
+   "size": 4369
   },
   "renderer/boxgen/terrarium-model.js": {
    "sha256": "8ca8ec0b8afa7d8deccfd7eb8257576af8b76b98b784854075ef18d0eade64bf",
@@ -144,8 +152,8 @@
    "size": 30424
   },
   "renderer/changelog.js": {
-   "sha256": "252becc30e1dc16ef7930d9f5ad9d1f854c26b7d0e397e7f3bec2218f3b4ae96",
-   "size": 11573
+   "sha256": "38762ac60fa632498ed3177788625c8767b617b8a7660a5f65d5623f28cfdf71",
+   "size": 11870
   },
   "renderer/connector/background.pyw": {
    "sha256": "b1388944f34d7504a75970a0104ccada105dbba5bde0a32c4a55e737d0df9ba2",
@@ -380,8 +388,8 @@
    "size": 18922
   },
   "renderer/termo-base.js": {
-   "sha256": "285f2ec0b418fbd999b125cbbebb96616e09240caf364384ffd41608c3eb005e",
-   "size": 18243
+   "sha256": "ed3e64e9db1a94c75155f59a8570e121816cdd5bdb2c385bdd8b8d3f12c019bf",
+   "size": 18347
   },
   "renderer/toolpath.js": {
    "sha256": "0fb443ca276540126ddb27e63db36dca28f7d3a97f241d968ebce7b6d9c62c12",
@@ -424,6 +432,6 @@
    "size": 51907
   }
  },
- "notes": "Base atornillable para termos",
- "published": "2026-12-27T22:57:58.505Z"
+ "notes": "Base para termo también en Box",
+ "published": "2026-12-27T23:52:02.085Z"
 }

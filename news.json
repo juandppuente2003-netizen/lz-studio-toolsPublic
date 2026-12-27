@@ -1,7 +1,15 @@
 {
- "version": "2.4.0",
- "published": "2026-12-27T22:57:58.505Z",
+ "version": "2.4.1",
+ "published": "2026-12-27T23:52:02.085Z",
  "items": [
+  {
+   "version": "2.4.1",
+   "title": "Base para termo también en Box",
+   "items": [
+    "Box › modelos: «Base para termo», con las mismas medidas y agujeros de la mesa. Al mandarla al corte se puede ajustar desde el Acomodo.",
+    "El generador de cajas del Acomodo queda igual que el de Box: acomodo compacto y separación de 2 mm."
+   ]
+  },
   {
    "version": "2.4.0",
    "title": "Base para termo (láser de fibra)",
@@ -67,13 +75,6 @@
    "items": [
     "Al activar el rotativo (rodillos o mandril), «Grabar por partes» y «Grabar por zonas» se apagan solas y no se pueden volver a activar mientras el rotativo esté encendido. Así el termo ya no regresa a media pieza ni graba solo la mitad.",
     "Al regresar a cama plana vuelven como las tenías."
-   ]
-  },
-  {
-   "version": "2.0.2",
-   "title": "Configuraciones guardadas del rotativo",
-   "items": [
-    "En Ajustes rotatorios escribe un nombre (p. ej. «Termo 30 oz») y pulsa Guardar: se guarda con su factor de escala, diámetro y sentido. La próxima vez solo picas el botón y se aplica. Cada accesorio (rodillos o mandril) tiene sus propias configuraciones."
    ]
   }
  ]

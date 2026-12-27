@@ -73,7 +73,7 @@ export function mountHoles(o, half) {
 export function designBase(cupSize, options = {}) {
   const o = {...BASE_DEFAULTS, ...options}, t = o.t, errors = [], warnings = [], cup = layCup(cupSize, o.top), {L} = cup, plates = [];
   const Rmax = Math.max(cupSize.mouth, cupSize.mid, cupSize.base) / 2, Rmin = Math.min(cupSize.mouth, cupSize.mid, cupSize.base) / 2;
-  const layers = t < 4.5 ? 2 : 1, zb = layers * t, fit = o.fit, slotFit = fit + 0.1; // las ranuras cerradas no ceden: un poco más de holgura
+  const layers = t < 4.5 ? 2 : 1, zb = layers * t, fit = o.fit, slotFit = o.slotFit ?? fit + 0.1; // las ranuras cerradas no ceden: un poco más de holgura
   const half = Rmax + 10, ys = Math.min(34, Math.max(16, Rmin * 0.8)), pair = t < 4.5 ? 2 : 1;
 
   /* Costillas: dónde y de qué tipo. Se numeran del fondo a la boca. */
@@ -159,7 +159,7 @@ export const ringArea = (r) => { let a = 0; r.forEach((p, i) => { const q = r[(i
 export function platesToSvg(plates, {kerf = 0, offset = null, gap = 4, width = 0} = {}) {
   let x = 0, y = 0, row = 0, W = 0; const out = [], f = (v) => +v.toFixed(3);
   for (const p of plates) {
-    const rings = p.rings.map((r, i) => (kerf > 0 && offset && offset(r, (i ? -1 : 1) * kerf / 2)) || r), all = rings[0], x0 = Math.min(...all.map((q) => q[0])), x1 = Math.max(...all.map((q) => q[0])), y0 = Math.min(...all.map((q) => q[1])), y1 = Math.max(...all.map((q) => q[1]));
+    const rings = p.rings.map((r, i) => { if (!(kerf > 0)) return r; const k = offset?.(r, (i ? -1 : 1) * kerf / 2); if (!k) throw Error('No se pudo compensar el kerf de ' + p.name); return k; }), all = rings[0], x0 = Math.min(...all.map((q) => q[0])), x1 = Math.max(...all.map((q) => q[0])), y0 = Math.min(...all.map((q) => q[1])), y1 = Math.max(...all.map((q) => q[1]));
     if (width && x && x + x1 - x0 > width) { x = 0; y += row + gap; row = 0; } const T = ([a, b]) => `${f(a - x0 + x + 1)} ${f(y1 - b + y + 1)}`; // Y hacia abajo
     for (const r of rings) out.push(`<path d="M${r.map(T).join('L')}Z" fill="none" stroke="#ff0000" stroke-width="0.1"/>`); for (const l of p.labels || []) out.push(`<path d="M${l.map((q) => T(q)).join('L')}" fill="none" stroke="#0000ff" stroke-width="0.1"/>`);
     row = Math.max(row, y1 - y0); x += x1 - x0 + gap; W = Math.max(W, x - gap);
