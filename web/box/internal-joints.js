@@ -1,6 +1,6 @@
 import {frame,rect,materialWeb,slotFit} from './models.js?v=3.5';
 /* Tenons on horizontal panels and side ends; closed receivers on all walls. */
-function spans(L,s){const m=materialWeb(s),fit=+s.clearance,margin=m+fit,length=L-2*margin;if(length<m)throw Error('Aumenta la medida: las ranuras interiores necesitan margen y pestañas resistentes.');let n=Math.max(1,Math.round(length/(+s.finger)));n=Math.min(n,Math.floor(length/(m+fit)));if(n%2===0)n--;n=Math.max(n,1);return Array.from({length:(n+1)/2},(_,k)=>[margin+2*k*length/n,margin+(2*k+1)*length/n]);}
+function spans(L,s){const m=materialWeb(s),fit=slotFit(s),margin=m+fit,length=L-2*margin;if(length<m)throw Error('Aumenta la medida: las ranuras interiores necesitan margen y pestañas resistentes.');let n=Math.max(1,Math.round(length/(+s.finger)));n=Math.min(n,Math.floor(length/(m+fit)));if(n%2===0)n--;n=Math.max(n,1);return Array.from({length:(n+1)/2},(_,k)=>[margin+2*k*length/n,margin+(2*k+1)*length/n]);}
 export function internalBox(s,{W,D,H,t},closed,union){
  const m=materialWeb(s),fit=+s.clearance,sf=slotFit(s),B=m+Math.max(fit,sf)/2,span=W-2*B,slot=(x,y,w,h)=>rect(w,h).map(([u,v])=>[x+u,y+v]);
  const walls={front:{id:'front',name:'Frente · ranuras interiores',w:W,h:H,p:rect(W,H),holes:[],frame:frame([0,0,0],[1,0,0],[0,0,1],[0,1,0],[0,-1,0])},back:{id:'back',name:'Fondo · ranuras interiores',w:W,h:H,p:rect(W,H),holes:[],frame:frame([0,D-t,0],[1,0,0],[0,0,1],[0,1,0],[0,1,0])}};

@@ -250,12 +250,12 @@ test('caja para termo: caja calculada, plaquita con hueco del termo y ranuras en
  const custom={...base,thermosBoxMode:'custom',width:260,depth:150,height:130,thermosPlateZ:40},cd=dimensions(custom);assert.deepEqual([cd.W,cd.D,cd.H],[260,150,130]);assert.ok(generate(custom).find(p=>p.id==='thermos-insert').frame.o[2]===40);
  assert.throws(()=>generate({...base,thermosBoxMode:'custom',width:150,depth:100,height:80}),/al menos/);
 });
-test('placa con base: ranura = espesor + holgura, pestaña capturada y validación',()=>{
+test('placa con base: ranura = espesor + holgura del centro, pestaña capturada y validación',()=>{
  const base={...defaults,...modelPresets.plaque,model:'plaque'};
  for(const extra of [{},{thickness:5,clearance:.2,plaqueMargin:10,plaqueRadius:6},{plaqueMaterial:'mdf'}]){
   const s={...base,...extra},parts=generate(s),b=parts.find(p=>p.id==='base'),p=parts.find(p=>p.id==='plaque'),slot=b.holes[0],ys=slot.map(v=>v[1]);
-  assert.equal(parts.length,2);assert.ok(Math.abs(Math.max(...ys)-Math.min(...ys)-(+s.thickness+ +s.clearance))<1e-9);
-  const tab=p.p.filter(([,y])=>y===0).map(([x])=>x),xs=slot.map(v=>v[0]);assert.ok(Math.abs((Math.max(...xs)-Math.min(...xs))-(Math.max(...tab)-Math.min(...tab))-(+s.clearance))<1e-9);
+  assert.equal(parts.length,2);assert.ok(Math.abs(Math.max(...ys)-Math.min(...ys)-(+s.thickness+Math.max(+s.clearance,+s.slotFit)))<1e-5);
+  const tab=p.p.filter(([,y])=>y===0).map(([x])=>x),xs=slot.map(v=>v[0]);assert.ok(Math.abs((Math.max(...xs)-Math.min(...xs))-(Math.max(...tab)-Math.min(...tab))-Math.max(+s.clearance,+s.slotFit))<1e-5);
   assert.equal(p.material,s.plaqueMaterial==='mdf'?undefined:'acrylic');
  }
  assert.throws(()=>generate({...base,depth:12}),/fondo|espesor/);
@@ -270,4 +270,23 @@ test('base para termo: piezas, armado, agujeros de la mesa y marcas',async()=>{
   layout(parts,s);
  }
  assert.throws(()=>generate({...base,tbMount:'four',tbDx:100,tbDy:60}),/chocan/);assert.throws(()=>generate({...base,tbMouth:10}),/boca/);
+});
+test('la probeta manda: toda ranura cerrada usa la holgura del centro, en todos los modelos y con cualquier grosor',async()=>{
+ const {coupon,compensate}=await import('./web/box/geometry.js'),{modelInfo}=await import('./web/box/models.js'),{termoBaseTypes}=await import('./web/box/termobase-model.js');
+ const box=r=>{const X=r.map(p=>p[0]),Y=r.map(p=>p[1]);return[Math.max(...X)-Math.min(...X),Math.max(...Y)-Math.min(...Y)];};let checked=0;
+ for(const cal of[{thickness:3,clearance:0,slotFit:.3,kerf:.15},{thickness:2.75,clearance:.05,slotFit:.1,kerf:.2},{thickness:3.1,clearance:0,slotFit:0,kerf:.1},{thickness:3,clearance:.1,slotFit:.45,kerf:.3}]){
+  const t=cal.thickness,want=Math.max(cal.clearance,cal.slotFit),probe=coupon({...defaults,...cal}),slot=probe.find(p=>p.id==='test-d').holes[0];
+  assert.ok(Math.abs(Math.min(...box(slot))-t-want)<1e-6);const cutProbe=Math.min(...box(compensate(slot,-cal.kerf/2)));
+  const cases=Object.keys(modelInfo).filter(m=>m!=='letters').map(m=>[m,{}]);cases.push(['box',{jointMode:'internal',type:'closed'}],['tray',{jointMode:'internal'}],['box',{grid:{enabled:true,cols:2,rows:2,height:60,x:[],y:[],removed:[]}}],['termobase',{tbStyle:'full',tbMount:'slots',tbTop:128}],['termobase',{tbMount:'slots'}],['termobase',{tbMount:'slots',...termoBaseTypes.yeti30}]);
+  for(const[m,x]of cases){const s={...defaults,...modelPresets[m],model:m,...cal,...x};let parts;try{parts=generate(s);}catch(e){if(m==='sliding'&&/guías/.test(e.message)){parts=generate({...s,railWidth:20});}else throw Error(`${m} ${JSON.stringify(x)} ${t}: ${e.message}`);}
+   for(const p of parts)for(const i of p.jointHoles||[]){const h=p.holes[i];if(h.length>40)continue;/* pernos */
+    const sides=h.map((a,k)=>{const b=h[(k+1)%h.length];return Math.hypot(b[0]-a[0],b[1]-a[1]);}),dims=h.length===4?sides:box(h),cut=box(compensate(h,-cal.kerf/2));
+    const special=(m==='sliding'||m==='showcase')&&dims.some(v=>Math.abs(v-t-.3)<.01)||m==='terrarium'&&dims.some(v=>Math.abs(v-t-.6-Math.max(0,cal.clearance))<.02);if(special)continue;/* guías y pasador que deslizan */
+    const twin=m==='termobase'&&dims.some(v=>Math.abs(v-2*t-want)<.01);if(twin)continue;/* dos costillas juntas */
+    assert.ok(dims.some(v=>Math.abs(v-t-want)<.01),`${m} ${JSON.stringify(x)} ${p.id}: ranura ${dims.map(v=>(v-t).toFixed(2))} sobre el grosor; la probeta usa ${want}`);if(h.length===4&&!['bag','heart'].includes(m))assert.ok(cut.some(v=>Math.abs(v-cutProbe)<.01),`${m} ${p.id}: ya cortada no mide lo que la probeta`);checked++;}
+   // Cruces a media madera (base para termo y divisiones): misma holgura.
+   for(const p of parts.filter(p=>p.role==='compartment-divider'||m==='termobase'&&/larguero|costilla/.test(p.id))){const r=p.p,n=r.length;let found=0;const horiz=r.map((a,k)=>[a,r[(k+1)%n]]).filter(([a,b])=>Math.abs(a[0]-b[0])<1e-6&&Math.abs(a[1]-b[1])>t*1.4);for(const A of horiz)for(const B of horiz)if(Math.abs(B[0][0]-A[0][0]-t-want)<.006)found++;const crossed=m==='termobase'||r.length>12;if(crossed)assert.ok(found>=1,`${m} ${p.id}: el cruce no usa la holgura de la probeta`);}
+  }
+ }
+ assert.ok(checked>900,String(checked));
 });

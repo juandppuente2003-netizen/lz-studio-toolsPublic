@@ -8,7 +8,7 @@ export const termoBaseType=s=>Object.keys(termoBaseTypes).find(k=>TB_FIELDS.ever
 const LIMITS=[['tbMouth',40,160,'El diámetro de la boca'],['tbMid',40,160,'El diámetro de la mitad'],['tbBase',40,160,'El diámetro del fondo'],['tbLength',110,330,'El largo del termo'],['tbTop',90,220,'La altura del lomo'],['tbPad',0,4,'La tira antiderrapante'],['tbScrew',3,10,'El tornillo'],['tbPitchX',8,200,'La distancia entre agujeros a lo largo'],['tbPitchY',8,200,'La distancia entre agujeros a lo ancho'],['tbDx',20,500,'La distancia a lo largo'],['tbDy',20,500,'La distancia a lo ancho']];
 let last={};
 export function termoBase(s){
- const type=termoBaseType(s),size={mouth:+s.tbMouth,mid:+s.tbMid,base:+s.tbBase,length:+s.tbLength},o={style:s.tbStyle==='compact'?'compact':'full',t:+s.thickness,fit:Math.max(+s.clearance||0,.15),slotFit:slotFit(s),pad:+s.tbPad,top:+s.tbTop,mount:s.tbMount,screw:+s.tbScrew,pitchX:+s.tbPitchX,pitchY:+s.tbPitchY,dx:+s.tbDx,dy:+s.tbDy,mark:termoBaseTypes[type]?.tbMark||'D'};
+ const type=termoBaseType(s),size={mouth:+s.tbMouth,mid:+s.tbMid,base:+s.tbBase,length:+s.tbLength},o={style:s.tbStyle==='compact'?'compact':'full',t:+s.thickness,fit:slotFit(s),slotFit:slotFit(s),pad:+s.tbPad,top:+s.tbTop,mount:s.tbMount,screw:+s.tbScrew,pitchX:+s.tbPitchX,pitchY:+s.tbPitchY,dx:+s.tbDx,dy:+s.tbDy,mark:termoBaseTypes[type]?.tbMark||'D'};
  const key=JSON.stringify([size,o]);if(last.key!==key)last={key,d:designBase(size,o)};return last.d;
 }
 function limits(s){const e=[];for(const[k,a,b,n]of LIMITS)if(!Number.isFinite(+s[k])||s[k]===''||s[k]===null||+s[k]<a||+s[k]>b)e.push(`${n} debe estar entre ${a} y ${b} mm.`);if(!(+s.thickness>=2&&+s.thickness<=10))e.push('La base para termo usa material de 2 a 10 mm.');return e;}

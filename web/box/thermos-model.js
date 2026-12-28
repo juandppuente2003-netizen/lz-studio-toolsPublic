@@ -1,7 +1,7 @@
 /* LZ Box · Caja para termo, botella u objeto: caja con tapa abatible (pivotes integrados) y una plaquita
    interior suelta sobre dos costillas, con el hueco del objeto acostado. La caja se calcula sola o a la medida
    del usuario. El hueco sigue la silueta del objeto a la altura de la plaquita (en mm, o automática) más la holgura. */
-import {frame,materialWeb,hingeSpec,fullLidSpec,buildHinged} from './models.js?v=3.5';
+import {frame,materialWeb,slotFit,hingeSpec,fullLidSpec,buildHinged} from './models.js?v=3.5';
 
 const num=(v,d)=>Number.isFinite(+v)&&v!==''&&v!==null?+v:d;
 /* Perfil del objeto acostado: estaciones [x, diámetro, altura del centro sobre el piso].
@@ -62,7 +62,7 @@ export function buildThermos(s,box,panel,union){
  const by=id=>parts.find(p=>p.id===id),xc=W/2,yc=D/2,bottom=by('bottom');
  /* Plaquita suelta: entra por arriba con la caja ya armada y se apoya sobre dos costillas paradas en la base.
     Sin pestañas en las paredes, el grosor real del MDF ya no la atora; la holgura perimetral absorbe la variación. */
- const sf=Math.max(+s.clearance||0,.3),e=t+q.slack,rects=[[e,e,W-e,D-e]];
+ const sf=slotFit(s),e=t+q.slack,rects=[[e,e,W-e,D-e]];
  const ribX0=t+q.slack,ribX1=W-t-q.slack,ribL=ribX1-ribX0,tabW=Math.min(30,Math.max(2*m,ribL*.15)),ribH=zp-t;
  for(const [id,y0,name] of[['thermos-rib-front',t+m,'Costilla frontal · apoyo de plaquita'],['thermos-rib-back',D-t-m-t,'Costilla trasera · apoyo de plaquita']]){
   const r=[[ribX0,t,ribX1,zp]];
