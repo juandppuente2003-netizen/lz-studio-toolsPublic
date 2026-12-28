@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "2.4.1",
+ "version": "2.5.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 4574
   },
   "package.json": {
-   "sha256": "3f33ab4213ba64214ac10892e6c6eb2754c1d2848462a8f52c0f29646c69c4ae",
+   "sha256": "0fb09b040abc0a17e986ab0d910dad1ad96ad770f5aa8bdbed166c09d9548a75",
    "size": 2348
   },
   "build/icon.png": {
@@ -60,8 +60,8 @@
    "size": 8361
   },
   "renderer/boxgen/geometry.js": {
-   "sha256": "50bbed1cb9ec433f8701372add550513df902d47322bd75c858597868111cf8d",
-   "size": 29618
+   "sha256": "2333a6c600fa2d51aa23c4fb5da6b302a842345dffcbeba7637a39aac3c8dd13",
+   "size": 29633
   },
   "renderer/boxgen/inside-base.js": {
    "sha256": "6f2c4978b1e3cbca66a94cad908ac053871164d10e167e911d686aaf5e372d48",
@@ -80,8 +80,8 @@
    "size": 11651
   },
   "renderer/boxgen/models.js": {
-   "sha256": "a18bb042382a2acff790d51f19b4f1ca195838c695e285ec52e3cbb050f15f85",
-   "size": 41835
+   "sha256": "9c350cab06117a4ad8a03fbea9c2cc0479beedda004c261cafd90f212ce3e5d9",
+   "size": 42062
   },
   "renderer/boxgen/patterns.js": {
    "sha256": "77d9bd7a54839c17493e7433f4c3c28a6407767b81227fccf0d5e91e8eb32a40",
@@ -108,12 +108,12 @@
    "size": 1654
   },
   "renderer/boxgen/termo-base.js": {
-   "sha256": "ed3e64e9db1a94c75155f59a8570e121816cdd5bdb2c385bdd8b8d3f12c019bf",
-   "size": 18347
+   "sha256": "f4863b240e7c96730736acf67f5f4b2a5362b69b1d2e9698aca5c69ff81bab31",
+   "size": 26302
   },
   "renderer/boxgen/termobase-model.js": {
-   "sha256": "4c790671e4f1ec887e0f70d9f142ea95ea9d2bc5af154e1222cc504f5169e301",
-   "size": 4369
+   "sha256": "0b0dd31680c8fe43cba1f08cd73a8675161824bca2fa80c55283e41944fa9a3a",
+   "size": 4736
   },
   "renderer/boxgen/terrarium-model.js": {
    "sha256": "8ca8ec0b8afa7d8deccfd7eb8257576af8b76b98b784854075ef18d0eade64bf",
@@ -152,8 +152,8 @@
    "size": 30424
   },
   "renderer/changelog.js": {
-   "sha256": "38762ac60fa632498ed3177788625c8767b617b8a7660a5f65d5623f28cfdf71",
-   "size": 11870
+   "sha256": "b1d18d91c41c99263c32d3f85886862da9bd5e9c8bf63d0375ef8e02f1a7548f",
+   "size": 12265
   },
   "renderer/connector/background.pyw": {
    "sha256": "b1388944f34d7504a75970a0104ccada105dbba5bde0a32c4a55e737d0df9ba2",
@@ -264,8 +264,8 @@
    "size": 3387
   },
   "renderer/lz3.css": {
-   "sha256": "4d9426a3f97640a5bab0e16a16dc7cccb3f6ffa426d45ad141baf379e066e762",
-   "size": 57432
+   "sha256": "8a2bdd3b83b35c8750d683d92d89c7fed69f62c8c25b092a86f42a45629e057e",
+   "size": 57477
   },
   "renderer/machine.js": {
    "sha256": "8b005e7055d3b0b709c137064970ccd7fbd86d7061fb2939ae7ba0e5541407a1",
@@ -384,12 +384,12 @@
    "size": 20837
   },
   "renderer/termo-base-ui.js": {
-   "sha256": "0b43f0a895c050eff853ac29fa054c1086a623373e5d175720b2295703ecafc3",
-   "size": 18922
+   "sha256": "6ffa5713f7358f3ce374d440ef9c117b4f89f19f63c8739cf412888df5e25a67",
+   "size": 20816
   },
   "renderer/termo-base.js": {
-   "sha256": "ed3e64e9db1a94c75155f59a8570e121816cdd5bdb2c385bdd8b8d3f12c019bf",
-   "size": 18347
+   "sha256": "f4863b240e7c96730736acf67f5f4b2a5362b69b1d2e9698aca5c69ff81bab31",
+   "size": 26302
   },
   "renderer/toolpath.js": {
    "sha256": "0fb443ca276540126ddb27e63db36dca28f7d3a97f241d968ebce7b6d9c62c12",
@@ -432,6 +432,6 @@
    "size": 51907
   }
  },
- "notes": "Base para termo también en Box",
- "published": "2026-12-27T23:52:02.085Z"
+ "notes": "Base para termo compacta, con o sin tornillos",
+ "published": "2026-12-28T04:36:09.327Z"
 }
