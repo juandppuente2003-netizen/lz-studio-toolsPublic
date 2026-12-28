@@ -1,9 +1,9 @@
 // Prueba de punta a punta de la Etapa 1 (no está en npm test: necesita Electron, Xvfb y el conector en simulación).
 // node test/e2e-stage1.mjs <carpeta de salida>. Nunca abre USB: el conector arranca en simulación (sin --usb).
 import {spawn} from 'node:child_process';
-import {readFileSync, mkdirSync} from 'node:fs';
+import {readFileSync, mkdirSync, rmSync} from 'node:fs';
 import {chromium} from '/opt/npm-tools/node_modules/playwright/index.mjs';
-const OUT = process.argv[2] || '/tmp/s1/out'; mkdirSync(OUT, {recursive: true});
+rmSync('/tmp/s1/ud', {recursive: true, force: true}); const OUT = process.argv[2] || '/tmp/s1/out'; mkdirSync(OUT, {recursive: true});
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const procs = [];
 const run = (cmd, args, opts = {}) => { const p = spawn(cmd, args, {stdio: 'ignore', ...opts}); procs.push(p); return p; };

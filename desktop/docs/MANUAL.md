@@ -97,3 +97,4 @@ Ver `docs/FIRMA-WINDOWS.md`. Estado actual: **pendiente** (sin certificado). La 
 - Mide el grosor real del acrílico y corta primero la probeta: la ranura donde la lengüeta entra justa es tu holgura (2 = 0.2 mm).
 - «Pasar al Acomodo» deja las piezas en la bandeja. El kerf ya va compensado; no se aplica dos veces.
 - Letras: A = 20 oz, B = 30 oz, C = skinny, D = otro. El número es el lugar de la costilla, del fondo a la boca.
+- Tamaño: «Compacta» (4 piezas; 5 con tornillos, que van debajo del termo) o «Completa» (placa grande). Las dos se pueden hacer sin tornillos; en ese caso pega gomitas debajo.
