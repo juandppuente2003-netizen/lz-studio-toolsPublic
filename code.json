@@ -1,6 +1,6 @@
 {
  "app": "lz-nest",
- "version": "2.5.1",
+ "version": "2.5.2",
  "electron": "45.7.0",
  "files": {
   "main.js": {
@@ -12,7 +12,7 @@
    "size": 4574
   },
   "package.json": {
-   "sha256": "d61ee4dedb6ee9785a839af68e3180c8c7efa6827a2016d479beba3c62e408ba",
+   "sha256": "b702eca7470ea14e07f298e2281e1bdce21a15c19047b509d8115e7e2c412442",
    "size": 2348
   },
   "build/icon.png": {
@@ -60,8 +60,8 @@
    "size": 8361
   },
   "renderer/boxgen/geometry.js": {
-   "sha256": "7b989ba7d573422c55591c759cc717f36e4566b9901c9ee3f22ce9a8b5fa9693",
-   "size": 30426
+   "sha256": "575259fcd2baf5fed368f838ba2494bf7787594455aed28d3d220916934e6d8d",
+   "size": 29953
   },
   "renderer/boxgen/inside-base.js": {
    "sha256": "6f2c4978b1e3cbca66a94cad908ac053871164d10e167e911d686aaf5e372d48",
@@ -108,8 +108,8 @@
    "size": 1654
   },
   "renderer/boxgen/termo-base.js": {
-   "sha256": "6230aa1ada3e0e59331e1a5380ef8b2d13850fa334ca189148a76728365302dc",
-   "size": 26388
+   "sha256": "5d3cbe979255aa9b6e458aec90ca3314557f8fe7f514db98a6b821be634d5490",
+   "size": 26414
   },
   "renderer/boxgen/termobase-model.js": {
    "sha256": "c5bb91d78607091d5590dbf67149a538eaf3d66d01f198ebca5ecf482b9553f8",
@@ -152,8 +152,8 @@
    "size": 30424
   },
   "renderer/changelog.js": {
-   "sha256": "a95e44c272c020204ef5c8652fa4f1c79e41fea0e077fccd5e788aa03998c668",
-   "size": 12686
+   "sha256": "db604323abca05f6612026f4cdc3954495c42f196c52d806344f32b0c5856f37",
+   "size": 12919
   },
   "renderer/connector/background.pyw": {
    "sha256": "b1388944f34d7504a75970a0104ccada105dbba5bde0a32c4a55e737d0df9ba2",
@@ -388,8 +388,8 @@
    "size": 21013
   },
   "renderer/termo-base.js": {
-   "sha256": "6230aa1ada3e0e59331e1a5380ef8b2d13850fa334ca189148a76728365302dc",
-   "size": 26388
+   "sha256": "5d3cbe979255aa9b6e458aec90ca3314557f8fe7f514db98a6b821be634d5490",
+   "size": 26414
   },
   "renderer/toolpath.js": {
    "sha256": "0fb443ca276540126ddb27e63db36dca28f7d3a97f241d968ebce7b6d9c62c12",
@@ -432,6 +432,6 @@
    "size": 51907
   }
  },
- "notes": "La probeta y las piezas ya coinciden",
- "published": "2026-12-28T04:51:31.797Z"
+ "notes": "Probeta chica",
+ "published": "2026-12-28T04:59:43.906Z"
 }

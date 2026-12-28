@@ -1,7 +1,15 @@
 {
- "version": "2.5.1",
- "published": "2026-12-28T04:51:31.797Z",
+ "version": "2.5.2",
+ "published": "2026-12-28T04:59:43.906Z",
  "items": [
+  {
+   "version": "2.5.2",
+   "title": "Probeta chica",
+   "items": [
+    "La probeta de la base para termo ocupa cerca de una cuarta parte de lámina que antes, con las mismas seis holguras.",
+    "La probeta de Box ahora son dos piezas chicas: prueban la orilla y el centro."
+   ]
+  },
   {
    "version": "2.5.1",
    "title": "La probeta y las piezas ya coinciden",
@@ -67,17 +75,6 @@
     "Capas › Orden de corte: recorrido (el más corto, por filas, por columnas, alternado), dónde empieza cada contorno, sentido, y qué pieza va primero o al final. «Ver orden en la mesa» lo numera. Si no cambias nada, corta en el mismo orden de siempre.",
     "La vista previa muestra el número de cada trayectoria y los metros de corte y de viaje.",
     "¿Prefieres la anterior? Ajustes › Interfaz › Clásica."
-   ]
-  },
-  {
-   "version": "2.1.0",
-   "title": "Nuevo apartado: Fibra (EZCAD2)",
-   "items": [
-    "Arriba a la derecha, «K40 | Fibra»: la fibra se abre en su propia ventana con el mismo editor, pero con sus propios ajustes, materiales, conector y Python. La K40 no cambia y puedes tener las dos abiertas.",
-    "Importa el markcfg7 de EZCAD2 y el COR de tu lente; campo, orientación (prueba con flecha de luz roja), retardos y cuadro de 50 mm para corregir medidas.",
-    "Capas con frecuencia, intervalo, ángulo y relleno cruzado; materiales de partida para powder coat, anodizado, acero, latón y ABS; prueba de matriz.",
-    "Rotativo para termos por franjas (mandril o rodillos), prueba de 360° y configuraciones guardadas por termo.",
-    "Modo Simulación para probar todo sin la máquina. La conexión con la máquina real se verifica cuando llegue (driver WinUSB, ver la guía en Máquina)."
    ]
   }
  ]

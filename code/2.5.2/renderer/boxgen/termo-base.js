@@ -203,10 +203,10 @@ function designCompact(size, options, shift = 0) {
   const Rz = cup.r(L * 0.55), wide = 2 * Math.sqrt(Rz * Rz - (Rz - 2.5) ** 2), W = Math.max(...ribs.map((r) => Math.max(...r.rings[0].map((q) => q[0]))), screws ? ys + t + 7 : 0);
   return {plates, cup, errors, warnings, options: o, info: {style: 'compact', screws: holes.length, ...usage(plates), base: [x1 - x0, 2 * W], height: o.top, dx: m.dx, dy: 0, slot: m.slot, hole: d, tilt: cup.tilt, wide, pieces: plates.length, ribs, half: W, ys, zb, zr, zh, frontX, backX, lipTop, contacts: [xr, xf], layers: screws ? 1 : 0}};
 }
-/** Probeta: tira con ranuras de holgura 0.0 a 0.5 mm (el número son décimas) y una lengüeta para probarlas. */
+/** Probeta chica: tira con ranuras de holgura 0.0 a 0.5 mm (el número son décimas) y una lengüeta para probarlas. */
 export function testStrip(t) {
-  const n = 6, w = 20, rings = [rect(0, 0, n * w + 6, 34, 3)], labels = []; for (let i = 0; i < n; i++) { const c = 3 + w * (i + .5), h = (t + i / 10) / 2; rings.push(rect(c - h, 6 - i / 20, c + h, 20 + i / 20, 0.4)); labels.push(...digits(i, c, 27.5, 5)); }
-  return [{id: 'probeta', name: 'Probeta de holgura', rings, labels}, {id: 'lengueta', name: 'Lengüeta de prueba', rings: [round([[0, 0, 2], [34, 0, 2], [34, 18, 2], [24, 18], [24, 30, 0.6], [10, 30, 0.6], [10, 18], [0, 18, 2]])], labels: []}];
+  const n = 6, w = t + 6, H = 20.5, rings = [rect(0, 0, n * w + 3, H, 2)], labels = []; for (let i = 0; i < n; i++) { const c = 1.5 + w * (i + .5), h = (t + i / 10) / 2; rings.push(rect(c - h, 3.5 - i / 20, c + h, 13.5 + i / 20, 0.4)); labels.push(...digits(i, c, 17, 3.6)); }
+  return [{id: 'probeta', name: 'Probeta de holgura', rings, labels}, {id: 'lengueta', name: 'Lengüeta de prueba', rings: [round([[0, 0, 1.5], [18, 0, 1.5], [18, 9, 1.5], [14, 9], [14, 15, 0.6], [4, 15, 0.6], [4, 9], [0, 9, 1.5]])], labels: []}];
 }
 export const ringArea = (r) => { let a = 0; r.forEach((p, i) => { const q = r[(i + 1) % r.length]; a += p[0] * q[1] - q[0] * p[1]; }); return a / 2; };
 /** SVG en milímetros de una o varias placas (rojo = corte, azul = números). offset(ring, d) compensa el kerf. */
