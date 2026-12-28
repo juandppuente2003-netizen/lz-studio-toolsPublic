@@ -16,7 +16,7 @@ export const TERMOS = {
   skinny: {name: 'Skinny 20 oz (recto)', mouth: 75, mid: 75, base: 75, length: 210},
 };
 /** Dos tamaños: 'compact' (dos costillas y dos largueros, con o sin placa al centro) y 'full' (placa completa con ocho costillas). */
-export const BASE_DEFAULTS = {style: 'full', mark: '', t: 3, fit: 0.15, pad: 1, top: 128, numbers: true, mount: 'slots', screw: 6, pitchX: 25, pitchY: 25, dx: 150, dy: 150};
+export const BASE_DEFAULTS = {style: 'full', mark: '', t: 3, fit: 0.2, pad: 1, top: 128, numbers: true, mount: 'slots', screw: 6, pitchX: 25, pitchY: 25, dx: 150, dy: 150};
 const D = Math.PI / 180, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /* ------------------------------------------------------------ termo */
@@ -76,7 +76,7 @@ export function designBase(cupSize, options = {}) {
   if (options.style === 'compact') return designCompact(cupSize, options);
   const o = {...BASE_DEFAULTS, ...options}, t = o.t, errors = [], warnings = [], cup = layCup(cupSize, o.top), {L} = cup, plates = [];
   const Rmax = Math.max(cupSize.mouth, cupSize.mid, cupSize.base) / 2, Rmin = Math.min(cupSize.mouth, cupSize.mid, cupSize.base) / 2;
-  const layers = t < 4.5 ? 2 : 1, zb = layers * t, fit = o.fit, slotFit = o.slotFit ?? fit + 0.1; // las ranuras cerradas no ceden: un poco más de holgura
+  const layers = t < 4.5 ? 2 : 1, zb = layers * t, fit = o.fit, slotFit = o.slotFit ?? fit; // una sola holgura: la que se eligió en la probeta
   const half = Rmax + 10, ys = Math.min(34, Math.max(16, Rmin * 0.8)), pair = t < 4.5 ? 2 : 1;
 
   /* Costillas: dónde y de qué tipo. Se numeran del fondo a la boca. */
@@ -131,10 +131,10 @@ export function designBase(cupSize, options = {}) {
   const outline = rect(-hx, -hy, hx, hy, 10), bolts = holes.map((h) => (m.slot ? round([[h.x - m.slot / 2 - d / 2, h.y - d / 2, d / 2 - .01], [h.x + m.slot / 2 + d / 2, h.y - d / 2, d / 2 - .01], [h.x + m.slot / 2 + d / 2, h.y + d / 2, d / 2 - .01], [h.x - m.slot / 2 - d / 2, h.y + d / 2, d / 2 - .01]]) : circle(h.x, h.y, d / 2)));
   const slots = [], groups = []; for (const r of ribs) { const g = groups.at(-1); if (g && Math.abs(r.x - g.x1) < 0.01) { g.x1 = r.x + t; } else groups.push({x0: r.x, x1: r.x + t}); }
   // Ranura con esquinas redondeadas (el acrílico se estrella desde las esquinas vivas); el largo de más lo absorben los largueros.
-  for (const g of groups) for (const s of [-1, 1]) { const y0 = s > 0 ? tab.a : -tab.b, y1 = s > 0 ? tab.b : -tab.a; slots.push(rect(g.x0 - slotFit / 2, y0 - 0.5, g.x1 + slotFit / 2, y1 + 0.5, 0.5)); }
+  for (const g of groups) for (const s of [-1, 1]) { const y0 = s > 0 ? tab.a : -tab.b, y1 = s > 0 ? tab.b : -tab.a; slots.push(rect(g.x0 - slotFit / 2, y0 - slotFit / 2, g.x1 + slotFit / 2, y1 + slotFit / 2, 0.4)); }
   /* Pestañas de los largueros: en los huecos entre costillas. */
   const gaps = []; for (let i = 0; i + 1 < groups.length; i++) { const a = groups[i].x1 + 5, b = groups[i + 1].x0 - 5, w = Math.min(26, b - a); if (w >= 8) gaps.push([(a + b - w) / 2, (a + b + w) / 2]); }
-  for (const s of [-1, 1]) { const y = s > 0 ? ys : -ys - t; for (const [a, b] of gaps) slots.push(rect(a - 0.5, y - slotFit / 2, b + 0.5, y + t + slotFit / 2, 0.5)); }
+  for (const s of [-1, 1]) { const y = s > 0 ? ys : -ys - t; for (const [a, b] of gaps) slots.push(rect(a - slotFit / 2, y - slotFit / 2, b + slotFit / 2, y + t + slotFit / 2, 0.4)); }
   if (gaps.length < 2) errors.push('El termo es muy corto para este tipo de base.');
 
   const tag = (x, y) => (o.numbers && o.mark ? digits(o.mark, x, y, 5) : []); // la letra separa las piezas cuando se cortan varias bases juntas
@@ -163,7 +163,7 @@ function usage(plates) {
  * del termo, sobre la línea de en medio, y se aprietan desde arriba antes de ponerlo.
  */
 function designCompact(size, options, shift = 0) {
-  const o = {...BASE_DEFAULTS, ...options}, t = o.t, fit = o.fit, slotFit = o.slotFit ?? fit + 0.1, errors = [], warnings = [], cup = layCup(size, o.top, shift), {L} = cup, plates = [], screws = o.mount !== 'none', zb = screws ? t : 0;
+  const o = {...BASE_DEFAULTS, ...options}, t = o.t, fit = o.fit, slotFit = o.slotFit ?? fit, errors = [], warnings = [], cup = layCup(size, o.top, shift), {L} = cup, plates = [], screws = o.mount !== 'none', zb = screws ? t : 0;
   const Rmin = Math.min(size.mouth, size.mid, size.base) / 2, ys = clamp(Rmin * 0.76, 20, 30), foot = ys + t + 8, xr = cup.sx(clamp(L * 0.2, 24, 42)), xf = cup.sx(L - 26), ribs = [xr, xf].map((x, i) => ({kind: 'seat', n: i + 1, x: x - t / 2}));
   // Altura de la superficie del termo en una franja a los lados.
   const under = (x, y0, y1) => { let z = 1e9; for (let d = 92; d <= 180; d += 1) { const p = cup.cut(x, d * D), y = Math.abs(p[0]); if (y >= y0 - 0.9 && y <= y1 + 0.9) z = Math.min(z, p[1]); } return z; };
@@ -189,7 +189,7 @@ function designCompact(size, options, shift = 0) {
     if (m.dx + m.slot > max + 0.5) errors.push(`En la base compacta los dos tornillos pueden ir a ${max} mm de distancia como máximo.`); else if (m.dx && m.dx - m.slot < 2 * wash + 2) errors.push(`Los tornillos quedan encimados: sepáralos al menos ${Math.ceil(2 * wash + 2)} mm.`);
     if (ys - wash - d / 2 < 2) errors.push('Ese tornillo no cabe entre los largueros: usa uno más chico.');
     for (const s of [-1, 1]) { const x = xm + s * m.dx / 2, w = m.slot / 2 + d / 2, k = d / 2 - 0.01; holes.push(m.slot ? round([[x - w, -d / 2, k], [x + w, -d / 2, k], [x + w, d / 2, k], [x - w, d / 2, k]]) : circle(x, 0, d / 2)); }
-    const w = Math.min(24, (b - a - 24) / 2); tabs.push([a + 6, a + 6 + w], [b - 6 - w, b - 6]); const px = ribs[0].x - 7, qx = ribs[1].x + t + 7, py = ys + t + 7, slots = [-1, 1].flatMap((s) => { const y = s > 0 ? ys : -ys - t; return tabs.map(([u, v]) => rect(u - 0.5, y - slotFit / 2, v + 0.5, y + t + slotFit / 2, 0.5)); });
+    const w = Math.min(24, (b - a - 24) / 2); tabs.push([a + 6, a + 6 + w], [b - 6 - w, b - 6]); const px = ribs[0].x - 7, qx = ribs[1].x + t + 7, py = ys + t + 7, slots = [-1, 1].flatMap((s) => { const y = s > 0 ? ys : -ys - t; return tabs.map(([u, v]) => rect(u - slotFit / 2, y - slotFit / 2, v + slotFit / 2, y + t + slotFit / 2, 0.4)); });
     plates.push({id: 'placa', name: 'Placa', step: 1, t, rings: [rect(px, -py, qx, py, 6), ...holes, ...slots], labels: tag(xm, ys - 8), place: (u, v, w2) => [u, v, w2]});
   }
   const rail = [[x0, zb, 2]]; for (const [u, v] of tabs) rail.push([u, zb], [u, 0, 0.6], [v, 0, 0.6], [v, zb]); rail.push([x1, zb, 3], [x1, lipTop, 4], [frontX, lipTop, 3], [frontX, zr, 2]);
@@ -205,7 +205,7 @@ function designCompact(size, options, shift = 0) {
 }
 /** Probeta: tira con ranuras de holgura 0.0 a 0.5 mm (el número son décimas) y una lengüeta para probarlas. */
 export function testStrip(t) {
-  const n = 6, w = 20, rings = [rect(0, 0, n * w + 6, 34, 3)], labels = []; for (let i = 0; i < n; i++) { const c = 3 + w * (i + .5), h = (t + i / 10) / 2; rings.push(rect(c - h, 6, c + h, 21, 0.4)); labels.push(...digits(i, c, 27.5, 5)); }
+  const n = 6, w = 20, rings = [rect(0, 0, n * w + 6, 34, 3)], labels = []; for (let i = 0; i < n; i++) { const c = 3 + w * (i + .5), h = (t + i / 10) / 2; rings.push(rect(c - h, 6 - i / 20, c + h, 20 + i / 20, 0.4)); labels.push(...digits(i, c, 27.5, 5)); }
   return [{id: 'probeta', name: 'Probeta de holgura', rings, labels}, {id: 'lengueta', name: 'Lengüeta de prueba', rings: [round([[0, 0, 2], [34, 0, 2], [34, 18, 2], [24, 18], [24, 30, 0.6], [10, 30, 0.6], [10, 18], [0, 18, 2]])], labels: []}];
 }
 export const ringArea = (r) => { let a = 0; r.forEach((p, i) => { const q = r[(i + 1) % r.length]; a += p[0] * q[1] - q[0] * p[1]; }); return a / 2; };
@@ -218,5 +218,5 @@ export function platesToSvg(plates, {kerf = 0, offset = null, gap = 4, width = 0
     for (const r of rings) out.push(`<path d="M${r.map(T).join('L')}Z" fill="none" stroke="#ff0000" stroke-width="0.1"/>`); for (const l of p.labels || []) out.push(`<path d="M${l.map((q) => T(q)).join('L')}" fill="none" stroke="#0000ff" stroke-width="0.1"/>`);
     row = Math.max(row, y1 - y0); x += x1 - x0 + gap; W = Math.max(W, x - gap);
   }
-  const H = y + row; return `<svg xmlns="http://www.w3.org/2000/svg" width="${f(W + 2)}mm" height="${f(H + 2)}mm" viewBox="0 0 ${f(W + 2)} ${f(H + 2)}">${out.join('')}</svg>`;
+  const H = y + row; return `<svg xmlns="http://www.w3.org/2000/svg" width="${f(W + 2)}mm" height="${f(H + 2)}mm" viewBox="0 0 ${f(W + 2)} ${f(H + 2)}" data-lz-kerf="${kerf > 0 ? kerf : 0}">${out.join('')}</svg>`;
 }

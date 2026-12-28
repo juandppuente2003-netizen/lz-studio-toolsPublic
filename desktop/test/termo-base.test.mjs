@@ -38,6 +38,13 @@ for (const [id, c] of Object.entries(TERMOS)) for (const t of [2.8, 3, 5, 6]) fo
 // Lomo a la misma altura en los tres: no hay que reenfocar.
 for (const c of Object.values(TERMOS)) { const k = layCup(c, 128), z = []; for (let s = 0.3; s <= 0.8; s += 0.05) z.push(k.point(k.L * s, 0)[2]); assert.ok(Math.max(...z) <= 128.01 && Math.min(...z) > 125, z.join()); }
 
+// La probeta manda: con la holgura elegida, ranuras y cruces de la base miden lo mismo que esa ranura de la probeta.
+for (const t of [2.75, 3, 5]) for (const [i, fit] of [[0, 0], [2, 0.2], [4, 0.4]]) {
+  const w = (r, k) => Math.max(...r.map((q) => q[k])) - Math.min(...r.map((q) => q[k])), want = w(testStrip(t)[0].rings[1 + i], 0); assert.ok(Math.abs(want - t - fit) < 1e-9);
+  for (const c of Object.values(TERMOS)) for (const x of [{mount: 'slots'}, {style: 'compact', top: 122, mount: 'slots'}]) { const b = designBase(c, {t, fit, ...x}); assert.deepEqual(b.errors, []);
+    const pl = b.plates.find((p) => p.id === 'placa'); for (const r of pl.rings.slice(1 + b.info.screws)) { const m = Math.min(w(r, 0), w(r, 1)); assert.ok(Math.abs(m - want) < 1e-6 || Math.abs(m - want - t) < 1e-6, `ranura ${m} contra probeta ${want}`); }
+    for (const p of b.plates.filter((q) => q.step >= 2)) { const r = p.rings[0], v = r.map((a, k) => [a, r[(k + 1) % r.length]]).filter(([a, q]) => Math.abs(a[0] - q[0]) < 1e-6 && Math.abs(a[1] - q[1]) > 4); assert.ok(v.some(([a]) => v.some(([q]) => Math.abs(q[0] - a[0] - want) < 1e-6)), `${p.id}: cruce distinto a la probeta`); } }
+}
 // Compacta: si el tornillo no cabe, lo dice.
 { const q = (x) => designBase(TERMOS.yeti20, {style: 'compact', top: 118, ...x}).errors.join(); assert.match(q({mount: 'grid', pitchX: 150}), /no|compacta/); assert.match(q({mount: 'four', dx: 150}), /como máximo/); assert.match(q({mount: 'four', dx: 10}), /encimados/); assert.equal(q({mount: 'four', dx: 60}), ''); assert.match(q({top: 95, mount: 'none'}), /sube la altura/); }
 // Agujeros a medida: valida choques en vez de dar una base imposible.

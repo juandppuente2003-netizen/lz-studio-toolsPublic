@@ -261,6 +261,8 @@ const view = createView($('view'), {
 });
 
 /* ------------------------------------------------------------ importación */
+/** Los SVG de Box y de la base para termo dicen si ya traen el kerf compensado: aquí no se compensa otra vez. */
+const kerfBaked = (f) => f.kind === 'svg' && Number(/<svg[^>]*\sdata-lz-kerf="([\d.]+)"/.exec(f.text || '')?.[1]) > 0;
 async function importFiles(files, {fromBox = false, boxInfo = null, noCommit = false, noKerf = false} = {}) {
   if (S.nesting) return;
   let t0 = performance.now();
@@ -290,7 +292,7 @@ async function importFiles(files, {fromBox = false, boxInfo = null, noCommit = f
       }
       for (const issue of design.issues) if (issue.level !== 'info') toast(`${f.name}: ${issue.message}`, issue.level === 'error' ? 'err' : 'warn', 7000);
       const pieces = splitDesign(design, {split: S.settings.split, name: f.name.replace(/\.[a-z]+$/i, '')});
-      if (fromBox || noKerf) for (const g of pieces) for (const e of g.elements) e.noKerf = true; // Box ya compensa el kerf
+      if (fromBox || noKerf || kerfBaked(f)) for (const g of pieces) for (const e of g.elements) e.noKerf = true; // Box ya compensa el kerf
       added.push({file: f.name, design, pieces, source});
     } catch (e) { toast(`${f.name}: ${e.message}`, 'err', 7000); }
   }
@@ -346,6 +348,7 @@ async function reloadDesigns() {
       if (f.kind === 'svg') { design = importSVG(f.text, {DOMParser, name: f.name}); if (!design.unitsDeclared && src.upi && src.upi !== 96) design = scaleDesign(design, 96 / src.upi); }
       else { const img = await loadImage(f.dataUrl); design = imageDesign({name: f.name, href: f.dataUrl, pixelWidth: img.naturalWidth, pixelHeight: img.naturalHeight, widthMm: src.widthMm}); }
       const pieces = splitDesign(design, {split: S.settings.split, name: f.name.replace(/\.[a-z]+$/i, '')});
+      if (kerfBaked(f)) for (const g of pieces) for (const e of g.elements) e.noKerf = true;
       results.push({path, f, old, pieces, src});
     } catch (e) { fails.push(`${f.name}: ${e.message}`); }
   }
