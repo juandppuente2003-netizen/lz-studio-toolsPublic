@@ -1,7 +1,16 @@
 {
- "version": "2.5.0",
- "published": "2026-12-28T04:36:09.327Z",
+ "version": "2.5.1",
+ "published": "2026-12-28T04:51:31.797Z",
  "items": [
+  {
+   "version": "2.5.1",
+   "title": "La probeta y las piezas ya coinciden",
+   "items": [
+    "Base para termo: ranuras y cruces usan exactamente la holgura que eliges en la probeta. Antes las ranuras salían más flojas que la probeta.",
+    "Los archivos de Box que ya traen el kerf compensado no se compensan otra vez al abrirlos.",
+    "Generador de cajas: todas las ranuras donde entra otra pieza usan la holgura del centro de la probeta, en todos los modelos."
+   ]
+  },
   {
    "version": "2.5.0",
    "title": "Base para termo compacta",
@@ -69,13 +78,6 @@
     "Capas con frecuencia, intervalo, ángulo y relleno cruzado; materiales de partida para powder coat, anodizado, acero, latón y ABS; prueba de matriz.",
     "Rotativo para termos por franjas (mandril o rodillos), prueba de 360° y configuraciones guardadas por termo.",
     "Modo Simulación para probar todo sin la máquina. La conexión con la máquina real se verifica cuando llegue (driver WinUSB, ver la guía en Máquina)."
-   ]
-  },
-  {
-   "version": "2.0.4",
-   "title": "Arreglo: la máquina vuelve a conectar",
-   "items": [
-    "Corrige el error «EPERM: operation not permitted, copyfile … __pycache__» que impedía conectar la K40 después de actualizar a 2.0.3."
    ]
   }
  ]

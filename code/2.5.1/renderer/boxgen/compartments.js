@@ -1,4 +1,4 @@
-import {materialWeb,jointInset,frame,rect} from './models.js?v=3.5';
+import {materialWeb,slotFit,jointInset,frame,rect} from './models.js?v=3.5';
 import {auditWebs,ringDistance} from './structure.js?v=3.5';
 import {inside} from './direct-edit.js?v=3.5';
 
@@ -36,7 +36,7 @@ function profile(length,height,t,notches,tabs,topOpen,fit){
 }
 export function addCompartments(parts,s,d){
  const g=cleanGrid(s.grid);if(!g.enabled||!canDivide(s))return parts;
- const q=compartmentSpec(s,d,parts),{base,floor,ceiling,x,y}=q,{t}=d,m=materialWeb(s),fit=+s.clearance,web=m+fit/2;
+ const q=compartmentSpec(s,d,parts),{base,floor,ceiling,x,y}=q,{t}=d,m=materialWeb(s),fit=slotFit(s),web=m+fit/2;
  if(g.height<4*m||g.height>ceiling-floor-1)throw Error(`Las divisiones necesitan un alto de ${4*m} a ${Math.floor(ceiling-floor-1)} mm. Ajusta su alto o aumenta la caja.`);
  for(const[axis,positions]of[['ancho',x],['fondo',y]])for(let i=1;i<positions.length;i++)if(positions[i]-positions[i-1]<5*m+2*t+fit)throw Error(`Falta ${axis} para esa retícula. Cada columna/fila necesita al menos ${(5*m+2*t+fit).toFixed(1)} mm entre divisiones; reduce su cantidad o aumenta la caja.`);
  const runs=gridRuns(g).map(run=>({...run,position:(run.axis==='x'?x:y)[run.line],a:(run.axis==='x'?y:x)[run.start],b:(run.axis==='x'?y:x)[run.end],crosses:[]}));

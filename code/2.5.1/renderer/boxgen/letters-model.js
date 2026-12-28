@@ -3,7 +3,7 @@
    (cortes de bisagra solo donde la pared se curva) que siguen el contorno a una ceja
    del borde. Las paredes se dividen en tramos que caben en la hoja; cada tramo tiene
    pestañas que atraviesan ranuras cerradas (curvas) del frente y la trasera. Sin pegamento. */
-import {frame,materialWeb} from './models.js?v=3.5';
+import {frame,materialWeb,slotFit} from './models.js?v=3.5';
 import {auditWebs,ringDistance} from './structure.js?v=3.5';
 import {textShapes,offsetShapes,getFont,simplifyRing,area,ccw,bounds} from './text-shapes.js?v=1';
 
@@ -67,7 +67,7 @@ function unionRects(rects){// contorno de rectángulos que se tocan o traslapan 
 }
 
 export function buildLetters(s){
- const t=+s.thickness,m=materialWeb(s,t),fit=+s.clearance,Dp=+s.depth,front=s.letterFront||'mdf',lying=s.letterPose==='lying',e=m+fit+.6,round=Math.max(t,2.5);
+ const t=+s.thickness,m=materialWeb(s,t),fit=+s.clearance,sf=slotFit(s),Dp=+s.depth,front=s.letterFront||'mdf',lying=s.letterPose==='lying',e=m+fit+.6,round=Math.max(t,2.5);
  const maxLen=Math.max(+s.sheetW,+s.sheetH)-2*(+s.gap)-(+s.kerf)-2,tab=Math.max(2*m,10),pitch=Math.max(55,6*tab),spacing=Math.max(1.6,.65*t),bridge=Math.max(2.5,t);
  const text=lettersShapes(s),parts=[],skipped=[];let serial=0;
  const placeFrame=(ox,oy,depthAt,explode)=>lying?frame([ox,oy,depthAt],[1,0,0],[0,1,0],[0,0,1],explode):frame([ox,depthAt,oy],[1,0,0],[0,0,1],[0,1,0],explode);
@@ -88,7 +88,7 @@ export function buildLetters(s){
    for(const loop of loops){const q=loopSamples(loop.ring,.5),segs=wallSegments(q,{maxLen,tab,pitch,minWeb:m});plans.push({loop,q,segs,name:loop.kind==='exterior'?'pared exterior':`pared del hueco ${++holeIndex}`});}
    // Pestañas: se aceptan solo donde la ranura conserva el puente mínimo; si no, se desplazan unos milímetros.
    for(const plan of plans)for(const seg of plan.segs){const lo=tab/2+1,hi=seg.Ls-tab/2-1,ok=[];
-    for(const[a0,c0]of seg.tabs){const center=(a0+c0)/2;for(const d of[0,4,-4,8,-8,12,-12,18,-18]){const c=center+d;if(c<lo||c>hi)continue;if(ok.some(([a,b])=>Math.abs((a+b)/2-c)<tab+m+fit))continue;const ring=band(plan.q,seg.s0+c-tab/2-fit/2,seg.s0+c+tab/2+fit/2,t+fit);if(fits(ring)){ok.push([c-tab/2,c+tab/2]);placed.push({r:ring,b:bb(ring)});slots.push(ring);break;}}}
+    for(const[a0,c0]of seg.tabs){const center=(a0+c0)/2;for(const d of[0,4,-4,8,-8,12,-12,18,-18]){const c=center+d;if(c<lo||c>hi)continue;if(ok.some(([a,b])=>Math.abs((a+b)/2-c)<tab+m+fit))continue;const ring=band(plan.q,seg.s0+c-tab/2-sf/2,seg.s0+c+tab/2+sf/2,t+sf);if(fits(ring)){ok.push([c-tab/2,c+tab/2]);placed.push({r:ring,b:bb(ring)});slots.push(ring);break;}}}
     if(!ok.length)throw Error(`«${label}»: una zona es demasiado delgada para fijar la pared. Aumenta el alto de letra o usa una fuente más gruesa.`);seg.tabs=ok.sort((a,b)=>a[0]-b[0]);}
    for(const{q,segs,name,loop}of plans){
     segs.forEach((seg,k)=>{
