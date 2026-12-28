@@ -262,9 +262,9 @@ test('placa con base: ranura = espesor + holgura, pestaÃ±a capturada y validaciÃ
 });
 test('base para termo: piezas, armado, agujeros de la mesa y marcas',async()=>{
  const {termoBaseTypes}=await import('./web/box/termobase-model.js'),{assemblyPlan}=await import('./web/box/assembly.js'),{ringSelfIntersects,layout}=await import('./web/box/geometry.js');
- const base={...defaults,...modelPresets.termobase,model:'termobase'},area=r=>r.reduce((a,b,i)=>{const c=r[(i+1)%r.length];return a+b[0]*c[1]-c[0]*b[1];},0);
- for(const p of Object.values(termoBaseTypes))for(const extra of[{},{thickness:5},{tbMount:'grid',tbPitchX:50,tbPitchY:25},{kerf:.6}]){
-  const s={...base,...p,...extra},parts=generate(s),d=dimensions(s);assert.equal(parts.length,s.thickness===5?9:12);assert.equal(assemblyPlan(s,parts).length,parts.length);
+ const base={...defaults,...modelPresets.termobase,model:'termobase',tbStyle:'full',tbMount:'slots',tbTop:128},small={tbStyle:'compact',tbTop:118},area=r=>r.reduce((a,b,i)=>{const c=r[(i+1)%r.length];return a+b[0]*c[1]-c[0]*b[1];},0);
+ for(const p of Object.values(termoBaseTypes))for(const extra of[{},{thickness:5},{tbMount:'grid',tbPitchX:50,tbPitchY:25},{kerf:.6},{...small,tbMount:'none'},{...small,tbMount:'slots'},{...small,tbMount:'grid',tbPitchX:25},{...small,tbMount:'none',kerf:.6,thickness:5}]){
+  const s={...base,...p,...extra},parts=generate(s),d=dimensions(s);assert.equal(parts.length,s.tbStyle==='compact'?(s.tbMount==='none'?4:5):s.thickness===5?9:12);for(const q of parts)for(const c of q.connections)assert.ok(parts.some(x=>x.id===c),c);assert.equal(assemblyPlan(s,parts).length,parts.length);
   for(const q of parts){for(const r of[q.p,...q.holes]){assert.ok(area(r)>0,q.id);assert.ok(!ringSelfIntersects(r),q.id);}
    for(const[u,v]of q.p)for(const n of[0,d.t])q.frame.o.forEach((o,i)=>{const w=o+u*q.frame.u[i]+v*q.frame.v[i]+n*q.frame.n[i];assert.ok(w>-1e-6&&w<[d.W,d.D,d.H][i]+1e-6,`${q.id} dentro de la envolvente`);});assert.ok(q.engrave.areas.length,q.id+' lleva marca');}
   layout(parts,s);

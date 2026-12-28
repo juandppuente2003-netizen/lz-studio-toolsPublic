@@ -1,4 +1,4 @@
-import {termoBasePlan} from './termobase-model.js?v=1';
+import {termoBasePlan} from './termobase-model.js?v=2';
 /* Sequential insertion along actual receiving axes; future pieces stay hidden. */
 const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
 export const assemblyDuration=(count,speed=2)=>Math.max(3000,Math.min(6000,count*500))/speed;
