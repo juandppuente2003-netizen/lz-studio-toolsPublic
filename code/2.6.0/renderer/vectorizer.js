@@ -8,7 +8,7 @@
  *
  * Una curva es {segs: [{x, y, ix, iy, ox, oy}], closed}: punto y manijas relativas (como Paper.js), en píxeles de la imagen.
  */
-export const DEFAULTS = {mode: 'bw', threshold: null, invert: false, flatten: false, clean: 1, smooth: 1, corners: 1, speckle: 8, colors: 0, dropBg: true, stacked: false, maxSide: 2400};
+export const DEFAULTS = {mode: 'bw', threshold: null, invert: false, flatten: false, clean: 1, smooth: 1, corners: 1, speckle: 8, colors: 0, dropBg: true, stacked: false, maxSide: 2400, grain: 1};
 export const PRESETS = {
   logo: {mode: 'bw', flatten: false, clean: 1, smooth: 1, corners: 1, speckle: 8},
   dibujo: {mode: 'bw', flatten: true, clean: 1.6, smooth: 1.6, corners: 0.6, speckle: 40},
@@ -316,7 +316,7 @@ function colorLabels(im, pal, dropBg, px) {
  */
 export function vectorizeImage(img, options = {}) {
   const o = {...DEFAULTS, ...options}, base = channels(img), big = Math.max(base.w, base.h), s = big < 700 ? 3 : big < 1500 ? 2 : 1, w = base.w * s, h = base.h * s, layers = [];
-  const speck = Math.max(0, o.speckle) * s * s, fit = {px: s, smooth: o.smooth, corners: o.corners};
+  const speck = Math.max(0, o.speckle) * s * s, fit = {px: s * (o.grain || 1), smooth: o.smooth, corners: o.corners};
   const back = (p) => { for (const g of p.segs) { g.x /= s; g.y /= s; g.ix /= s; g.iy /= s; g.ox /= s; g.oy /= s; } return p; };
   const trace = (f, color) => {
     const all = isoRings(f, w, h).map((r) => ({r, a: ringArea(r)})), sign = Math.sign(all.reduce((m, x) => (Math.abs(x.a) > Math.abs(m) ? x.a : m), 0)) || 1, paths = [];
@@ -358,4 +358,22 @@ function dropSmall(m, w, h, min, value) {
 export function pathsToD(paths, k = 1, dx = 0, dy = 0) {
   const f = (v) => +v.toFixed(3), X = (v) => f(v * k + dx), Y = (v) => f(v * k + dy);
   return paths.map(({segs, closed}) => { let d = `M${X(segs[0].x)} ${Y(segs[0].y)}`; const n = segs.length; for (let i = 0; i < (closed ? n : n - 1); i++) { const a = segs[i], b = segs[(i + 1) % n]; d += Math.abs(a.ox) + Math.abs(a.oy) + Math.abs(b.ix) + Math.abs(b.iy) < 1e-9 ? `L${X(b.x)} ${Y(b.y)}` : `C${X(a.x + a.ox)} ${Y(a.y + a.oy)} ${X(b.x + b.ix)} ${Y(b.y + b.iy)} ${X(b.x)} ${Y(b.y)}`; } return d + (closed ? 'Z' : ''); }).join('');
+}
+/** Regresa el resultado a otra escala (la imagen limpia de la IA es más grande que la original). */
+export function scaleResult(r, k) {
+  if (k === 1) return r;
+  for (const l of r.layers) for (const p of l.paths) { if (p.area) p.area *= k * k; for (const q of p.segs) for (const c of ['x', 'y', 'ix', 'iy', 'ox', 'oy']) q[c] *= k; }
+  if (r.lineWidth) r.lineWidth *= k; return r;
+}
+/** Tolerancia de curva en imagen limpiada con IA: en las chicas se cuida cada detalle; en las grandes, menos nodos y rectas más rectas. */
+export const grainFor = (w, h, s) => Math.max(1, clamp(Math.max(w, h) / 220, 1, 2.2) * s / 4);
+/** La IA mueve un poco los tonos: cada color encontrado regresa al tono exacto de la imagen original. */
+export function trueColors(r, {data}) {
+  if (!r.palette) return r;
+  const map = new Map(), pal = r.palette.map((p) => [1, 3, 5].map((i) => parseInt(p.color.slice(i, i + 2), 16))), hist = pal.map(() => new Map()), step = Math.max(1, Math.floor(data.length / 4 / 400000)) * 4;
+  for (let i = 0; i < data.length; i += step) { if (data[i + 3] < 250) continue; for (let k = 0; k < pal.length; k++) if (cdist([data[i], data[i + 1], data[i + 2]], pal[k]) < 18) { const c = data[i] << 16 | data[i + 1] << 8 | data[i + 2]; hist[k].set(c, (hist[k].get(c) || 0) + 1); } }
+  const used = new Set();
+  // El tono que más se repite; si dos colores cayeran en el mismo, el segundo se queda como estaba.
+  r.palette.forEach((p, k) => { let best = -1, n = 0; for (const [c, m] of hist[k]) if (m > n) { n = m; best = c; } let c = best < 0 ? p.color : '#' + best.toString(16).padStart(6, '0'); if (used.has(c)) c = p.color; used.add(c); map.set(p.color, c); });
+  for (const p of r.palette) p.color = map.get(p.color); for (const l of r.layers) l.color = map.get(l.color) || l.color; return r;
 }

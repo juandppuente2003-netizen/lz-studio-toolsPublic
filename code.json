@@ -1,19 +1,19 @@
 {
  "app": "lz-nest",
- "version": "2.5.2",
+ "version": "2.6.0",
  "electron": "45.7.0",
  "files": {
   "main.js": {
-   "sha256": "784dacea5edee6dc2c92f331585649bb42688b55f2679c4cf056c3571e87e29f",
-   "size": 66549
+   "sha256": "d86c091fd64ee7175843cbfc76bbd73da0d1aa48f0b4c34e7c01170c453c96dd",
+   "size": 66568
   },
   "preload.js": {
    "sha256": "88bbdee58031d19bd35a01731c843130ece0585afaaaf27c683983926509fcf9",
    "size": 4574
   },
   "package.json": {
-   "sha256": "b702eca7470ea14e07f298e2281e1bdce21a15c19047b509d8115e7e2c412442",
-   "size": 2348
+   "sha256": "0c9dcc674c96949792977e992e7b728c1963102b9efc6175108a2f89aed0ed80",
+   "size": 2382
   },
   "build/icon.png": {
    "sha256": "cb800ac604edf3a9452176bb8df50a41e2ac27ba7a0e5935c519aa68449ba539",
@@ -152,8 +152,8 @@
    "size": 30424
   },
   "renderer/changelog.js": {
-   "sha256": "db604323abca05f6612026f4cdc3954495c42f196c52d806344f32b0c5856f37",
-   "size": 12919
+   "sha256": "233c8d01b6a52090fa29a83dc04563a7383ddb2ce437ff49f1b6adf753606d5e",
+   "size": 13378
   },
   "renderer/connector/background.pyw": {
    "sha256": "b1388944f34d7504a75970a0104ccada105dbba5bde0a32c4a55e737d0df9ba2",
@@ -264,8 +264,8 @@
    "size": 3387
   },
   "renderer/lz3.css": {
-   "sha256": "8a2bdd3b83b35c8750d683d92d89c7fed69f62c8c25b092a86f42a45629e057e",
-   "size": 57477
+   "sha256": "6f290e2d50fcd4a2092897ab2aa455383ed53c72e2fa03e60586dc488a602350",
+   "size": 57682
   },
   "renderer/machine.js": {
    "sha256": "8b005e7055d3b0b709c137064970ccd7fbd86d7061fb2939ae7ba0e5541407a1",
@@ -395,17 +395,45 @@
    "sha256": "0fb443ca276540126ddb27e63db36dca28f7d3a97f241d968ebce7b6d9c62c12",
    "size": 6845
   },
+  "renderer/vectorizer-ai-worker.js": {
+   "sha256": "5b0c0be568d04455af7fc852bfe6266fe64989cc1a65d07e4f802467c83c715c",
+   "size": 904
+  },
+  "renderer/vectorizer-ai.js": {
+   "sha256": "2ac989288fdf19d0ce9f64ce7d5628717eb9e779a9e4f82f8ec6b0b00caae315",
+   "size": 4973
+  },
   "renderer/vectorizer-ui.js": {
-   "sha256": "119401327d604bf53aad4cde334c131aa4fa63656232f85dc32dee6409c30f90",
-   "size": 19039
+   "sha256": "bc82dd7c34be34c2dd681a4ddfb9824075e83e73d380c07dbdba69cd9f1eb889",
+   "size": 20990
   },
   "renderer/vectorizer-worker.js": {
-   "sha256": "1903df3fc1041dfa954888c8279887f5e8bc20360e145f5d0c126449d0919029",
-   "size": 384
+   "sha256": "05f4b7462cb51bb8a5b69c04a7d51baa8159079dd235b09374a810fa3a63e88e",
+   "size": 888
   },
   "renderer/vectorizer.js": {
-   "sha256": "77e34278301b8891810ad33cfc7a481f3930435cdcbc21ad8fd813048efe0f8c",
-   "size": 39413
+   "sha256": "ab9c257da667684cf17ee2aac002ccf201cd854294230bfb1c6967294d606348",
+   "size": 41247
+  },
+  "renderer/vendor/ai/LICENSE-modelo.txt": {
+   "sha256": "4a699ec4863d96a91fc265948a0c90033f7e8735d515524dcf3444736406e0c2",
+   "size": 1519
+  },
+  "renderer/vendor/ai/limpieza.onnx": {
+   "sha256": "1940a93ee08283a0a7286183186357b1688fe9fa8ede74604b424586aaddf112",
+   "size": 4866417
+  },
+  "renderer/vendor/ai/ort-wasm-simd-threaded.mjs": {
+   "sha256": "30dd851d9c00622940500f71ddd2ff8820c5cb65270816080175b958705385a8",
+   "size": 20856
+  },
+  "renderer/vendor/ai/ort-wasm-simd-threaded.wasm": {
+   "sha256": "71aef04959c5c1b6de461b6538e2058e306610034a85aad2742d0c7fd4533fe4",
+   "size": 11210254
+  },
+  "renderer/vendor/ai/ort.wasm.min.mjs": {
+   "sha256": "6ef726f355b791129f7ddf3f62e7877a16b9b777abe87004b8ab306e6b9cf265",
+   "size": 48259
   },
   "renderer/vendor/clipper.js": {
    "sha256": "a650c6946682edc1a64016f6553eeb5c32ce45eb7ca0ad5d8221961af011d97c",
@@ -432,6 +460,6 @@
    "size": 51907
   }
  },
- "notes": "Probeta chica",
- "published": "2026-12-28T04:59:43.906Z"
+ "notes": "Vectorizador con IA en tu PC: rehace bordes borrosos y letras chicas antes de trazar. Sin internet.",
+ "published": "2026-12-29T22:10:56.277Z"
 }

@@ -1,7 +1,17 @@
 {
- "version": "2.5.2",
- "published": "2026-12-28T04:59:43.906Z",
+ "version": "2.6.0",
+ "published": "2026-12-29T22:10:56.277Z",
  "items": [
+  {
+   "version": "2.6.0",
+   "title": "Vectorizador con IA en tu PC",
+   "items": [
+    "Nuevo «Limpiar con IA»: rehace bordes borrosos y quita la suciedad del JPG antes de trazar. Las letras chicas salen legibles.",
+    "Corre en tu procesador, sin internet y sin subir tus imágenes. Se enciende sola en imágenes de hasta 800 px; en más grandes la activas tú.",
+    "Menos nodos y rectas más rectas en logos limpios.",
+    "Esta actualización pesa unos 16 MB más por única vez: trae el motor de IA."
+   ]
+  },
   {
    "version": "2.5.2",
    "title": "Probeta chica",
@@ -64,17 +74,6 @@
     "Arreglo: al ocultar «Diseños» el panel derecho ya no tapa la mesa. También en modo taller y al ocultar los dos paneles.",
     "Importar es más ágil: la ventana de archivos ya no espera a carpetas desconectadas o en la nube, y los diseños con muchas líneas se analizan en menos de la mitad del tiempo.",
     "Revisión del diseño: empieza plegada y ya no avisa por grabados encimados (se queman una sola vez). Los cortes repetidos salen en un renglón, con «Quitar todos»."
-   ]
-  },
-  {
-   "version": "2.2.0",
-   "title": "Nueva interfaz LZ Pro",
-   "items": [
-    "Toda la ventana reordenada: apartados arriba, propiedades fijas, herramientas a la izquierda, reglas que siguen el zoom y nada flotando sobre la mesa.",
-    "Capas en una tabla: velocidad, potencia y pasadas se editan en la fila. Las explicaciones largas quedaron en el «?».",
-    "Capas › Orden de corte: recorrido (el más corto, por filas, por columnas, alternado), dónde empieza cada contorno, sentido, y qué pieza va primero o al final. «Ver orden en la mesa» lo numera. Si no cambias nada, corta en el mismo orden de siempre.",
-    "La vista previa muestra el número de cada trayectoria y los metros de corte y de viaje.",
-    "¿Prefieres la anterior? Ajustes › Interfaz › Clásica."
    ]
   }
  ]

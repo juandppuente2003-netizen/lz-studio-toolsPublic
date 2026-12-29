@@ -1,5 +1,6 @@
 /** Ventana del vectorizador (la usan Diseño y Acomodo). Solo prepara curvas: nada se envía a la máquina. */
 import {PRESETS, DEFAULTS, pathsToD, flattenPath} from './vectorizer.js';
+import {cleanWithAI} from './vectorizer-ai.js';
 const el = (t, c, x) => { const n = document.createElement(t); if (c) n.className = c; if (x !== undefined) n.textContent = x; return n; };
 const KEY = 'lznest-vectorizador', MAX = 2400;
 const TYPES = [['logo', 'Logo', 'Un solo color, bordes limpios'], ['dibujo', 'Foto o dibujo', 'Papel con sombra, lápiz o plumón'], ['lineas', 'Línea central', 'Una sola línea por trazo: firmas y dibujos finos'], ['colores', 'Varios colores', 'Una figura por cada color']];
@@ -82,17 +83,32 @@ export function openVectorizer({img, widthMm = 0, roles = null, name = ''}) {
   const info = el('div', 'vz-info');
   function paintInfo() {
     const use = drawn.filter((l) => !off.has(l.color) && colorRole[l.color] !== 'none'), paths = use.flatMap((l) => l.paths), lines = [[`${paths.length} ${use[0]?.line ? 'líneas' : 'contornos'} · ${paths.reduce((t, p) => t + p.segs.length, 0)} nodos`, '']];
-    if (Math.max(...px.original) < 350) lines.push([`Imagen chica (${px.original.join(' × ')} px): las letras finas pueden perder forma. Si tienes una más grande, úsala.`, 'warn']);
+    if (Math.max(...px.original) < 350 && !usedAI && !ai.job) lines.push([`Imagen chica (${px.original.join(' × ')} px): las letras finas pueden perder forma. Activa «Limpiar con IA» o usa una más grande.`, 'warn']);
     if (mm > 0 && opt.mode !== 'line') { const thin = paths.filter((p) => { let L = 0; const f = p.flat; for (let i = 0; i < f.length; i++) { const q = f[(i + 1) % f.length]; L += Math.hypot(q[0] - f[i][0], q[1] - f[i][1]); } return 2 * p.area / L * mm < 0.2; }).length; if (thin) lines.push([`${thin} detalle${thin === 1 ? '' : 's'} de menos de 0.2 mm al tamaño actual (${(W * mm).toFixed(0)} mm de ancho): puede${thin === 1 ? '' : 'n'} perderse al grabar o cortar.`, 'warn']); }
     if (res && !paths.length) lines.splice(0, 9, ['No quedó nada que trazar. Prueba otro tipo de imagen, mueve el umbral o activa Invertir.', 'warn']);
-    info.replaceChildren(...lines.map(([t, c]) => el('p', c, t))); bOk.disabled = !paths.length || !!busy;
+    info.replaceChildren(...lines.map(([t, c]) => el('p', c, t))); bOk.disabled = !paths.length || !!busy || !!ai.job;
   }
 
   /* ---------------------------------------------------------- trabajo en segundo plano */
   const worker = new Worker(new URL('./vectorizer-worker.js', import.meta.url), {type: 'module'}); worker.postMessage({img: {data: px.data.data, width: W, height: H}}); let id = 0, timer = 0, again = false;
-  worker.onmessage = ({data}) => { busy = 0; if (again) { again = false; run(0); return; } spin.hidden = true; if (data.error) { info.replaceChildren(el('p', 'warn', 'No se pudo vectorizar: ' + data.error)); return; } res = data.result; for (const l of res.layers) for (const p of l.paths) p.flat = flattenPath(p, 0.3); paintAuto(); paintColors(); apply(); };
+  worker.onmessage = ({data}) => { busy = 0; if (again) { again = false; run(0); return; } spin.hidden = !ai.job; if (data.error) { info.replaceChildren(el('p', 'warn', 'No se pudo vectorizar: ' + data.error)); return; } res = data.result; usedAI = data.ai; for (const l of res.layers) for (const p of l.paths) p.flat = flattenPath(p, 0.3); paintAuto(); paintColors(); apply(); };
   worker.onerror = (e) => { busy = 0; spin.hidden = true; info.replaceChildren(el('p', 'warn', 'No se pudo vectorizar: ' + (e.message || 'error'))); };
-  function run(wait = 120) { clearTimeout(timer); timer = setTimeout(() => { if (busy) { again = true; return; } busy = ++id; spin.hidden = false; bOk.disabled = true; worker.postMessage({id, options: opt}); }, wait); }
+  function run(wait = 120) { clearTimeout(timer); timer = setTimeout(() => { if (busy) { again = true; return; } busy = ++id; spin.hidden = false; bOk.disabled = true; worker.postMessage({id, options: opt, ai: ai.on}); }, wait); }
+
+  /* ---------------------------------------------------------- limpieza con IA (en esta PC, sin internet) */
+  // De inicio se enciende sola en imágenes chicas y medianas, que es donde se nota; lo que elijas se recuerda.
+  let usedAI = false; const ai = {on: saved.ia ?? Math.max(W, H) <= 800, job: null, ready: false};
+  function paintAI() { aiBox.checked = ai.on; }
+  function startAI() {
+    if (!ai.on || ai.ready || ai.job) return; const job = ai.job = cleanWithAI(px.data, (p) => { if (ai.job === job) spin.textContent = `Limpiando con IA… ${Math.round(p * 100)} %`; });
+    spin.textContent = 'Limpiando con IA…'; spin.hidden = false; bOk.disabled = true;
+    job.promise.then((img) => { if (ai.job !== job) return; ai.job = null; ai.ready = true; spin.textContent = 'Trazando…'; worker.postMessage({clean: img}, [img.data.buffer]); run(0); },
+      (e) => { if (ai.job !== job) return; ai.job = null; ai.on = false; paintAI(); spin.textContent = 'Trazando…'; spin.hidden = !busy; paintInfo(); aiNote.textContent = 'No se pudo usar la IA (' + e.message + '). Se traza la imagen tal cual.'; aiNote.className = 'warn'; });
+  }
+  function stopAI() { if (!ai.job) return; const j = ai.job; ai.job = null; j.cancel(); spin.textContent = 'Trazando…'; spin.hidden = !busy; }
+  const aiBox = el('input'), aiRow = el('label', 'check vz-check'), aiNote = el('small', '', 'Rehace bordes borrosos y quita la suciedad del JPG. Corre en tu PC, sin internet.'), aiWrap = el('div', 'vz-ai'); aiBox.type = 'checkbox'; aiBox.id = 'vzAI';
+  aiRow.append(aiBox, document.createTextNode(' Limpiar con IA')); aiWrap.append(aiRow, aiNote); paintAI();
+  aiBox.onchange = () => { ai.on = saved.ia = aiBox.checked; if (ai.on) startAI(); else stopAI(); if (!ai.on || ai.ready) run(0); paintInfo(); };
 
   /* ---------------------------------------------------------- controles */
   const typeBox = el('div', 'vz-types'); for (const [k, t, d] of TYPES) { const b = btn('', () => setType(k)); b.dataset.k = k; b.append(el('b', '', t), el('small', '', d)); typeBox.append(b); }
@@ -116,16 +132,16 @@ export function openVectorizer({img, widthMm = 0, roles = null, name = ''}) {
   }
   const keep = el('input'); keep.type = 'checkbox'; const keepRow = el('label', 'check vz-check'); keepRow.append(keep, document.createTextNode(' Conservar también la imagen'));
   const bOk = btn('Crear vector', () => { done = true; dlg.close(); }, 'primary'), foot = el('div', 'vz-foot'); foot.append(btn('Cancelar', () => dlg.close()), bOk);
-  const scroll = el('div', 'vz-scroll'); scroll.append(el('span', 'vz-cap', 'Tipo de imagen'), typeBox, el('span', 'vz-cap', 'Ajustes'), controls, btn('Restaurar ajustes', () => { delete saved[type]; setType(type); }, 'small'), colorBox, ...(roles ? [roleRow] : []), keepRow, info); side.append(scroll, foot);
+  const scroll = el('div', 'vz-scroll'); scroll.append(el('span', 'vz-cap', 'Tipo de imagen'), typeBox, aiWrap, el('span', 'vz-cap', 'Ajustes'), controls, btn('Restaurar ajustes', () => { delete saved[type]; setType(type); }, 'small'), colorBox, ...(roles ? [roleRow] : []), keepRow, info); side.append(scroll, foot);
   function setType(k) {
     type = k; opt = {...DEFAULTS, ...PRESETS[k], ...(saved[k] || {}), threshold: null}; off.clear(); for (const b of typeBox.children) b.classList.toggle('on', b.dataset.k === k);
     for (const r of Object.values(rows)) { r.row.hidden = !!r.only && !r.only.includes(opt.mode); r.set(); } if (roles) { roleRow.hidden = opt.mode === 'color'; roleSel.value = opt.mode === 'line' ? 'engrave' : 'raster'; }
     hint.textContent = opt.mode === 'line' ? 'Línea central: mejor con trazos delgados. En letras gruesas usa «Logo».' : ''; hint.hidden = !hint.textContent; run(0);
   }
-  dlg.append(head, stage, side); document.body.append(dlg); dlg.showModal(); const ro = new ResizeObserver(() => { if (view.fit) fitView(); draw(); }); ro.observe(stage); fitView(); paintBar(); setType(type);
+  dlg.append(head, stage, side); document.body.append(dlg); dlg.showModal(); const ro = new ResizeObserver(() => { if (view.fit) fitView(); draw(); }); ro.observe(stage); fitView(); paintBar(); setType(type); startAI();
   dlg.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (marks.length) { marks.pop(); apply(); } } e.stopPropagation(); });
   return new Promise((resolve) => dlg.addEventListener('close', () => {
-    clearTimeout(timer); worker.terminate(); ro.disconnect(); dlg.remove(); if (!done || !res) { resolve(null); return; }
+    clearTimeout(timer); stopAI(); worker.terminate(); ro.disconnect(); dlg.remove(); if (!done || !res) { resolve(null); return; }
     const {smooth, corners, clean, speckle} = opt; saved[type] = {smooth, corners, clean, speckle}; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* sin guardado */ }
     const layers = drawn.filter((l) => !off.has(l.color)).map((l) => ({color: l.color, line: !!l.line, role: roles ? (opt.mode === 'color' ? colorRole[l.color] : roleSel.value) : null, paths: l.paths.map(({segs, closed, hole, area}) => ({segs, closed, hole, area}))}));
     resolve(layers.length ? {mode: opt.mode, layers, w: W, h: H, lineWidth: res.lineWidth, keep: keep.checked} : null);
