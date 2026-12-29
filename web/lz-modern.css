@@ -1,16 +1,16 @@
 /* LZ moderno: misma línea visual que la portada nueva. Se carga al final en todas las páginas. */
 :root{
-  --lz-bg:#07090b;--lz-canvas:#090c0f;--lz-surface:#0e1115;--lz-surface-2:#12161b;--lz-surface-3:#192027;
-  --lz-line:#1e242b;--lz-line-strong:#262d35;--lz-line-hover:#3a434d;
-  --lz-text:#eef3f8;--lz-text-2:#aeb8c4;--lz-text-3:#8a95a2;
+  --lz-bg:light-dark(#fefefe,#090909);--lz-canvas:light-dark(#fbfbfb,#0c0c0c);--lz-surface:light-dark(#f6f6f6,#111111);--lz-surface-2:light-dark(#f1f1f1,#161616);--lz-surface-3:light-dark(#e8e8e8,#1f1f1f);
+  --lz-line:light-dark(#e4e4e4,#232323);--lz-line-strong:light-dark(#dbdbdb,#2c2c2c);--lz-line-hover:light-dark(#c5c5c5,#424242);
+  --lz-text:light-dark(#151515,#f2f2f2);--lz-text-2:light-dark(#505050,#b7b7b7);--lz-text-3:light-dark(#737373,#949494);
   --lz-radius-s:9px;--lz-radius:12px;--lz-radius-l:18px;
 }
 html,body{background:var(--lz-bg)}
 
 /* Barra superior: línea discreta en vez del arcoíris */
-.lz-appbar,body .topbar.lz-appbar,.home .topbar.lz-appbar{background:#07090bf0}
+.lz-appbar,body .topbar.lz-appbar,.home .topbar.lz-appbar{background:light-dark(#fefefef0,#090909f0)}
 .lz-appbar:after{background:var(--lz-line);opacity:1}
-html .lz-appbar .primary:not(:disabled){background:var(--lz-cyan);border-color:var(--lz-cyan);color:#041014}
+html .lz-appbar .primary:not(:disabled){background:var(--lz-cyan);border-color:var(--lz-cyan);color:light-dark(#f9f9f9,#0e0e0e)}
 
 /* ---------------- Catálogo de herramientas (dtf.html) ---------------- */
 .lz-catalog .lz-catalog-layout{display:block}
@@ -29,11 +29,11 @@ html .lz-appbar .primary:not(:disabled){background:var(--lz-cyan);border-color:v
 
 body.lz-catalog:not(.lz-list) .tool-card{display:flex;flex-direction:column;padding:0;min-height:0;overflow:hidden;border-radius:22px;background:var(--lz-surface);border:1px solid var(--lz-line);transition:border-color .2s,transform .2s}
 body.lz-catalog:not(.lz-list) .tool-card:before,body.lz-catalog:not(.lz-list) .tool-card:after{display:none}
-body.lz-catalog:not(.lz-list) .tool-card:hover,body.lz-catalog:not(.lz-list) .tool-card:focus-within{border-color:#2ee6ff66;background:var(--lz-surface);box-shadow:0 24px 50px -34px #2ee6ff99}
+body.lz-catalog:not(.lz-list) .tool-card:hover,body.lz-catalog:not(.lz-list) .tool-card:focus-within{border-color:light-dark(#0d0d0d66,#fafafa66);background:var(--lz-surface);box-shadow:0 24px 50px -34px light-dark(#0d0d0d99,#fafafa99)}
 body.lz-catalog:not(.lz-list) .tool-art{order:-1;min-height:0;height:210px;border:0;border-radius:0;flex:none}
 body.lz-catalog:not(.lz-list) .card-top{position:absolute;top:14px;left:14px;margin:0;z-index:2}
 body.lz-catalog:not(.lz-list) .tool-icon{display:none}
-body.lz-catalog:not(.lz-list) .tool-tag{background:#07090bd9;backdrop-filter:blur(6px)}
+body.lz-catalog:not(.lz-list) .tool-tag{background:light-dark(#fefefed9,#090909d9);backdrop-filter:blur(6px)}
 body.lz-catalog:not(.lz-list) .tool-card h3{margin:20px 22px 6px;font-size:22px;font-weight:800}
 body.lz-catalog:not(.lz-list) .tool-card>p{margin:0 22px;color:var(--lz-text-3)}
 body.lz-catalog:not(.lz-list) .tool-chips{display:none}
@@ -60,9 +60,9 @@ body.lz-catalog:not(.lz-list) .card-guide summary{white-space:nowrap}
 .tool-intro p{font-size:14px;line-height:1.5}
 .panel,.step-card,.step-card.active{padding:18px 18px 14px;margin-top:14px;border-radius:var(--lz-radius-l)}
 .panel h2,.step-card h2{font-size:16px;font-weight:750;letter-spacing:-.01em}
-.number,.step-card .number{width:26px;height:26px;border-radius:50%;background:var(--lz-cyan);border-color:var(--lz-cyan);color:#041014;font-weight:800;font-size:12px}
+.number,.step-card .number{width:26px;height:26px;border-radius:50%;background:var(--lz-cyan);border-color:var(--lz-cyan);color:light-dark(#f9f9f9,#0e0e0e);font-weight:800;font-size:12px}
 .upload{min-height:120px;border-width:1.5px;border-radius:16px;transition:border-color .2s,background .2s}
-.upload:hover,.upload.paste-ready,.upload:focus-within{border-color:var(--lz-cyan);background:#2ee6ff0d}
+.upload:hover,.upload.paste-ready,.upload:focus-within{border-color:var(--lz-cyan);background:light-dark(#0d0d0d0d,#fafafa0d)}
 .upload svg{stroke:var(--lz-cyan)}
 input[type=number],input[type=text],input[type=email],input[type=password],input[type=search],select,textarea{background:var(--lz-surface-2);border-radius:10px;min-height:42px}
 button.primary,:is(.download-action){border-radius:12px;font-weight:800}

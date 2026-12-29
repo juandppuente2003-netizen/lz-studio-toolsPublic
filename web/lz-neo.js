@@ -3,6 +3,14 @@ import { setupMenu } from './site-menu.js';
 const doc = document;
 setupMenu();
 
+// Tema claro u oscuro: se recuerda en este navegador y vale para todas las páginas.
+doc.addEventListener('click', (event) => {
+  if (!event.target.closest('[data-lz-theme-toggle]')) return;
+  const light = doc.documentElement.dataset.lzTheme !== 'light';
+  if (light) doc.documentElement.dataset.lzTheme = 'light'; else delete doc.documentElement.dataset.lzTheme;
+  try { localStorage.setItem('lz-theme', light ? 'light' : 'dark'); } catch { /* sin guardado */ }
+});
+
 // Ayuda: abre la guía de la herramienta actual o una guía breve del sitio.
 function openSiteHelp() {
   let dialog = doc.getElementById('lzHelpDialog');

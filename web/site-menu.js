@@ -5,8 +5,11 @@
 export const MENU = [
   { title: null, items: [
     { href: 'index.html', name: 'Inicio', desc: 'Portada de LZ Studio Tools', icon: '⌂' },
-    { href: 'dtf.html', name: 'Todas las herramientas', desc: 'Buscar y abrir herramientas', icon: '◎' },
-    { href: 'box/index.html', name: 'LZ Box Studio', desc: 'Cajas y piezas de MDF', icon: '📦' }
+    { href: 'laser.html', name: 'Láser', desc: 'Grabado y corte', icon: '✦' },
+    { href: 'dtf.html', name: 'Herramientas DTF', desc: 'Buscar y abrir herramientas', icon: '◎' },
+    { href: 'disenos.html', name: 'Diseños gratis', desc: 'Para láser y DTF', icon: '◆' },
+    { href: 'prompts.html', name: 'Prompts', desc: 'Para crear diseños con IA', icon: '✎' },
+    { href: 'box/index.html', name: 'LZ Box Studio', desc: 'Cajas y piezas de MDF', icon: '▣' }
   ] },
   { title: 'Preparar', items: [
     { href: 'crop.html', name: 'Recortar imagen', desc: 'Quitar espacio sobrante' },
@@ -39,6 +42,11 @@ export const FAMILIES = {
   mejorar: [{ href: 'upscale.html', name: 'Resolución ×2' }, { href: 'color-enhance.html', name: 'Colores' }],
   gorras: [{ href: 'gorras-3d.html', name: 'Modelo 3D' }, { href: 'gorra-frente.html', name: 'Foto de frente' }]
 };
+
+/** Barra de arriba: igual en todas las páginas. */
+export const NAV = [['index.html', 'Inicio'], ['laser.html', 'Láser'], ['dtf.html', 'DTF'], ['disenos.html', 'Diseños'], ['prompts.html', 'Prompts'], ['box/index.html', 'LZ Box Studio']];
+export function renderNav(current) { const own = NAV.some(n => n[0] === current) ? current : 'dtf.html'; return NAV.map(([href, name]) => `<a${href === own && current !== 'account.html' ? ' class="active" aria-current="page"' : ''} href="${href}"><span>${name}</span></a>`).join(''); }
+export const THEME_BUTTON = '<button type="button" class="lz-theme-btn" data-lz-theme-toggle aria-label="Cambiar entre claro y oscuro" title="Claro / oscuro"><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3 7 7M17 17l1.7 1.7M5.3 18.7 7 17M17 7l1.7-1.7"/></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button>';
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const pageOf = href => href.split(/[?#]/)[0];
