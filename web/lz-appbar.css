@@ -107,3 +107,7 @@ html .lz-appbar .account-link:hover{border-color:var(--lz-cyan);background:var(-
 @media (max-width:1180px){.lz-family-tabs{margin-left:8px}.lz-family-tabs a{padding:6px 9px;font-size:12px}}
 @media (max-width:760px){.lz-appbar .lz-family-tabs{display:none}.lz-family-tabs.in-page{display:flex;margin:0 0 12px;justify-content:stretch}.lz-family-tabs.in-page a{flex:1;text-align:center;padding:8px 6px}}
 .lz-tool-context:has(+ .lz-family-tabs) strong{display:none}
+
+/* Seis secciones en la barra: en laptop van sin icono y más juntas para no encimarse. */
+@media (min-width:1001px) and (max-width:1340px){.lz-appbar:not(:has(.lz-tool-context)) .lz-mainnav a svg{display:none}.lz-appbar:not(:has(.lz-tool-context)) .lz-mainnav a{padding-inline:9px}}
+@media (min-width:1001px) and (max-width:1180px){.lz-appbar:not(:has(.lz-tool-context)) .lz-help span{display:none}.lz-appbar.topbar:not(:has(.lz-tool-context))>.menu-button{font-size:0;gap:0}.lz-appbar.topbar:not(:has(.lz-tool-context))>.menu-button span{font-size:16px}.lz-appbar:not(:has(.lz-tool-context)) .lz-mainnav a{padding-inline:7px;font-size:13px}}

@@ -8,6 +8,11 @@ export const MENU = [
     { href: 'dtf.html', name: 'Todas las herramientas', desc: 'Buscar y abrir herramientas', icon: '◎' },
     { href: 'box/index.html', name: 'LZ Box Studio', desc: 'Cajas y piezas de MDF', icon: '📦' }
   ] },
+  { title: 'Ideas y láser', items: [
+    { href: 'laser.html', name: 'Láser', desc: 'Todo para grabar y cortar' },
+    { href: 'disenos.html', name: 'Diseños gratis', desc: 'SVG para láser y PNG para DTF' },
+    { href: 'prompts.html', name: 'Prompts', desc: 'Textos listos para ChatGPT o Gemini' }
+  ] },
   { title: 'Preparar', items: [
     { href: 'crop.html', name: 'Recortar imagen', desc: 'Quitar espacio sobrante' },
     { href: 'extract.html', name: 'Extraer diseño · Beta', desc: 'Selección manual desde una foto' },
@@ -39,6 +44,18 @@ export const FAMILIES = {
   mejorar: [{ href: 'upscale.html', name: 'Resolución ×2' }, { href: 'color-enhance.html', name: 'Colores' }],
   gorras: [{ href: 'gorras-3d.html', name: 'Modelo 3D' }, { href: 'gorra-frente.html', name: 'Foto de frente' }]
 };
+
+// Secciones de la barra de arriba. En las herramientas abiertas no caben: ahí están en el menú de módulos.
+const ICON = {
+  inicio: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/>',
+  laser: '<path d="M12 3v9"/><path d="M9 3h6"/><path d="M12 15v.01M7.5 13.5 5 11M16.5 13.5 19 11"/><path d="M4 20h16"/>',
+  dtf: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+  disenos: '<rect x="3.5" y="4" width="17" height="16" rx="2.5"/><circle cx="9" cy="9.5" r="1.8"/><path d="m4 18 5.5-5 3.5 3 3-2.5 4.5 4"/>',
+  prompts: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
+  box: '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/>'
+};
+export const NAV = [['index.html', 'Inicio', 'inicio'], ['laser.html', 'Láser', 'laser'], ['dtf.html', 'Herramientas DTF', 'dtf'], ['disenos.html', 'Diseños', 'disenos'], ['prompts.html', 'Prompts', 'prompts'], ['box/index.html', 'LZ Box Studio', 'box']];
+export function renderNav(current) { return NAV.map(([href, name, icon]) => `<a${href === current ? ' class="active" aria-current="page"' : ''} href="${href}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[icon]}</svg><span>${name}</span></a>`).join(''); }
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const pageOf = href => href.split(/[?#]/)[0];
