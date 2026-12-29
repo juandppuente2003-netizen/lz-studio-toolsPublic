@@ -578,8 +578,8 @@ app.whenReady().then(() => {
     if (!file.startsWith(RENDERER)) return new Response('no', {status: 403});
     return net.fetch(pathToFileURL(file).toString()).then((r) => {
       const headers = new Headers(r.headers);
-      headers.set('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; worker-src 'self' blob:; connect-src 'self' blob: data:");
-      if (file.endsWith('.js')) headers.set('Content-Type', 'text/javascript');
+      headers.set('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob: data:");
+      if (/\.m?js$/.test(file)) headers.set('Content-Type', 'text/javascript');
       return new Response(r.body, {status: r.status, headers});
     });
   };

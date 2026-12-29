@@ -1,6 +1,7 @@
 /** Motor del vectorizador contra figuras de medida conocida (dibujadas aquí, con y sin ruido). */
 import assert from 'node:assert/strict';
-import {vectorizeImage, PRESETS, flattenPath, ringArea} from '../renderer/vectorizer.js';
+import {vectorizeImage, PRESETS, flattenPath, ringArea, scaleResult, grainFor, trueColors} from '../renderer/vectorizer.js';
+import {planTiles, aiScale} from '../renderer/vectorizer-ai.js';
 let seed = 5; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
 /** Imagen con orillas suavizadas: color(x, y) se promedia en 4 × 4 muestras por píxel. */
 function paint(w, h, color, {noise = 0, light = null} = {}) {
@@ -42,5 +43,11 @@ const only = (r) => { assert.equal(r.layers.length, 1); return r.layers[0].paths
 { // Casos límite: imagen vacía, toda negra, de 1 px y transparente no revientan.
   for (const im of [paint(40, 40, () => B), paint(40, 40, () => K), paint(1, 1, () => K), {data: new Uint8ClampedArray(1600 * 4), width: 40, height: 40}]) for (const o of Object.values(PRESETS)) vectorizeImage(im, o);
   assert.equal(vectorizeImage({data: new Uint8ClampedArray(6400), width: 40, height: 40}, PRESETS.logo).layers.length, 0, 'transparente = nada');
+}
+{ // Limpieza con IA: bloques sin huecos ni encimes, lo liso no se procesa y el resultado regresa a la medida original.
+  const im = paint(300, 250, bw((x, y) => Math.hypot(x - 60, y - 60) < 30)), {busy, flat} = planTiles(im); assert.equal([...busy, ...flat].reduce((t, q) => t + q.w * q.h, 0), 300 * 250); assert.equal(busy.length, 1); assert.deepEqual([busy[0].x, busy[0].y], [0, 0]);
+  const tc = trueColors({palette: [{color: '#e02323'}, {color: '#000000'}], layers: [{color: '#e02323', paths: []}]}, paint(60, 60, (x) => (x < 30 ? [221, 34, 34] : [0, 0, 0]))); assert.equal(tc.layers[0].color, '#dd2222'); assert.equal(tc.palette[1].color, '#000000');
+  assert.deepEqual([aiScale(500, 300), aiScale(1000, 300), aiScale(2000, 300)], [4, 2, 1]); assert.equal(grainFor(160, 160, 4), 1); assert.ok(grainFor(600, 300, 4) > 2); assert.equal(grainFor(2000, 2000, 1), 1);
+  const r = scaleResult(vectorizeImage(paint(400, 400, bw((x, y) => Math.hypot(x - 200, y - 160) < 80)), PRESETS.logo), 1 / 4), p = r.layers[0].paths[0], f = flattenPath(p); assert.ok(Math.abs(Math.abs(ringArea(f)) - Math.PI * 400) < 8); assert.ok(Math.abs(p.area - Math.PI * 400) < 12); const xs = f.map((q) => q[0]); assert.ok(Math.abs((Math.min(...xs) + Math.max(...xs)) / 2 - 50) < 0.2);
 }
 console.log('vectorizador: círculo, esquinas, huecos, sombra, manchas, colores y línea central OK');

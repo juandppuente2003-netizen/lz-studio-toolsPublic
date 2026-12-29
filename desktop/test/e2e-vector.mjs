@@ -5,7 +5,7 @@ const OUT = process.argv[2] || '/tmp/vec/out'; fs.rmSync('/tmp/vec/ud', {recursi
 const R = results(); const ok = (c, m, d = '') => R.check(m, c, d);
 const {pc, cleanup} = await launch({out: OUT, ud: '/tmp/vec/ud', port: 9393, size: [1500, 900]});
 const errors = []; pc.on('pageerror', (e) => errors.push(e.message));
-const ready = async () => { await pc.waitForFunction(() => { const d = document.getElementById('vzDialog'); return d && d.querySelector('.vz-busy').hidden && !d.querySelector('.vz-foot .primary').disabled; }, null, {timeout: 20000}); await sleep(150); };
+const ready = async () => { await pc.waitForFunction(() => { const d = document.getElementById('vzDialog'); return d && d.querySelector('.vz-busy').hidden && !d.querySelector('.vz-foot .primary').disabled; }, null, {timeout: 120000}); await sleep(150); };
 const info = () => pc.evaluate(() => document.querySelector('.vz-info').textContent);
 const press = (t) => pc.evaluate((t) => [...document.querySelectorAll('#vzDialog button')].find((b) => b.textContent.startsWith(t)).click(), t);
 try {
